@@ -1,18 +1,27 @@
+import logging
+
 import httpx
 from aiogram import Dispatcher
+from aiogram.filters import ExceptionTypeFilter
+from aiogram.types import ErrorEvent
+from aiogram.types import Message as TelegramMessage
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.config import Settings
 from czech_tutor.persistence import voice_jobs as jobs
-from czech_tutor.persistence.models import VoiceJob
+from czech_tutor.persistence.models import Conversation, Message, VoiceJob
 from czech_tutor.persistence.users import get_user, upsert_user
+from czech_tutor.telegram.access_handlers import create_access_router
 from czech_tutor.telegram.handlers import create_router
+from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions
 from czech_tutor.telegram.request_guard import RequestGuardActions
+from czech_tutor.telegram.usage_handlers import create_usage_router
 from czech_tutor.telegram.voice_cards import reconcile_voice_card
 from czech_tutor.telegram.voice_handlers import VoiceActions
+from czech_tutor.tutor.access_service import AccessService
 from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
@@ -21,8 +30,11 @@ from czech_tutor.tutor.reset_service import reset_conversation_context
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.speech_service import complete_speech, prepare_speech, release_speech
 from czech_tutor.tutor.text_service import process_text_message
+from czech_tutor.tutor.usage_policy import UsageLimitError, UsagePolicy
+from czech_tutor.tutor.usage_service import UsageGuard
 from czech_tutor.tutor.voice_schemas import VoiceInput, VoiceReply
 from czech_tutor.tutor.voice_service import (
+    cancel_unused_voice_reservations,
     cancel_voice_input,
     cleanup_voice_resources,
     confirm_voice_input,
@@ -33,16 +45,31 @@ from czech_tutor.tutor.voice_service import (
     submit_voice_edit,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def create_dispatcher(
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
     client: httpx.AsyncClient,
 ) -> Dispatcher:
+    usage_guard = UsageGuard(session_factory, UsagePolicy(
+        daily_budget_micro=settings.pilot_daily_budget_micro,
+        monthly_budget_micro=settings.pilot_monthly_budget_micro,
+    )) if settings.pilot_enabled else None
+    usage_kwargs = {'usage_guard': usage_guard} if usage_guard is not None else {}
+    access = AccessService(
+        session_factory, allowed_user_ids=settings.allowed_user_ids,
+        admin_user_ids=settings.admin_user_ids,
+    ) if settings.pilot_enabled else None
+
     async def reset_context(user_id: int, username: str | None, chat_id: int, message_id: int):
-        return await reset_conversation_context(
+        result = await reset_conversation_context(
             session_factory, user_id, username, chat_id, message_id
         )
+        if usage_guard is not None:
+            await cancel_unused_voice_reservations(session_factory, user_id, **usage_kwargs)
+        return result
 
     async def reply_to_text(
         telegram_user_id: int,
@@ -60,6 +87,7 @@ def create_dispatcher(
             telegram_chat_id=telegram_chat_id,
             telegram_message_id=telegram_message_id,
             text=text,
+            **usage_kwargs,
         )
 
     async def confirm_reply_sent(
@@ -73,6 +101,12 @@ def create_dispatcher(
             telegram_chat_id=telegram_chat_id,
             telegram_message_id=telegram_message_id,
         )
+        if usage_guard is not None:
+            async with session_factory.begin() as session:
+                owner = (await session.execute(select(Conversation.telegram_user_id)
+                    .join(Message, Message.conversation_id == Conversation.id)
+                    .where(Message.id == reply_id, Message.role == 'assistant'))).scalar_one()
+            await usage_guard.delivered(owner)
 
     async def process_voice(
         telegram_user_id: int,
@@ -81,6 +115,8 @@ def create_dispatcher(
         telegram_message_id: int,
         telegram_file_id: str,
         audio_bytes: bytes,
+        *,
+        duration_seconds: int | None = None,
     ) -> VoiceInput | None:
         return await process_voice_message(
             session_factory=session_factory,
@@ -93,11 +129,12 @@ def create_dispatcher(
             telegram_file_id=telegram_file_id,
             audio_bytes=audio_bytes,
             defer_cleanup=True,
+            **({'duration_seconds': duration_seconds, **usage_kwargs} if usage_guard else {}),
         )
 
     async def cleanup_voice(user_id: int) -> None:
         await cleanup_voice_resources(
-            session_factory, client, settings.soniox_api_key or "", user_id
+            session_factory, client, settings.soniox_api_key or "", user_id, **usage_kwargs,
         )
 
     async def advance_voice(user_id: int, state: VoiceInput) -> VoiceReply | None:
@@ -109,6 +146,7 @@ def create_dispatcher(
             state.job_id,
             state.revision,
             automatic=True,
+            **usage_kwargs,
         )
 
     async def remember_card(
@@ -189,6 +227,7 @@ def create_dispatcher(
             job_id=job_id,
             revision=revision,
             recover=recover,
+            **usage_kwargs,
         )
 
     async def confirm_with_cleanup(user_id, job_id, revision, recover, on_accepted):
@@ -201,6 +240,7 @@ def create_dispatcher(
             revision,
             recover,
             on_accepted=on_accepted,
+            **usage_kwargs,
         )
 
     async def cancel_voice(
@@ -215,6 +255,7 @@ def create_dispatcher(
             telegram_user_id=telegram_user_id,
             job_id=job_id,
             revision=revision,
+            **usage_kwargs,
         )
 
     async def load_voice(telegram_user_id: int, job_id: int | None) -> VoiceInput | None:
@@ -224,6 +265,7 @@ def create_dispatcher(
             soniox_api_key=settings.soniox_api_key or "",
             telegram_user_id=telegram_user_id,
             job_id=job_id,
+            **usage_kwargs,
         )
 
     async def edit_voice(telegram_user_id: int, job_id: int, revision: int) -> VoiceInput | None:
@@ -271,6 +313,7 @@ def create_dispatcher(
             remember_card=remember_card,
             obsolete_cards=obsolete_cards,
             confirm_with_cleanup=confirm_with_cleanup,
+            process_with_duration=process_voice if usage_guard else None,
         )
 
     async def prepare_audio(user_id: int, reply_id: int):
@@ -281,6 +324,7 @@ def create_dispatcher(
             user_id,
             reply_id,
             settings.tts_voice,
+            **usage_kwargs,
         )
 
     async def prepare_audio_with_notice(user_id: int, reply_id: int, on_reserved):
@@ -292,6 +336,7 @@ def create_dispatcher(
             reply_id,
             settings.tts_voice,
             on_reserved=on_reserved,
+            **usage_kwargs,
         )
 
     async def complete_audio(
@@ -321,12 +366,52 @@ def create_dispatcher(
         else None
     )
     dispatcher = Dispatcher()
+    if usage_guard is not None and access is not None:
+        dispatcher['usage_guard'] = usage_guard
+        dispatcher['access_service'] = access
+        dispatcher.include_router(create_access_router(access))
+        dispatcher.include_router(create_usage_router(
+            usage_guard, access.is_allowed, load_language, settings.admin_user_ids,
+        ))
+
+        @dispatcher.errors(ExceptionTypeFilter(SQLAlchemyError, StorageError))
+        async def pilot_storage_error(event: ErrorEvent) -> bool:
+            logger.warning('Pilot storage is unavailable')
+            message = event.update.message
+            if message is None and event.update.callback_query is not None:
+                message = event.update.callback_query.message
+            if isinstance(message, TelegramMessage) and message.chat.type == 'private':
+                try:
+                    language = (
+                        'uk' if message.from_user and message.from_user.language_code == 'uk'
+                        else 'ru'
+                    )
+                    await message.answer(ui('request_unavailable',language),parse_mode=None)
+                except Exception:
+                    logger.warning('Failed to send storage availability notice')
+            return True
+
+    slots: dict[str, str] = {}
 
     async def acquire_processing(user_id: int, username: str | None, request_key: str):
-        return await acquire_request(session_factory, user_id, username, request_key)
+        claim = await acquire_request(session_factory, user_id, username, request_key)
+        if usage_guard is not None and claim.status == 'acquired':
+            try:
+                slot = await usage_guard.acquire_slot(user_id, request_key)
+                if slot is None:
+                    raise UsageLimitError('concurrency')
+                slots[claim.token] = slot
+            except BaseException:
+                await release_request(session_factory, user_id, claim.token)
+                raise
+        return claim
 
     async def release_processing(user_id: int, token: str) -> None:
-        await release_request(session_factory, user_id, token)
+        try:
+            if usage_guard is not None and token in slots:
+                await usage_guard.release_slot(slots.pop(token))
+        finally:
+            await release_request(session_factory, user_id, token)
 
     dispatcher.include_router(
         create_router(
@@ -339,7 +424,12 @@ def create_dispatcher(
             notice_actions=NoticeActions(prepare_notice, finish_notice),
             load_language=load_language,
             reset_context=reset_context,
-            request_guard=RequestGuardActions(acquire_processing, release_processing),
+            request_guard=RequestGuardActions(
+                acquire_processing, release_processing,
+                **({'budget_warnings': usage_guard.take_budget_warnings,
+                    'admin_user_ids': settings.admin_user_ids} if usage_guard else {}),
+            ),
+            **({'has_access': access.is_allowed, 'pilot_enabled': True} if access else {}),
         )
     )
     return dispatcher

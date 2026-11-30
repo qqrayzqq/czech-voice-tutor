@@ -1,6 +1,7 @@
 import os
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from czech_tutor.integrations.speech import SPEECH_VOICES
@@ -8,6 +9,21 @@ from czech_tutor.integrations.speech import SPEECH_VOICES
 
 class ConfigurationError(ValueError):
     """The application cannot start with the supplied configuration."""
+
+
+def _budget_micro(name: str, default: str) -> int:
+    try:
+        value = Decimal(os.environ.get(name, default).strip())
+        if not value.is_finite() or value <= 0 or value > 1000:
+            raise ValueError
+        micro = value * 1_000_000
+        if micro != micro.to_integral_value():
+            raise ValueError
+        return int(micro)
+    except (InvalidOperation, ValueError):
+        raise ConfigurationError(
+            f"{name} must be positive USD with at most six decimals."
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -22,6 +38,10 @@ class Settings:
     tts_enabled: bool = True
     tts_voice: str = "nadine"
     webhook_max_connections: int = 4
+    pilot_enabled: bool = False
+    admin_user_ids: frozenset[int] = frozenset()
+    pilot_daily_budget_micro: int = 2_000_000
+    pilot_monthly_budget_micro: int = 12_000_000
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -84,6 +104,24 @@ class Settings:
         if tts_voice not in SPEECH_VOICES:
             raise ConfigurationError("TTS_VOICE must be a supported HeyGen voice.")
 
+        pilot_enabled = os.environ.get("PILOT_ENABLED", "false").strip().lower()
+        if pilot_enabled not in {"true", "false"}:
+            raise ConfigurationError("PILOT_ENABLED must be true or false.")
+        raw_admins = os.environ.get("ADMIN_USER_IDS", "").strip()
+        try:
+            admins = (
+                frozenset(int(part.strip()) for part in raw_admins.split(","))
+                if raw_admins else frozenset()
+            )
+            if any(user_id <= 0 for user_id in admins):
+                raise ValueError
+        except ValueError:
+            raise ConfigurationError("ADMIN_USER_IDS must contain positive integer IDs.") from None
+        if pilot_enabled == "true" and not admins:
+            raise ConfigurationError("Set ADMIN_USER_IDS before enabling the pilot.")
+        daily_budget = _budget_micro("PILOT_DAILY_BUDGET_USD", "2")
+        monthly_budget = _budget_micro("PILOT_MONTHLY_BUDGET_USD", "12")
+
         return cls(
             bot_token=token,
             allowed_user_ids=user_ids,
@@ -95,4 +133,8 @@ class Settings:
             tts_enabled=tts_enabled == "true",
             tts_voice=tts_voice,
             webhook_max_connections=webhook_max_connections,
+            pilot_enabled=pilot_enabled == "true",
+            admin_user_ids=admins,
+            pilot_daily_budget_micro=daily_budget,
+            pilot_monthly_budget_micro=monthly_budget,
         )

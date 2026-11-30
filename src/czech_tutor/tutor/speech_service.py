@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from czech_tutor.integrations.speech import SPEECH_MODEL, synthesize_speech, validate_spoken_text
 from czech_tutor.persistence import reply_audio as audio
 from czech_tutor.tutor.errors import StorageError, TTSError
+from czech_tutor.tutor.usage_policy import UsageLimitError
+from czech_tutor.tutor.usage_service import UsageGuard
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -18,6 +20,8 @@ SessionFactory = async_sessionmaker[AsyncSession]
 @dataclass(frozen=True)
 class TextReply:
     """The learner explicitly selected text output."""
+
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,7 @@ async def prepare_speech(
     voice: str,
     *,
     on_reserved: Callable[[], Awaitable[None]] | None = None,
+    usage_guard: UsageGuard | None = None,
 ) -> SpeechAudio | TextReply | None:
     """None means already leased; only a committed reservation permits the paid POST."""
     try:
@@ -51,14 +56,29 @@ async def prepare_speech(
             validate_spoken_text(text)
             reserved = await audio.reserve_audio(session, reply_id, SPEECH_MODEL, voice)
         if reserved:
-            if on_reserved is not None:
-                await on_reserved()
+            key = f'tts:reply:{reply_id}'
+            if usage_guard is not None:
+                try:
+                    await usage_guard.reserve(user_id, key, 'tts')
+                    if not await usage_guard.submit(key):
+                        raise UsageLimitError('operation_pending')
+                except UsageLimitError as error:
+                    await usage_guard.cancel(key)
+                    async with session_factory.begin() as session:
+                        await audio.fail_audio(session, reply_id)
+                    return TextReply(error.reason)
             try:
+                if on_reserved is not None:
+                    await on_reserved()
                 mp3 = await synthesize_speech(client, api_key, text, voice)
-            except TTSError:
+            except BaseException:
+                if usage_guard is not None:
+                    await usage_guard.fail(key, known_cost_micro=0)
                 async with session_factory.begin() as session:
                     await audio.fail_audio(session, reply_id)
                 raise
+            if usage_guard is not None:
+                await usage_guard.settle(key, actual_micro=0)
             async with session_factory.begin() as session:
                 token = uuid4().hex
                 if await audio.save_and_claim_audio(session, reply_id, mp3, token):

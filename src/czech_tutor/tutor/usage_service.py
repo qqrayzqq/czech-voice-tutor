@@ -1,0 +1,359 @@
+"""Atomic admission and accounting, with no transaction spanning provider calls."""
+
+from datetime import UTC, datetime, time, timedelta
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from czech_tutor.persistence.models.usage import (
+    UsageAccount,
+    UsageOperation,
+    UsageSlot,
+    UsageWarning,
+)
+from czech_tutor.persistence.usage import ensure_account, get_operation, lock_usage
+from czech_tutor.tutor.usage_policy import (
+    BudgetWarning,
+    Resource,
+    UsageLimitError,
+    UsagePolicy,
+    UsageRequest,
+    UsageSnapshot,
+)
+
+PRAGUE = ZoneInfo("Europe/Prague")
+
+
+def utc(value: datetime | None = None) -> datetime:
+    value = value or datetime.now(UTC)
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def period(account: UsageAccount, now: datetime) -> tuple[str, str, datetime | None]:
+    start = account.trial_started_at
+    if start is None or now < utc(start) + timedelta(hours=24):
+        return "trial", "trial", utc(start) + timedelta(hours=24) if start else None
+    day = now.astimezone(PRAGUE).date()
+    reset = datetime.combine(day + timedelta(days=1), time(), PRAGUE).astimezone(UTC)
+    return "daily", day.isoformat(), reset
+
+
+class UsageGuard:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession], policy: UsagePolicy):
+        self.session_factory = session_factory
+        self.policy = policy
+
+    async def reserve(
+        self,
+        user_id: int,
+        key: str,
+        kind: Resource,
+        *,
+        units: int = 1,
+        now: datetime | None = None,
+    ) -> UsageOperation:
+        return (await self.reserve_many(user_id, [UsageRequest(key, kind, units)], now=now))[0]
+
+    async def reserve_many(
+        self,
+        user_id: int,
+        requests: list[UsageRequest],
+        *,
+        now: datetime | None = None,
+    ) -> list[UsageOperation]:
+        now = utc(now)
+        result = []
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            account = await ensure_account(session, user_id)
+            _, quota_period, _ = period(account, now)
+            day = now.astimezone(PRAGUE).date()
+            for request in requests:
+                old = await get_operation(session, request.key)
+                if old is not None:
+                    if (old.user_id, old.resource, old.units) != (
+                        user_id,
+                        request.kind,
+                        request.units,
+                    ):
+                        raise ValueError("Usage key belongs to another request")
+                    result.append(old)
+                    continue
+                snap = await self._snapshot(session, account, now)
+                count = getattr(snap, f"{request.kind}_remaining")
+                if count < 1:
+                    raise UsageLimitError(f"{request.kind}_quota", snap.reset_at)
+                if request.kind == "asr" and snap.asr_seconds_remaining < request.units:
+                    raise UsageLimitError("asr_seconds_quota", snap.reset_at)
+                reserve = getattr(self.policy, f"{request.kind}_reserve_micro")
+                if snap.daily_budget_remaining_micro < reserve:
+                    raise UsageLimitError("daily_budget", self._next_day(now))
+                if snap.monthly_budget_remaining_micro < reserve:
+                    raise UsageLimitError("monthly_budget", self._next_month(now))
+                operation = UsageOperation(
+                    key=request.key,
+                    user_id=user_id,
+                    resource=request.kind,
+                    units=request.units,
+                    quota_period=quota_period,
+                    budget_day=day,
+                    budget_month=day.strftime("%Y-%m"),
+                    state="reserved",
+                    reserve_micro=reserve,
+                    quota_refunded=False,
+                )
+                session.add(operation)
+                await session.flush()
+                result.append(operation)
+        return result
+
+    async def submit(self, key: str, *, now: datetime | None = None) -> bool:
+        now = utc(now)
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            operation = await get_operation(session, key)
+            if operation is None or operation.state != "reserved":
+                return False
+            if operation.resource == "tts":
+                times = (
+                    (
+                        await session.execute(
+                            select(UsageOperation.submitted_at)
+                            .where(
+                                UsageOperation.resource == "tts",
+                                UsageOperation.submitted_at
+                                > now - timedelta(seconds=self.policy.tts_window_seconds),
+                            )
+                            .order_by(UsageOperation.submitted_at)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                if len(times) >= self.policy.tts_window_limit:
+                    retry = (
+                        utc(times[0]) + timedelta(seconds=self.policy.tts_window_seconds)
+                        if times
+                        else None
+                    )
+                    raise UsageLimitError("tts_rate", retry)
+            operation.state = "submitted"
+            operation.submitted_at = now
+        return True
+
+    async def settle(
+        self,
+        key: str,
+        *,
+        actual_micro: int | None,
+        external_id: str | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        if actual_micro is not None and actual_micro < 0:
+            raise ValueError("Actual usage cost must be non-negative")
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            operation = await get_operation(session, key)
+            if (
+                operation is None
+                or operation.state == "cancelled"
+                or operation.actual_micro is not None
+            ):
+                return
+            operation.actual_micro = actual_micro
+            operation.external_id = external_id or operation.external_id
+            operation.state = "settled" if actual_micro is not None else "unknown"
+
+    async def fail(self, key: str, *, known_cost_micro: int | None = None) -> None:
+        if known_cost_micro is not None and known_cost_micro < 0:
+            raise ValueError("Actual usage cost must be non-negative")
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            operation = await get_operation(session, key)
+            if operation is None or operation.state == "cancelled":
+                return
+            operation.quota_refunded = True
+            if known_cost_micro is not None and operation.actual_micro is None:
+                operation.actual_micro = known_cost_micro
+            operation.state = "failed"
+
+    async def cancel(self, key: str) -> None:
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            operation = await get_operation(session, key)
+            if operation is not None and operation.state == "reserved":
+                operation.state = "cancelled"
+                operation.quota_refunded = True
+                operation.actual_micro = 0
+
+    async def delivered(self, user_id: int, *, now: datetime | None = None) -> None:
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            account = await ensure_account(session, user_id)
+            if account.trial_started_at is None:
+                account.trial_started_at = utc(now)
+
+    async def snapshot(self, user_id: int, *, now: datetime | None = None) -> UsageSnapshot:
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            account = await ensure_account(session, user_id)
+            return await self._snapshot(session, account, utc(now))
+
+    async def _snapshot(self, session, account, now) -> UsageSnapshot:
+        kind, quota_period, reset = period(account, now)
+        rows = (
+            await session.execute(
+                select(
+                    UsageOperation.resource,
+                    func.count(),
+                    func.sum(UsageOperation.units),
+                )
+                .where(
+                    UsageOperation.user_id == account.user_id,
+                    UsageOperation.quota_period == quota_period,
+                    UsageOperation.quota_refunded.is_(False),
+                )
+                .group_by(UsageOperation.resource)
+            )
+        ).all()
+        counts = {row[0]: row[1] for row in rows}
+        seconds = next((row[2] for row in rows if row[0] == "asr"), 0)
+        day = now.astimezone(PRAGUE).date()
+        charge = func.coalesce(UsageOperation.actual_micro, UsageOperation.reserve_micro)
+        daily = (
+            await session.execute(
+                select(func.coalesce(func.sum(charge), 0)).where(
+                    UsageOperation.budget_day == day,
+                )
+            )
+        ).scalar_one()
+        monthly = (
+            await session.execute(
+                select(func.coalesce(func.sum(charge), 0)).where(
+                    UsageOperation.budget_month == day.strftime("%Y-%m"),
+                )
+            )
+        ).scalar_one()
+        return UsageSnapshot(
+            period=kind,
+            reset_at=reset,
+            asr_remaining=max(0, getattr(self.policy, f"{kind}_asr") - counts.get("asr", 0)),
+            asr_seconds_remaining=max(0, getattr(self.policy, f"{kind}_seconds") - seconds),
+            llm_remaining=max(0, getattr(self.policy, f"{kind}_llm") - counts.get("llm", 0)),
+            tts_remaining=max(0, getattr(self.policy, f"{kind}_tts") - counts.get("tts", 0)),
+            daily_budget_remaining_micro=max(0, self.policy.daily_budget_micro - daily),
+            monthly_budget_remaining_micro=max(0, self.policy.monthly_budget_micro - monthly),
+        )
+
+    async def take_budget_warnings(self, *, now: datetime | None = None) -> list[BudgetWarning]:
+        """Commit notification attempts before sending; transport delivery is best effort."""
+        now = utc(now)
+        day = now.astimezone(PRAGUE).date()
+        warnings = []
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            charge = func.coalesce(UsageOperation.actual_micro, UsageOperation.reserve_micro)
+            for scope, period_key, predicate, limit, reset in (
+                (
+                    "daily",
+                    f"daily:{day.isoformat()}",
+                    UsageOperation.budget_day == day,
+                    self.policy.daily_budget_micro,
+                    self._next_day(now),
+                ),
+                (
+                    "monthly",
+                    f"monthly:{day.strftime('%Y-%m')}",
+                    UsageOperation.budget_month == day.strftime("%Y-%m"),
+                    self.policy.monthly_budget_micro,
+                    self._next_month(now),
+                ),
+            ):
+                if limit <= 0:
+                    continue
+                spent = (
+                    await session.execute(
+                        select(func.coalesce(func.sum(charge), 0)).where(predicate)
+                    )
+                ).scalar_one()
+                attempted = set(
+                    (
+                        await session.execute(
+                            select(UsageWarning.threshold).where(
+                                UsageWarning.period_key == period_key
+                            )
+                        )
+                    ).scalars()
+                )
+                crossed = [value for value in (70, 90) if spent * 100 >= limit * value]
+                fresh = [value for value in crossed if value not in attempted]
+                for value in fresh:
+                    session.add(UsageWarning(period_key=period_key, threshold=value))
+                if fresh:
+                    warnings.append(
+                        BudgetWarning(
+                            scope=scope,
+                            threshold=max(fresh),
+                            spent_micro=spent,
+                            limit_micro=limit,
+                            reset_at=reset,
+                        )
+                    )
+        return warnings
+
+    async def acquire_slot(
+        self,
+        user_id: int,
+        request_key: str,
+        *,
+        now: datetime | None = None,
+    ) -> str | None:
+        now = utc(now)
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            await session.execute(delete(UsageSlot).where(UsageSlot.expires_at <= now))
+            existing = (
+                await session.execute(
+                    select(UsageSlot).where(
+                        UsageSlot.request_key == request_key,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing:
+                if existing.user_id != user_id:
+                    raise ValueError("Usage slot belongs to another user")
+                return existing.token
+            count = (
+                await session.execute(select(func.count()).select_from(UsageSlot))
+            ).scalar_one()
+            if count >= self.policy.concurrency:
+                return None
+            token = uuid4().hex
+            session.add(
+                UsageSlot(
+                    token=token,
+                    user_id=user_id,
+                    request_key=request_key,
+                    expires_at=now + timedelta(seconds=self.policy.slot_seconds),
+                )
+            )
+            return token
+
+    async def release_slot(self, token: str) -> None:
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            await session.execute(delete(UsageSlot).where(UsageSlot.token == token))
+
+    @staticmethod
+    def _next_day(now):
+        day = now.astimezone(PRAGUE).date() + timedelta(days=1)
+        return datetime.combine(day, time(), PRAGUE).astimezone(UTC)
+
+    @staticmethod
+    def _next_month(now):
+        local = now.astimezone(PRAGUE)
+        year = local.year + (local.month == 12)
+        month = local.month % 12 + 1
+        return datetime(year, month, 1, tzinfo=PRAGUE).astimezone(UTC)

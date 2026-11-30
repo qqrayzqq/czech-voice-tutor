@@ -9,18 +9,24 @@ from typing import Any
 from aiogram import BaseMiddleware
 from aiogram.dispatcher.flags import get_flag
 from aiogram.types import CallbackQuery, Message, TelegramObject
+from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.telegram.localization import ui
+from czech_tutor.telegram.usage_handlers import limit_text
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.request_guard import REQUEST_TIMEOUT_SECONDS, RequestClaim
+from czech_tutor.tutor.usage_policy import BudgetWarning, UsageLimitError
 
 logger = logging.getLogger(__name__)
+BUDGET_WARNING_SECONDS = 3
 
 
 @dataclass(frozen=True)
 class RequestGuardActions:
     acquire: Callable[[int, str | None, str], Awaitable[RequestClaim]]
     release: Callable[[int, str], Awaitable[None]]
+    budget_warnings: Callable[[], Awaitable[list[BudgetWarning]]] | None = None
+    admin_user_ids: frozenset[int] = frozenset()
 
 
 async def _notify(event: Message | CallbackQuery, key: str, language: str) -> None:
@@ -33,6 +39,22 @@ async def _notify(event: Message | CallbackQuery, key: str, language: str) -> No
         logger.warning("Failed to send request guard notification")
 
 
+async def _notify_limit(event: Message | CallbackQuery, error: UsageLimitError, language: str):
+    if isinstance(event, CallbackQuery):
+        try:
+            await event.answer()
+        except Exception:
+            logger.warning('Failed to acknowledge usage limit callback')
+        message = event.message
+    else:
+        message = event
+    try:
+        if isinstance(message, Message):
+            await message.answer(limit_text(error, language), parse_mode=None)
+    except Exception:
+        logger.warning('Failed to send usage limit notification')
+
+
 async def _release(actions: RequestGuardActions, user_id: int, token: str) -> None:
     """Drain the short release even if cancellation is repeated; leave expiry on DB failure."""
     task = asyncio.create_task(actions.release(user_id, token))
@@ -42,15 +64,44 @@ async def _release(actions: RequestGuardActions, user_id: int, token: str) -> No
             await asyncio.shield(task)
         except asyncio.CancelledError:
             cancelled = True
-        except StorageError:
+        except (StorageError, SQLAlchemyError):
             break
     try:
         task.result()
-    except StorageError:
+    except (StorageError, SQLAlchemyError):
         # An already delivered reply must never be resent to repair bookkeeping.
         logger.warning("Failed to release request processing lease")
     if cancelled:
         raise asyncio.CancelledError
+
+
+async def _budget_warnings(actions: RequestGuardActions, event: Message | CallbackQuery):
+    if actions.budget_warnings is None or not actions.admin_user_ids:
+        return
+    try:
+        async with asyncio.timeout(BUDGET_WARNING_SECONDS):
+            await _send_budget_warnings(actions, event)
+    except TimeoutError:
+        logger.warning('Pilot budget warning timed out')
+
+
+async def _send_budget_warnings(actions: RequestGuardActions, event: Message | CallbackQuery):
+    try:
+        warnings = await actions.budget_warnings()
+        for warning in warnings:
+            scope = 'дневного' if warning.scope == 'daily' else 'месячного'
+            text = (
+                f'Пилот: достигнут порог {warning.threshold}% {scope} бюджета.\n'
+                f'Учтено с резервами: ${warning.spent_micro / 1_000_000:.6f} '
+                f'из ${warning.limit_micro / 1_000_000:.6f}.\n/pilot_budget — остаток.'
+            )
+            for admin_id in actions.admin_user_ids:
+                try:
+                    await event.bot.send_message(admin_id,text,parse_mode=None)
+                except Exception:
+                    logger.warning('Failed to send pilot budget warning')
+    except Exception:
+        logger.warning('Failed to check pilot budget warnings')
 
 
 class RequestGuardMiddleware(BaseMiddleware):
@@ -89,7 +140,10 @@ class RequestGuardMiddleware(BaseMiddleware):
         )
         try:
             claim = await self.actions.acquire(user.id, user.username, request_key)
-        except StorageError:
+        except UsageLimitError as error:
+            await _notify_limit(event, error, 'uk' if user.language_code == 'uk' else 'ru')
+            return None
+        except (StorageError, SQLAlchemyError):
             await _notify(event, "request_unavailable", "ru")
             return None
         if claim.status != "acquired":
@@ -107,6 +161,13 @@ class RequestGuardMiddleware(BaseMiddleware):
             try:
                 async with deadline:
                     return await handler(event, data)
+            except UsageLimitError as error:
+                await _notify_limit(event, error, claim.interface_language)
+                return None
+            except SQLAlchemyError:
+                logger.warning('Usage storage is unavailable')
+                await _notify(event, 'request_unavailable', claim.interface_language)
+                return None
             except TimeoutError:
                 if not deadline.expired():
                     raise
@@ -114,4 +175,7 @@ class RequestGuardMiddleware(BaseMiddleware):
                 await _notify(event, "request_timeout", claim.interface_language)
                 return None
         finally:
-            await _release(self.actions, user.id, claim.token)
+            try:
+                await _release(self.actions, user.id, claim.token)
+            finally:
+                await _budget_warnings(self.actions,event)

@@ -10,6 +10,7 @@ from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import set_profile_menu
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.request_guard import RequestGuardActions, RequestGuardMiddleware
+from czech_tutor.telegram.usage_handlers import pilot_intro
 from czech_tutor.telegram.voice_handlers import (
     VoiceActions,
     clear_obsolete_controls,
@@ -38,15 +39,25 @@ def create_router(
     load_language: Callable[[int], Awaitable[str]] | None = None,
     reset_context: Callable[[int, str | None, int, int], Awaitable[str | None]] | None = None,
     request_guard: RequestGuardActions | None = None,
+    has_access: Callable[[int], Awaitable[bool]] | None = None,
+    pilot_enabled: bool = False,
 ) -> Router:
     router = Router(name="local_text_bot")
+
+    async def allowed(event) -> bool:
+        return event.from_user is not None and (
+            await has_access(event.from_user.id)
+            if has_access is not None
+            else event.from_user.id in allowed_user_ids
+        )
+
     router.message.filter(
         F.chat.type == ChatType.PRIVATE,
-        F.from_user.id.in_(allowed_user_ids),
+        allowed,
     )
     router.callback_query.filter(
         F.message.chat.type == ChatType.PRIVATE,
-        F.from_user.id.in_(allowed_user_ids),
+        allowed,
     )
     if request_guard is not None:
         router.message.middleware(RequestGuardMiddleware(request_guard))
@@ -66,7 +77,8 @@ def create_router(
             + "\n\n"
             + ui("start_voice" if voice_actions else "start_text", locale)
             + "\n\n"
-            + ui("reset_help", locale),
+            + ui("reset_help", locale)
+            + ('\n\n' + pilot_intro(locale) if pilot_enabled else ''),
             parse_mode=None,
         )
 

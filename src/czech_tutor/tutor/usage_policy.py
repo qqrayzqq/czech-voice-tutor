@@ -1,0 +1,78 @@
+"""Pilot limits, expressed in request units and millionths of a US dollar."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+Resource = Literal["asr", "llm", "tts"]
+
+
+@dataclass(frozen=True)
+class UsagePolicy:
+    trial_asr: int = 15
+    trial_seconds: int = 900
+    trial_llm: int = 25
+    trial_tts: int = 25
+    daily_asr: int = 2
+    daily_seconds: int = 120
+    daily_llm: int = 6
+    daily_tts: int = 2
+    daily_budget_micro: int = 2_000_000
+    monthly_budget_micro: int = 12_000_000
+    llm_reserve_micro: int = 10_000
+    asr_reserve_micro: int = 5_000
+    tts_reserve_micro: int = 0
+    concurrency: int = 4
+    slot_seconds: int = 300
+    tts_window_seconds: int = 60
+    tts_window_limit: int = 10
+
+    def __post_init__(self):
+        if any(value < 0 for value in vars(self).values()):
+            raise ValueError("Usage policy values must be non-negative")
+        if self.slot_seconds == 0 or self.tts_window_seconds == 0:
+            raise ValueError("Usage lease and window must be positive")
+
+
+@dataclass(frozen=True)
+class UsageRequest:
+    key: str
+    kind: Resource
+    units: int = 1
+
+    def __post_init__(self):
+        if not self.key or self.kind not in ("asr", "llm", "tts"):
+            raise ValueError("Invalid usage request")
+        if self.kind == "asr":
+            if not isinstance(self.units, int) or not 1 <= self.units <= 60:
+                raise ValueError("ASR units must be between 1 and 60 seconds")
+        elif self.units != 1:
+            raise ValueError("LLM and TTS requests consume one unit")
+
+
+class UsageLimitError(Exception):
+    def __init__(self, reason: str, retry_at: datetime | None = None):
+        self.reason = reason
+        self.retry_at = retry_at
+        super().__init__(reason)
+
+
+@dataclass(frozen=True)
+class UsageSnapshot:
+    period: Literal["trial", "daily"]
+    reset_at: datetime | None
+    asr_remaining: int
+    asr_seconds_remaining: int
+    llm_remaining: int
+    tts_remaining: int
+    daily_budget_remaining_micro: int
+    monthly_budget_remaining_micro: int
+
+
+@dataclass(frozen=True)
+class BudgetWarning:
+    scope: Literal["daily", "monthly"]
+    threshold: int
+    spent_micro: int
+    limit_micro: int
+    reset_at: datetime

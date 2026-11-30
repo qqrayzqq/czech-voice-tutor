@@ -2,10 +2,11 @@ from secrets import compare_digest
 from typing import Annotated
 
 from fastapi import Header, HTTPException, Request
+from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.config import Settings
-from czech_tutor.telegram.mini_app_auth import get_mini_app_user_id
-from czech_tutor.tutor.errors import MiniAppAuthError
+from czech_tutor.telegram.mini_app_auth import get_mini_app_user_id, validate_mini_app_identity
+from czech_tutor.tutor.errors import MiniAppAuthError, StorageError
 
 
 async def get_current_user_id(
@@ -22,12 +23,20 @@ async def get_current_user_id(
         )
     settings: Settings = request.app.state.settings
     try:
-        return get_mini_app_user_id(init_data, settings.bot_token, settings.allowed_user_ids)
+        access_service = getattr(request.app.state, "access_service", None)
+        if access_service is None:
+            return get_mini_app_user_id(init_data, settings.bot_token, settings.allowed_user_ids)
+        user_id = validate_mini_app_identity(init_data, settings.bot_token)
+        if not await access_service.is_allowed(user_id):
+            raise MiniAppAuthError("Mini App user is not allowed.")
+        return user_id
     except MiniAppAuthError:
         raise HTTPException(
             status_code=401,
             detail="Invalid Mini App authentication.",
         )
+    except (SQLAlchemyError, StorageError):
+        raise HTTPException(503, detail='Access verification is temporarily unavailable.') from None
 
 
 async def verify_telegram_webhook(

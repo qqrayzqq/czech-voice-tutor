@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from aiogram.types import BufferedInputFile, Chat, Message
 
 from czech_tutor.telegram.keyboards import build_feedback_keyboard
+from czech_tutor.telegram.usage_handlers import limit_text
 from czech_tutor.tutor.errors import StorageError, TTSError
 from czech_tutor.tutor.feedback_notice import notice_text
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.speech_service import SpeechAudio, TextReply
+from czech_tutor.tutor.usage_policy import UsageLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +138,17 @@ async def send_tutor_reply(
     if isinstance(audio, TextReply):
         if not notice_started:
             await _send_notice(message, user_id, answer, mini_app_url, notices)
+        text = answer.reply_cs
+        if audio.reason is not None:
+            try:
+                await message.answer(
+                    limit_text(UsageLimitError(audio.reason), answer.interface_language),
+                    parse_mode=None,
+                )
+            except Exception:
+                logger.warning('Failed to send speech fallback notice')
         sent = await message.answer(
-            answer.reply_cs,
+            text,
             parse_mode=None,
             reply_markup=build_feedback_keyboard(
                 mini_app_url,

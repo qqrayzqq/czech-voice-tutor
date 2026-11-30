@@ -94,20 +94,25 @@ async def create_transcription_job(
     file_id: str,
     model: str = SONIOX_MODEL,
     language_hints: list[str] | None = None,
+    *,
+    client_reference_id: str | None = None,
 ) -> str:
     """Submit an asynchronous transcription job for an uploaded file."""
+    payload = {
+        "model": model,
+        "file_id": file_id,
+        "language_hints": language_hints or ["cs"],
+        "language_hints_strict": False,
+        "enable_language_identification": True,
+        "context": {"text": SONIOX_CONTEXT_TEXT},
+    }
+    if client_reference_id is not None:
+        payload["client_reference_id"] = client_reference_id
     try:
         response = await client.post(
             f"{SONIOX_API_URL}/transcriptions",
             headers={"Authorization": f"Bearer {api_key}"},
-            json={
-                "model": model,
-                "file_id": file_id,
-                "language_hints": language_hints or ["cs"],
-                "language_hints_strict": False,
-                "enable_language_identification": True,
-                "context": {"text": SONIOX_CONTEXT_TEXT},
-            },
+            json=payload,
             timeout=15.0,
         )
         response.raise_for_status()

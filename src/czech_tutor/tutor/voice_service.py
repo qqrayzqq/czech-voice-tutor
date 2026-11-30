@@ -21,10 +21,13 @@ from czech_tutor.integrations.soniox import (
     wait_for_transcript,
 )
 from czech_tutor.persistence import voice_jobs as jobs
+from czech_tutor.persistence.access import was_deleted_input
 from czech_tutor.persistence.messages import get_tutor_reply
 from czech_tutor.persistence.models import Message, User, VoiceJob
 from czech_tutor.persistence.users import upsert_user
 from czech_tutor.tutor.errors import ActiveVoiceJobError, ASRError, InputTooLongError, StorageError
+from czech_tutor.tutor.usage_policy import UsageLimitError, UsageRequest
+from czech_tutor.tutor.usage_service import UsageGuard
 from czech_tutor.tutor.voice_confirmation import (
     confirm_voice_input,  # noqa: F401 -- public service API
     release_voice_reply,  # noqa: F401 -- public service API
@@ -120,10 +123,16 @@ async def _cleanup_job(
 
 
 async def cleanup_voice_resources(
-    session_factory: SessionFactory, client: httpx.AsyncClient, api_key: str, user_id: int
+    session_factory: SessionFactory,
+    client: httpx.AsyncClient,
+    api_key: str,
+    user_id: int,
+    *,
+    usage_guard: UsageGuard | None = None,
 ) -> None:
     """Bounded opportunistic cleanup, including cancelled jobs once Soniox is terminal."""
     try:
+        await cancel_unused_voice_reservations(session_factory, user_id, usage_guard=usage_guard)
         async with session_factory.begin() as session:
             candidates = await jobs.get_cleanup_candidates(session, user_id)
         async with asyncio.timeout(CLEANUP_SECONDS):
@@ -142,6 +151,7 @@ async def _poll_job(
     job: VoiceJob,
     *,
     defer_cleanup: bool = False,
+    usage_guard: UsageGuard | None = None,
 ) -> VoiceInput | None:
     if not job.soniox_transcription_id:
         return await _read(session_factory, user_id, job.id)
@@ -157,8 +167,14 @@ async def _poll_job(
     except TranscriptionFailed:
         async with session_factory.begin() as session:
             await jobs.mark_voice_job_failed(session, job.id)
-        await cleanup_voice_resources(session_factory, client, api_key, user_id)
+        await cleanup_voice_resources(
+            session_factory, client, api_key, user_id, usage_guard=usage_guard
+        )
         return await _read(session_factory, user_id, job.id)
+    if usage_guard is not None:
+        await usage_guard.settle(
+            f"asr:voice:{job.id}", actual_micro=None, external_id=job.soniox_transcription_id
+        )
     metadata = transcript.metadata if isinstance(transcript, Transcript) else None
     transcript = transcript.text if isinstance(transcript, Transcript) else transcript
     # A transport/schema error leaves the external ID intact for a safe future read.
@@ -183,7 +199,9 @@ async def _poll_job(
             )
         if defer_cleanup:
             return await _read_in_session(session, user_id, job.id)
-    await cleanup_voice_resources(session_factory, client, api_key, user_id)
+    await cleanup_voice_resources(
+        session_factory, client, api_key, user_id, usage_guard=usage_guard
+    )
     return await _read(session_factory, user_id, job.id)
 
 
@@ -199,6 +217,8 @@ async def process_voice_message(
     audio_bytes: bytes,
     *,
     defer_cleanup: bool = False,
+    usage_guard: UsageGuard | None = None,
+    duration_seconds: int | None = None,
 ) -> VoiceInput | None:
     """Only a new committed reservation may upload and create paid ASR work.
 
@@ -218,6 +238,12 @@ async def process_voice_message(
             )
             if existing is not None:
                 return _snapshot(existing, interface_language=learner.interface_language)
+            if usage_guard is not None and (
+                not isinstance(duration_seconds, int)
+                or isinstance(duration_seconds, bool)
+                or not 1 <= duration_seconds <= 60
+            ):
+                raise ASRError("Voice duration must be between 1 and 60 seconds.")
             await jobs.abandon_clarification_draft(session, telegram_user_id)
             active = await jobs.get_active_voice_job(session, telegram_user_id)
             if active is not None:
@@ -225,13 +251,38 @@ async def process_voice_message(
             job_id = await jobs.reserve_voice_job(
                 session, telegram_user_id, telegram_chat_id, telegram_message_id, telegram_file_id
             )
+            if job_id is not None:
+                await session.execute(
+                    update(VoiceJob)
+                    .where(VoiceJob.id == job_id)
+                    .values(duration_seconds=duration_seconds)
+                )
         if job_id is None:
             return None
+        if usage_guard is not None:
+            await cancel_unused_voice_reservations(
+                session_factory, telegram_user_id, usage_guard=usage_guard
+            )
+            try:
+                await usage_guard.reserve_many(
+                    telegram_user_id,
+                    [
+                        UsageRequest(f"asr:voice:{job_id}", "asr", duration_seconds),
+                        UsageRequest(f"llm:voice:{job_id}:0", "llm"),
+                    ],
+                )
+            except UsageLimitError:
+                async with session_factory.begin() as session:
+                    await jobs.mark_voice_job_failed(session, job_id, "usage_limit")
+                raise
         try:
             file_id = await upload_audio_file(client, soniox_api_key, audio_bytes)
-        except ASRError:
+        except (ASRError, asyncio.CancelledError):
             async with session_factory.begin() as session:
                 await jobs.mark_voice_job_failed(session, job_id, "upload_failed")
+            await cancel_unused_voice_reservations(
+                session_factory, telegram_user_id, usage_guard=usage_guard
+            )
             raise
         async with session_factory.begin() as session:
             job = await jobs.get_voice_job(session, job_id, lock=True)
@@ -241,13 +292,25 @@ async def process_voice_message(
                 job.failure_reason = "unused_file"
         if not proceed:
             # No create was attempted, so file-only cleanup is safe.
-            await cleanup_voice_resources(session_factory, client, soniox_api_key, telegram_user_id)
+            await cleanup_voice_resources(
+                session_factory, client, soniox_api_key, telegram_user_id, usage_guard=usage_guard
+            )
+            return await _read(session_factory, telegram_user_id, job_id)
+        if usage_guard is not None and not await usage_guard.submit(f"asr:voice:{job_id}"):
             return await _read(session_factory, telegram_user_id, job_id)
         try:
-            transcription_id = await create_transcription_job(client, soniox_api_key, file_id)
-        except ASRError:
+            if usage_guard is None:
+                transcription_id = await create_transcription_job(client, soniox_api_key, file_id)
+            else:
+                transcription_id = await create_transcription_job(
+                    client, soniox_api_key, file_id, client_reference_id=f"cvt:voice:{job_id}"
+                )
+        except (ASRError, asyncio.CancelledError):
             async with session_factory.begin() as session:
                 await jobs.mark_voice_job_failed(session, job_id, "submission_uncertain")
+            await cancel_unused_voice_reservations(
+                session_factory, telegram_user_id, usage_guard=usage_guard
+            )
             raise
         async with session_factory.begin() as session:
             job = await jobs.get_voice_job(session, job_id, lock=True)
@@ -264,8 +327,11 @@ async def process_voice_message(
                 telegram_user_id,
                 job,
                 defer_cleanup=defer_cleanup,
+                usage_guard=usage_guard,
             )
-        await cleanup_voice_resources(session_factory, client, soniox_api_key, telegram_user_id)
+        await cleanup_voice_resources(
+            session_factory, client, soniox_api_key, telegram_user_id, usage_guard=usage_guard
+        )
         return await _read(session_factory, telegram_user_id, job_id)
     except SQLAlchemyError:
         logger.warning(
@@ -282,6 +348,8 @@ async def load_voice_input(
     soniox_api_key: str,
     telegram_user_id: int,
     job_id: int | None = None,
+    *,
+    usage_guard: UsageGuard | None = None,
 ) -> VoiceInput | None:
     """Recover UI or poll a saved ASR ID; never upload, create or generate."""
     try:
@@ -295,10 +363,18 @@ async def load_voice_input(
                     job = await jobs.get_latest_voice_job(session, telegram_user_id)
             if job is None or job.telegram_user_id != telegram_user_id:
                 return None
+        await cancel_unused_voice_reservations(
+            session_factory, telegram_user_id, usage_guard=usage_guard
+        )
         if job.status == "transcribing":
             try:
                 state = await _poll_job(
-                    session_factory, client, soniox_api_key, telegram_user_id, job
+                    session_factory,
+                    client,
+                    soniox_api_key,
+                    telegram_user_id,
+                    job,
+                    usage_guard=usage_guard,
                 )
             except ASRError:
                 if job_id is not None:
@@ -306,7 +382,9 @@ async def load_voice_input(
                 # An unavailable current ASR must not hide older saved replies.
                 state = await _read(session_factory, telegram_user_id, job.id)
         else:
-            await cleanup_voice_resources(session_factory, client, soniox_api_key, telegram_user_id)
+            await cleanup_voice_resources(
+                session_factory, client, soniox_api_key, telegram_user_id, usage_guard=usage_guard
+            )
             state = await _read(session_factory, telegram_user_id, job.id)
         if job_id is None and state is not None:
             async with session_factory.begin() as session:
@@ -409,6 +487,8 @@ async def cancel_voice_input(
     telegram_user_id: int,
     job_id: int,
     revision: int = 0,
+    *,
+    usage_guard: UsageGuard | None = None,
 ) -> bool:
     try:
         async with session_factory.begin() as session:
@@ -418,7 +498,42 @@ async def cancel_voice_input(
                 return False
             changed = await jobs.cancel_voice_job(session, job_id)
         if changed:
-            await cleanup_voice_resources(session_factory, client, soniox_api_key, telegram_user_id)
+            await cleanup_voice_resources(
+                session_factory, client, soniox_api_key, telegram_user_id, usage_guard=usage_guard
+            )
         return changed
     except SQLAlchemyError:
         raise StorageError("Failed to cancel voice input.") from None
+
+
+async def cancel_unused_voice_reservations(
+    session_factory: SessionFactory,
+    user_id: int,
+    *,
+    usage_guard: UsageGuard | None = None,
+) -> None:
+    """Refund terminal unserved jobs; never reclaim a paid or uncertain money reserve."""
+    if usage_guard is None:
+        return
+    async with session_factory.begin() as session:
+        result = await session.execute(
+            select(VoiceJob).where(
+                VoiceJob.telegram_user_id == user_id,
+                VoiceJob.status.in_(("cancelled", "failed")),
+            )
+        )
+        terminal = []
+        for job in result.scalars():
+            # Erasure already released unused reservations. It must not reset consumed quota.
+            if await was_deleted_input(session, job.telegram_chat_id, job.telegram_message_id):
+                continue
+            # A reply saved before reset/delivery failure retains consumed resources.
+            if job.source_message_id and await get_tutor_reply(session, job.source_message_id):
+                continue
+            terminal.append((job.id, job.revision))
+    for job_id, revision in terminal:
+        await usage_guard.cancel(f"llm:voice:{job_id}:0")
+        if revision:
+            await usage_guard.cancel(f"llm:voice:{job_id}:{revision}")
+        await usage_guard.cancel(f"asr:voice:{job_id}")
+        await usage_guard.fail(f"asr:voice:{job_id}")

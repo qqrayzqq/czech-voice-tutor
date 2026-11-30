@@ -56,6 +56,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with httpx.AsyncClient() as client:
             dispatcher = create_dispatcher(settings, app.state.session_factory, client)
             app.state.dispatcher = dispatcher
+            app.state.access_service = (
+                dispatcher['access_service'] if settings.pilot_enabled else None
+            )
             yield
     finally:
         try:

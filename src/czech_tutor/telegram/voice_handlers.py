@@ -56,6 +56,7 @@ class VoiceActions:
     reconcile_card: Callable[[Bot, int, int], Awaitable[bool]] | None = None
     obsolete_cards: Callable[[int], Awaitable[list[int]]] | None = None
     cleanup: Callable[[int], Awaitable[None]] | None = None
+    process_with_duration: Callable[..., Awaitable[VoiceInput | None]] | None = None
 
 
 class _VoiceFileTooLarge(ValueError):
@@ -441,13 +442,19 @@ def register_voice_handlers(
             return
         try:
             async with record_voice_action(message.bot, message.chat.id):
-                voice = await actions.process(
+                process = getattr(actions, 'process_with_duration', None) or actions.process
+                duration = (
+                    {'duration_seconds': max(1, message.voice.duration)}
+                    if getattr(actions, 'process_with_duration', None) else {}
+                )
+                voice = await process(
                     message.from_user.id,
                     message.from_user.username,
                     message.chat.id,
                     message.message_id,
                     message.voice.file_id,
                     audio_bytes,
+                    **duration,
                 )
                 if voice is not None and voice.status != "confirmed":
                     async with voice_cleanup(actions, message.from_user.id):

@@ -1,7 +1,15 @@
+import json
+from collections.abc import Awaitable, Callable
+
 import httpx
 
+from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_provider_receipt
 from czech_tutor.tutor.errors import LLMError
 from czech_tutor.tutor.schemas import TutorReply, clean_tutor_reply, parse_tutor_reply
+
+
+class PayloadLimitError(LLMError):
+    """The serialized request exceeded its local limit before any provider call."""
 
 
 def build_request_payload(
@@ -178,11 +186,28 @@ async def generate_reply(
     history: list[tuple[str, str]],
     *,
     feedback_language: str = "ru",
+    on_receipt: Callable[[ProviderReceipt], Awaitable[None]] | None = None,
 ) -> TutorReply:
     payload = build_request_payload(user_text, system_prompt, history, feedback_language)
+    if on_receipt is not None:
+        if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 49_152:
+            raise PayloadLimitError("OpenRouter request exceeds the 49152-byte payload limit.")
 
     try:
         response = await send_request(client, api_key, payload)
+    except (httpx.HTTPError, ValueError) as error:
+        raise LLMError("Failed to generate a tutor reply.") from error
+
+    if on_receipt is not None:
+        try:
+            receipt_data = response.json()
+        except (ValueError, UnicodeError):
+            receipt_data = None
+        # Persist billing before interpreting the model's learning contract.
+        # Callback failures must escape unchanged and prevent successful delivery.
+        await on_receipt(extract_provider_receipt(receipt_data))
+
+    try:
         raw_text = extract_reply(response)
         tutor_reply = parse_tutor_reply(raw_text)
         metadata = {"feedback_language", "feedback_status", "replaces_previous"}

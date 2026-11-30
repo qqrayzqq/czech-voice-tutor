@@ -17,6 +17,7 @@ from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.conversations import get_or_create_conversation
 from czech_tutor.persistence.history import get_latest_clarification, get_recent_turns
 from czech_tutor.persistence.messages import (
+    get_tutor_reply,
     mark_generation_failed,
     reserve_user_message,
 )
@@ -24,9 +25,12 @@ from czech_tutor.persistence.models import Message, MessageCorrection, User, Voi
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
+from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend, TutorReply
+from czech_tutor.tutor.usage_policy import UsageLimitError
+from czech_tutor.tutor.usage_service import UsageGuard
 from czech_tutor.tutor.voice_schemas import (
     MAX_VOICE_TEXT_CHARS,
     EmptyVoiceTextError,
@@ -171,6 +175,7 @@ async def confirm_voice_input(
     *,
     automatic: bool = False,
     on_accepted: Callable[[], Awaitable[None]] | None = None,
+    usage_guard: UsageGuard | None = None,
 ) -> VoiceReply | None:
     """Generate only after one CAS confirmation; recovery reads an existing reply."""
     try:
@@ -271,7 +276,12 @@ async def confirm_voice_input(
                 "placeholder, not verified learner speech. The latest input may answer it."
             )
         try:
-            result = await generate_reply(
+            usage_key = f"llm:voice:{job_id}:{revision if previously_assessed else 0}"
+            result = await generate_metered_reply(
+                generate_reply,
+                usage_guard,
+                telegram_user_id,
+                usage_key,
                 client=client,
                 api_key=openrouter_api_key,
                 user_text=final_text,
@@ -279,7 +289,7 @@ async def confirm_voice_input(
                 history=history,
                 feedback_language=locale,
             )
-        except LLMError:
+        except (LLMError, UsageLimitError):
             async with session_factory.begin() as session:
                 await mark_generation_failed(session, source_id)
                 await session.execute(
@@ -294,9 +304,28 @@ async def confirm_voice_input(
         result = _clean_voice_reply(result)
         if not automatic and previously_assessed:
             result = result.model_copy(update={"replaces_previous": False})
-        await reply_storage(
-            session_factory, source_id, result, replacement_target_id=replacement_target_id
-        )
+        try:
+            await reply_storage(
+                session_factory, source_id, result, replacement_target_id=replacement_target_id
+            )
+        except StorageError:
+            if usage_guard is not None:
+                # A lost commit response may conceal a saved reply. Preserve its quota.
+                async with session_factory.begin() as session:
+                    saved = await get_tutor_reply(session, source_id)
+                    if saved is None:
+                        await mark_generation_failed(session, source_id)
+                        await session.execute(
+                            update(VoiceJob)
+                            .where(
+                                VoiceJob.id == job_id,
+                                VoiceJob.failure_reason.is_distinct_from("context_reset"),
+                            )
+                            .values(failure_reason="generation_failed")
+                        )
+                if saved is None:
+                    await usage_guard.fail(usage_key)
+            raise
         async with session_factory.begin() as session:
             current = await jobs.get_voice_job(session, job_id, lock=True)
             if current is None or current.failure_reason == "context_reset":

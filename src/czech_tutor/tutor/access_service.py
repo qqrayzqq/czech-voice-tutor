@@ -1,0 +1,128 @@
+"""Manual pilot access; no provider calls and no trial activation."""
+
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from czech_tutor.persistence import access
+from czech_tutor.persistence.models.access import AccessRequest
+from czech_tutor.persistence.users import upsert_user
+
+
+class AccessService:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        allowed_user_ids: frozenset[int],
+        admin_user_ids: frozenset[int],
+        max_users: int = 10,
+        max_trials: int = 5,
+    ):
+        self.session_factory = session_factory
+        self.allowed_user_ids = allowed_user_ids
+        self.admin_user_ids = admin_user_ids
+        self.max_users = max_users
+        self.max_trials = max_trials
+
+    async def is_allowed(self, user_id: int) -> bool:
+        if user_id in self.allowed_user_ids or user_id in self.admin_user_ids:
+            return True
+        async with self.session_factory.begin() as session:
+            row = await access.get_access(session, user_id)
+            return row is not None and row.status == "approved"
+
+    async def request(self, user_id: int, username: str | None) -> str:
+        if user_id in self.allowed_user_ids or user_id in self.admin_user_ids:
+            return "approved"
+        async with self.session_factory.begin() as session:
+            await upsert_user(session, user_id, username)
+            await session.execute(
+                insert(AccessRequest)
+                .values(user_id=user_id)
+                .on_conflict_do_nothing(index_elements=["user_id"])
+            )
+            return (await access.get_access(session, user_id)).status
+
+    async def approve(self, admin_id: int, target: int) -> str:
+        if admin_id not in self.admin_user_ids:
+            return "forbidden"
+        if target in self.allowed_user_ids or target in self.admin_user_ids:
+            return "trusted"
+        async with self.session_factory.begin() as session:
+            await access.lock_admissions(session)
+            row = await access.get_access(session, target)
+            if row is None:
+                return "not_found"
+            if row.status == "approved":
+                return "approved"
+            trusted = set(self.allowed_user_ids) - set(self.admin_user_ids)
+            admitted = await access.admitted_ids(session)
+            if (
+                target not in admitted
+                and len((admitted | trusted) - set(self.admin_user_ids)) >= self.max_users
+            ):
+                return "user_capacity"
+            active = (await access.approved_ids(session) | trusted) - set(self.admin_user_ids)
+            now = datetime.now(ZoneInfo("Europe/Prague"))
+            if (
+                await access.active_trial_count(
+                    session,
+                    (admitted | trusted | {target}) - set(self.admin_user_ids),
+                    now,
+                    active | {target},
+                )
+                > self.max_trials
+            ):
+                return "trial_capacity"
+            row.status = "approved"
+            row.admitted_at = row.admitted_at or now
+            return "approved"
+
+    async def revoke(self, admin_id: int, target: int) -> str:
+        if admin_id not in self.admin_user_ids:
+            return "forbidden"
+        if target in self.allowed_user_ids or target in self.admin_user_ids:
+            return "trusted"
+        async with self.session_factory.begin() as session:
+            await access.lock_admissions(session)
+            row = await access.get_access(session, target)
+            if row is None:
+                return "not_found"
+            row.status = "revoked"
+            return "revoked"
+
+    async def list_requests(self, admin_id: int) -> list[tuple[int, str, str | None]]:
+        if admin_id not in self.admin_user_ids:
+            return []
+        async with self.session_factory.begin() as session:
+            return await access.request_rows(session)
+
+    async def make_delete_confirmation(self, user_id: int) -> str | None:
+        from datetime import timedelta
+        from secrets import token_hex
+
+        from czech_tutor.persistence.models.access import DeleteConfirmation
+        from czech_tutor.persistence.users import get_user
+
+        token = token_hex(12)
+        expires_at = datetime.now(ZoneInfo("Europe/Prague")).astimezone(UTC) + timedelta(minutes=10)
+        async with self.session_factory.begin() as session:
+            if await get_user(session, user_id) is None:
+                return None
+            await session.execute(
+                insert(DeleteConfirmation)
+                .values(user_id=user_id, token=token, expires_at=expires_at)
+                .on_conflict_do_update(
+                    index_elements=["user_id"], set_={"token": token, "expires_at": expires_at}
+                )
+            )
+        return token
+
+    async def delete_history(self, user_id: int, token: str) -> str:
+        async with self.session_factory.begin() as session:
+            return await access.erase_history(
+                session, user_id, datetime.now(ZoneInfo("Europe/Prague")), token
+            )

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import httpx
@@ -5,9 +6,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.integrations.openrouter import generate_reply
+from czech_tutor.persistence.access import was_deleted_input
 from czech_tutor.persistence.conversations import get_or_create_conversation
 from czech_tutor.persistence.history import get_latest_clarification, get_recent_turns
 from czech_tutor.persistence.messages import (
+    get_tutor_reply,
     mark_generation_failed,
     reserve_user_message,
     supersede_clarification,
@@ -17,9 +20,12 @@ from czech_tutor.persistence.users import upsert_user
 from czech_tutor.persistence.voice_jobs import abandon_clarification_draft, find_voice_edit
 from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
+from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend
+from czech_tutor.tutor.usage_policy import UsageLimitError
+from czech_tutor.tutor.usage_service import UsageGuard
 
 logger = logging.getLogger(__name__)
 MAX_INPUT_CHARS = 2000
@@ -34,6 +40,8 @@ async def process_text_message(
     telegram_chat_id: int,
     telegram_message_id: int,
     text: str,
+    *,
+    usage_guard: UsageGuard | None = None,
 ) -> ReplyToSend | None:
     """Generate and save a reply for one previously unreserved Telegram input.
 
@@ -71,6 +79,10 @@ async def process_text_message(
     try:
         async with session_factory.begin() as session:
             learner: User = await upsert_user(session, telegram_user_id, username)
+            if usage_guard is not None and await was_deleted_input(
+                session, telegram_chat_id, telegram_message_id
+            ):
+                return None
             # Both routes serialize on the same user row. A consumed edit can
             # never also become an ordinary paid conversation input.
             if await find_voice_edit(session, telegram_chat_id, telegram_message_id) is not None:
@@ -131,10 +143,12 @@ async def process_text_message(
         )
 
     try:
-        result = await generate_reply(
-            client, api_key, text, system_prompt, history, feedback_language=interface_language
+        result = await generate_metered_reply(
+            generate_reply, usage_guard, telegram_user_id,
+            f"llm:text:{telegram_chat_id}:{telegram_message_id}",
+            client, api_key, text, system_prompt, history, feedback_language=interface_language,
         )
-    except LLMError:
+    except (LLMError, UsageLimitError, StorageError, SQLAlchemyError, asyncio.CancelledError):
         logger.warning("Failed to generate tutor reply: source_message_id=%s", message_id)
         try:
             async with session_factory.begin() as session:
@@ -147,9 +161,19 @@ async def process_text_message(
             raise StorageError("Failed to record generation failure.") from error
         raise
 
-    reply = await reply_storage(
-        session_factory, message_id, result, replacement_target_id=replacement_target_id
-    )
+    try:
+        reply = await reply_storage(
+            session_factory, message_id, result, replacement_target_id=replacement_target_id
+        )
+    except StorageError:
+        if usage_guard is not None:
+            async with session_factory.begin() as session:
+                saved = await get_tutor_reply(session, message_id)
+                if saved is None:
+                    await mark_generation_failed(session, message_id)
+            if saved is None:
+                await usage_guard.fail(f'llm:text:{telegram_chat_id}:{telegram_message_id}')
+        raise
     if clarification is not None and result.feedback_status != "clarification":
         try:
             async with session_factory.begin() as session:
