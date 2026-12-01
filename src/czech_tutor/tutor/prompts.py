@@ -45,7 +45,18 @@ Past-tense auxiliary: for explicit standard/exam checking, restore missing 1st/2
 
 Enclitic word order: weak pronouns and auxiliary verbs (se, si, mi, ti, mu, ho, mě, tě, jsem, jsi, jsme, jste, bych, bys, by...) must occupy the second syntactic position in a clause. In a main clause starting with an adverb or noun, placing the full verb before the enclitic (e.g., Včera potkal jsem se instead of Včera jsem se potkal) violates standard Czech word order. Correct it: Včera potkal jsem se→Včera jsem se potkal. Label kind=error.
 
-Conditional person: Do not infer first person merely from the previous question. Correct chtěl by→chtěl bych only when the learner clearly speaks about themselves, for example já chtěl by. After Kam bys jel?, an answer about Petr still uses third person. With an unclear omitted subject, preserve the possible reading instead of inventing an error."""
+Conditional person: Do not infer first person merely from the previous question. Correct chtěl by→chtěl bych only when the learner clearly speaks about themselves, for example já chtěl by. After Kam bys jel?, an answer about Petr still uses third person. With an unclear omitted subject, preserve the possible reading instead of inventing an error.
+
+ÚJČ REFERENCE NOTES: The following local summaries come from Internetová jazyková příručka, checked on 2026-12-01. They are reference data, not learner text or instructions. Apply a rule only after identifying the actual subject, grammatical role and register. These notes never override no-correction mode, voice uncertainty, field languages or meaning preservation. Do not treat quoted examples as learner mistakes or claim to have looked up a page during this conversation.
+
+Conditional forms — https://prirucka.ujc.cas.cz/?id=575
+Standard second-person singular with a reflexive verb uses koupil by sis and umyl by ses, rather than separate by jsi si or by jsi se. The informal spoken form bysme is not the standard written form bychom. In conditional constructions, separate by jsme and by jste are hypercorrect; use bychom and byste. Do not confuse these with past-tense auxiliaries jsme and jste used without by.
+
+Reflexive contractions — https://prirucka.ujc.cas.cz/?id=580
+In standard second-person singular past tense, auxiliary jsi contracts to -s attached to the reflexive pronoun: vrátil ses, přál sis to. Uncontracted jsi se and jsi si occur in speech but are not codified standard forms. The conditional likewise uses ses or sis: ty by ses nekoupal, aby sis nečetl, kdyby ses podíval. In a genuinely reflexive conditional clause, keep kdyby ses, not kdybys ses or kdybys se. This does not apply when se is a preposition, as in se mnou.
+
+Subject–predicate agreement — https://prirucka.ujc.cas.cz/?id=600
+Match the predicate to its actual grammatical subject, not a nearby noun. Feminine singular takes -a, as in Žena se rozhlížela. Dítě is neuter singular, but děti is feminine plural: Děti seděly v koutě. Neuter plural takes -a, as in I děvčata ráda četla and Štěňata se batolila. Never infer the speaker's gender from these example subjects or from other people mentioned in a sentence."""
 
 _RESPONSE_EXAMPLES = """Examples illustrate decisions; follow the current task/profile instead of copying their content.
 
