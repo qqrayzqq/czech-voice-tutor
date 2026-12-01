@@ -20,7 +20,7 @@ from czech_tutor.persistence.connection import (
     create_session_factory,
 )
 from czech_tutor.telegram.bootstrap import create_dispatcher
-from czech_tutor.telegram.menu import set_profile_menu
+from czech_tutor.telegram.menu import set_command_menu
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback
 from czech_tutor.tutor.profile_service import (
@@ -210,9 +210,13 @@ def create_app() -> FastAPI:
             raise HTTPException(503, detail="Profile is temporarily unavailable.") from None
         if saved is None:
             raise HTTPException(404, detail="Profile not found.")
-        await set_profile_menu(
+        settings = request.app.state.settings
+        await set_command_menu(
             getattr(request.app.state, "bot", None), telegram_user_id,
-            getattr(request.app.state.settings, "mini_app_url", None), saved.interface_language,
+            getattr(settings, "mini_app_url", None), saved.interface_language,
+            is_admin=telegram_user_id in getattr(settings, "admin_user_ids", frozenset()),
+            pilot_enabled=getattr(settings, "pilot_enabled", False),
+            voice_enabled=bool(getattr(settings, "soniox_api_key", None)),
         )
         return saved
 

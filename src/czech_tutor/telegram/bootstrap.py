@@ -430,6 +430,7 @@ def create_dispatcher(
             reply_to_text,
             confirm_reply_sent,
             settings.mini_app_url,
+            admin_user_ids=settings.admin_user_ids,
             voice_actions=voice_actions,
             speech_actions=speech_actions,
             notice_actions=NoticeActions(prepare_notice, finish_notice),

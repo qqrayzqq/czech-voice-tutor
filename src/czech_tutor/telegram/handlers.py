@@ -8,7 +8,7 @@ from aiogram.types import Message
 
 from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.localization import ui
-from czech_tutor.telegram.menu import set_profile_menu
+from czech_tutor.telegram.menu import profile_keyboard, set_command_menu
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.request_guard import RequestGuardActions, RequestGuardMiddleware
 from czech_tutor.telegram.usage_handlers import pilot_intro
@@ -42,6 +42,7 @@ def create_router(
     request_guard: RequestGuardActions | None = None,
     has_access: Callable[[int], Awaitable[bool]] | None = None,
     pilot_enabled: bool = False,
+    admin_user_ids: frozenset[int] = frozenset(),
 ) -> Router:
     router = Router(name="local_text_bot")
 
@@ -72,14 +73,28 @@ def create_router(
         if message.from_user is None:
             return
         locale = await language(message.from_user.id)
-        await set_profile_menu(message.bot, message.from_user.id, mini_app_url, locale)
+        await set_command_menu(
+            message.bot, message.from_user.id, mini_app_url, locale,
+            is_admin=message.from_user.id in admin_user_ids, pilot_enabled=pilot_enabled,
+            voice_enabled=voice_actions is not None,
+        )
         await message.answer(
             ui("start", locale)
             + "\n\n"
             + ui("start_voice" if voice_actions else "start_text", locale)
             + "\n\n"
             + ui("reset_help", locale)
+            + "\n\n" + ui("commands_hint", locale)
             + ('\n\n' + pilot_intro(locale) if pilot_enabled else ''),
+            parse_mode=None,
+        )
+
+    @router.message(Command("profile"), flags={"concurrency_exempt": True})
+    async def profile(message: Message) -> None:
+        locale = await language(message.from_user.id)
+        await message.answer(
+            ui("profile_open" if mini_app_url else "profile_unavailable", locale),
+            reply_markup=profile_keyboard(mini_app_url, locale) if mini_app_url else None,
             parse_mode=None,
         )
 
@@ -114,6 +129,11 @@ def create_router(
         load_language,
         notice_actions,
     )
+
+    @router.message(F.text.startswith("/"), flags={"concurrency_exempt": True})
+    async def unknown_command(message: Message) -> None:
+        await message.answer(ui("command_unknown", await language(message.from_user.id)),
+                             parse_mode=None)
 
     @router.message(F.text)
     async def handle_text(message: Message) -> None:
