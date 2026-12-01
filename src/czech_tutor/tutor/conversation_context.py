@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +10,7 @@ from czech_tutor.persistence.history import get_recent_turns
 from czech_tutor.persistence.memory import validate_stored_memory
 from czech_tutor.persistence.memory_evidence import find_memory_evidence
 from czech_tutor.persistence.models import Conversation
+from czech_tutor.tutor.vocabulary_recall import select_recall
 
 
 @dataclass(frozen=True)
@@ -20,15 +22,16 @@ class ContextSnapshot:
 
 async def load_conversation_context(
     session: AsyncSession, conversation: Conversation, before_source_id: int,
-    *, query_text: str | None = None,
+    *, query_text: str | None = None, now: datetime | None = None,
 ) -> ContextSnapshot:
     memory = await validate_stored_memory(session, conversation)
     cursor = conversation.memory_through_id if memory else 0
     if cursor >= before_source_id:
         memory, cursor = None, 0
-    pairs = await get_recent_turns(
-        session, conversation.id, before_source_id, limit=16, after_source_id=cursor
+    recent = await get_recent_turns(
+        session, conversation.id, before_source_id, limit=16
     )
+    pairs = [(user, reply) for user, reply in recent if user.id > cursor]
     selected = []
     used = 0
     for user, reply in reversed(pairs):
@@ -40,15 +43,23 @@ async def load_conversation_context(
     selected.reverse()
     memory_json = memory.model_dump_json() if memory else None
     has_older_context = cursor > 0 or len(pairs) == 16 or len(selected) < len(pairs)
+    evidence = []
+    recall = None
+    if query_text is not None:
+        recall = await select_recall(session, conversation.id, before_source_id, recent, selected,
+                                     now=now or datetime.now(UTC))
     if query_text is not None and has_older_context:
         evidence = await find_memory_evidence(
             session, conversation, selected[0][0].id if selected else before_source_id, query_text,
         )
-        if evidence:
-            memory_json = json.dumps({
-                "summary": memory.model_dump() if memory else None,
-                "source_quotes": [quote.as_dict() for quote in evidence],
-            }, ensure_ascii=False, separators=(",", ":"))
+    if evidence or recall:
+        envelope = {
+            "summary": memory.model_dump() if memory else None,
+            "source_quotes": [quote.as_dict() for quote in evidence],
+        }
+        if recall:
+            envelope["recall"] = recall
+        memory_json = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
     return ContextSnapshot(
         [(user.text, reply.text) for user, reply in selected],
         memory_json,

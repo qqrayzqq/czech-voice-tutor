@@ -133,6 +133,11 @@ def _limit_ordinary_reply(text: str, latest_text: str, answer_length: str) -> st
     ends = _sentence_ends(text)
     if ends is None or len(ends) <= limit:
         return text
+    if (
+        len(ends) == limit + 1 and text.rstrip().endswith("?")
+        and text[:ends[0]].strip().casefold().rstrip(".!") in {"ahoj", "dobrý den", "dobrý večer"}
+    ):
+        return text[ends[0]:].lstrip()
     for index in range(limit, len(ends)):
         qualifiers = _DEPENDENT_TAIL.finditer(text[ends[index - 1]:ends[index]])
         if any(match.group().casefold() not in _NON_NEGATIVE_NE for match in qualifiers):

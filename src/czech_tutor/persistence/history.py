@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -13,6 +15,7 @@ async def get_recent_turns(
     *,
     after_source_id: int = 0,
     oldest_first: bool = False,
+    reply_window: tuple[datetime, datetime] | None = None,
 ) -> list[tuple[Message, Message]]:
     user_message = aliased(Message, name="user_message")
     assistant_message = aliased(Message, name="assistant_message")
@@ -46,6 +49,11 @@ async def get_recent_turns(
         )
         .limit(limit)
     )
+
+    if reply_window is not None:
+        start, end = reply_window
+        statement = statement.where(assistant_message.created_at >= start,
+                                    assistant_message.created_at < end)
 
     result = await session.execute(statement)
     rows = result.all()
