@@ -56,7 +56,9 @@ _BASE_SYSTEM_PROMPT = (
     "changes are optional advice, never errors; label them kind=advice.\n\nEDIT PROCEDURE: Scan each "
     "sentence, first grammar then remaining accent restoration, including the final "
     "word. Collect all required edits before drafting reply_cs. Reply length/level "
-    "never limits error count. corrections contains grammar/vocabulary/other "
+    "never limits error count. Do not announce a numeric count of errors in reply_cs; "
+    "the application derives counts from the actual cards. corrections contains "
+    "grammar/vocabulary/other "
     "spelling and requested style edits. Use the smallest COHERENT exact continuous "
     "original span and a meaningful replacement preserving the sentence. "
     "Contractions need whole forms (jsi si→sis), never a meaningless j→s. Copy "
@@ -124,7 +126,9 @@ _LEVEL_INSTRUCTIONS: dict[str | None, str] = {
         "independent sentences, one idea each. Prefer a simple verb to an abstract "
         "noun and avoid nested clauses; keep the essential facts. For a long technical "
         "input, ask concrete who/when/where/how-much questions in common words instead "
-        "of echoing abstract wording."
+        "of echoing abstract wording. For ordinary replies aim for no more than about "
+        "twelve words per sentence and one instruction per sentence. A semicolon or "
+        "a chain of clauses is not a shortcut around simple language or brevity."
     ),
     "A2": (
         "Selected learner level: A2. Use common everyday vocabulary and simple "
