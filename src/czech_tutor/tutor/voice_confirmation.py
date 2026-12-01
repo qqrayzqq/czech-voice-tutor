@@ -32,7 +32,8 @@ from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
-from czech_tutor.tutor.schemas import ReplyToSend, TutorReply
+from czech_tutor.tutor.schemas import ReplyToSend, TutorReply, clean_tutor_reply
+from czech_tutor.tutor.spoken_numbers import spoken_count_edit
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
 from czech_tutor.tutor.voice_schemas import (
@@ -44,6 +45,14 @@ from czech_tutor.tutor.voice_schemas import (
 
 logger = logging.getLogger(__name__)
 SessionFactory = async_sessionmaker[AsyncSession]
+_SPOKEN_COUNTS = (
+    "\nFor a real grammar correction involving a spoken count, include the count and noun "
+    "in original exactly as transcribed. In corrected spell the count in natural Czech "
+    "words for that case and gender (2 jízdenka → dvě jízdenky). Digits alone are never "
+    "an error or evidence of which numeral ending the learner pronounced. Keep codes, "
+    "identifiers and exact quotations literal."
+)
+
 AUTO_VOICE_INSTRUCTIONS = (
     "\n\nVOICE INPUT: This is an unconfirmed ASR transcript, not a verified learner quote. "
     "Use the previous clarification question and ASR metadata as context, not proof. "
@@ -55,7 +64,7 @@ AUTO_VOICE_INSTRUCTIONS = (
     "Do not praise or grade uncertain speech. Never grade ASR punctuation, accents, spelling "
     "or infer pronunciation. If the learner says you misheard them, set replaces_previous=true. "
     "Do not quote uncertain previous speech as an established fact."
-)
+) + _SPOKEN_COUNTS
 
 VOICE_INSTRUCTIONS = (
     "\n\nVOICE INPUT: The latest text is a learner-confirmed speech transcript, possibly "
@@ -63,24 +72,24 @@ VOICE_INSTRUCTIONS = (
     "punctuation and accent marks were produced by ASR: never grade them as learner mistakes "
     "in any field; return diacritics=[]. Do not infer pronunciation quality or blame the "
     "learner for transcription artifacts. Respond conversationally to the confirmed meaning."
-)
+) + _SPOKEN_COUNTS
 
 
 def _letters(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.casefold()) if c.isalnum())
 
 
-def _clean_voice_reply(result: TutorReply) -> TutorReply:
-    return result.model_copy(
-        update={
-            "diacritics": [],
-            "corrections": [
-                correction
-                for correction in result.corrections
-                if _letters(correction.original) != _letters(correction.corrected)
-            ],
-        }
-    )
+def _clean_voice_reply(result: TutorReply, transcript: str) -> TutorReply:
+    corrections = []
+    for edit in result.corrections:
+        if _letters(edit.original) == _letters(edit.corrected):
+            continue
+        normalized = spoken_count_edit(edit, transcript)
+        if normalized is not None:
+            corrections.append(normalized)
+    normalized_reply = result.model_copy(update={"diacritics": [], "corrections": corrections})
+    return clean_tutor_reply(normalized_reply, transcript)
+
 
 
 async def _claim_saved_reply(
@@ -322,7 +331,7 @@ async def confirm_voice_input(
                     .values(failure_reason="generation_failed")
                 )
             raise
-        result = _clean_voice_reply(result)
+        result = _clean_voice_reply(result, final_text)
         result = enforce_reply_quality(
             result, final_text, answer_length=length, language_level=level,
         )

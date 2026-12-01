@@ -15,15 +15,8 @@ _ERROR = (
     "Pojďme se podívat na jednu jazykovou věc v tvé zprávě. ✍️",
 )
 _ADVICE = (
-    "Všechno je správně! Mám jen tip, jak to říct přirozeněji. 💡",
-    "Bez chyby! Přidal jsem malý tip k vyjádření. 💡",
-    "Tohle je správně. V rozboru najdeš ještě jeden užitečný tip. 💡",
-)
-_PRAISE = (
-    "Skvěle, tentokrát bez chyby! 👏",
-    "Výborně, všechno je správně! 🌟",
-    "Hezky řečeno, nemám co opravovat! 👏",
-    "Povedlo se, tahle zpráva je bez chyby! 🌿",
+    "V rozboru najdeš tip, jak to říct přirozeněji. 💡",
+    "Mám pro tebe krátký tip k vyjádření. 💡",
 )
 
 
@@ -35,8 +28,7 @@ def notice_text(answer: ReplyToSend) -> str | None:
         return _ERROR[turn % len(_ERROR)]
     if answer.advice_count:
         return _ADVICE[turn % len(_ADVICE)]
-    # Leave space for conversation: praise about half of evaluated clean replies.
-    return _PRAISE[(turn // 2) % len(_PRAISE)] if turn % 2 == 0 else None
+    return None
 
 
 async def claim_notice(
