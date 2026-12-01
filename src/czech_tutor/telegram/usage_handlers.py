@@ -25,10 +25,12 @@ _COPY = {
         'unavailable': 'Учёт лимитов временно недоступен. Попробуй немного позже.',
         'reset': 'Пополнение: {time} по Праге.',
         'trial': 'Пробный доступ', 'daily': 'Лимиты на сегодня',
+        'admin': 'Администратор\nЛичные квоты не применяются. '
+                 'Расходы входят в общий бюджет пилота.',
         'resources': ('Осталось: голосовых — {asr} (до {seconds} сек.), '
                       'ответов — {llm}, озвучек — {tts}.'),
         'pending': 'Пробные 24 часа начнутся после первого полученного ответа.',
-        'intro': 'Это ограниченный пилот. /usage — остаток квот; /privacy — данные; '
+        'intro': 'Это ограниченный пилот. Остаток квот — в профиле; /privacy — данные; '
                  '/delete_history — удалить учебную историю. При общем лимите возможна пауза.',
     },
     'uk': {
@@ -44,10 +46,12 @@ _COPY = {
         'unavailable': 'Облік лімітів тимчасово недоступний. Спробуй трохи пізніше.',
         'reset': 'Поповнення: {time} за Прагою.',
         'trial': 'Пробний доступ', 'daily': 'Ліміти на сьогодні',
+        'admin': 'Адміністратор\nОсобисті квоти не застосовуються. '
+                 'Витрати входять у загальний бюджет пілота.',
         'resources': ('Залишилось: голосових — {asr} (до {seconds} сек.), '
                       'відповідей — {llm}, озвучок — {tts}.'),
         'pending': 'Пробні 24 години почнуться після першої отриманої відповіді.',
-        'intro': 'Це обмежений пілот. /usage — залишок квот; /privacy — дані; '
+        'intro': 'Це обмежений пілот. Залишок квот — у профілі; /privacy — дані; '
                  '/delete_history — видалити навчальну історію. '
                  'За загального ліміту можлива пауза.',
     },
@@ -68,6 +72,8 @@ def limit_text(error: UsageLimitError, language: str) -> str:
 
 def snapshot_text(snapshot: UsageSnapshot, language: str) -> str:
     copy = _COPY.get(language, _COPY['ru'])
+    if snapshot.period == 'admin':
+        return copy['admin']
     result = copy[snapshot.period] + '\n' + copy['resources'].format(
         asr=snapshot.asr_remaining, seconds=snapshot.asr_seconds_remaining,
         llm=snapshot.llm_remaining, tts=snapshot.tts_remaining,

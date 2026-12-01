@@ -56,7 +56,7 @@ def create_dispatcher(
     usage_guard = UsageGuard(session_factory, UsagePolicy(
         daily_budget_micro=settings.pilot_daily_budget_micro,
         monthly_budget_micro=settings.pilot_monthly_budget_micro,
-    )) if settings.pilot_enabled else None
+    ), admin_user_ids=settings.admin_user_ids) if settings.pilot_enabled else None
     usage_kwargs = {'usage_guard': usage_guard} if usage_guard is not None else {}
     access = AccessService(
         session_factory, allowed_user_ids=settings.allowed_user_ids,
