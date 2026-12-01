@@ -73,6 +73,36 @@
         <div id="profile-demo-notice" class="preview-notice"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><p><strong>Демо профиля</strong><span>Можно попробовать настройки. Настройки бота не изменятся.</span></p></div>
         <div id="profile-live-notice" class="preview-notice" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><p><strong>Твои настройки</strong><span>Уровень, длина и формат сохраняются для следующих ответов бота.</span></p></div>
 
+        <section id="profile-usage" class="profile-card usage-card" aria-labelledby="usage-title" hidden>
+          <div class="usage-heading">
+            <div><p class="usage-eyebrow">ДОСТУП К ПРАКТИКЕ</p><h2 id="usage-title">Твой запас на разговор</h2></div>
+            <span id="usage-status" class="usage-badge"></span>
+          </div>
+          <div id="usage-resources" class="usage-grid">
+            <div id="usage-asr-resource" class="usage-resource">
+              <p id="usage-asr-label" class="usage-label">Твои голосовые</p>
+              <p class="usage-amount"><strong id="usage-asr-value"></strong><span id="usage-asr-limit"></span></p>
+              <progress id="usage-asr-meter" aria-labelledby="usage-asr-label" max="1" value="0"></progress>
+              <p id="usage-asr-detail" class="usage-detail"></p>
+            </div>
+            <div id="usage-llm-resource" class="usage-resource">
+              <p id="usage-llm-label" class="usage-label">Ответы бота</p>
+              <p class="usage-amount"><strong id="usage-llm-value"></strong><span id="usage-llm-limit"></span></p>
+              <progress id="usage-llm-meter" aria-labelledby="usage-llm-label" max="1" value="0"></progress>
+              <p class="usage-detail">На текст и голос</p>
+            </div>
+            <div id="usage-tts-resource" class="usage-resource">
+              <p id="usage-tts-label" class="usage-label">Озвучки ответов</p>
+              <p class="usage-amount"><strong id="usage-tts-value"></strong><span id="usage-tts-limit"></span></p>
+              <progress id="usage-tts-meter" aria-labelledby="usage-tts-label" max="1" value="0"></progress>
+              <p class="usage-detail">Послушать ответ бота</p>
+            </div>
+          </div>
+          <p id="usage-admin-note" class="usage-admin-note" hidden>Личные квоты не применяются. Расходы учитываются в общем бюджете пилота.</p>
+          <div class="usage-footer"><p id="usage-reset"></p><button id="usage-refresh" class="usage-refresh" type="button">Обновить</button></div>
+          <p id="usage-refresh-error" class="usage-refresh-error" role="alert" hidden>Не удалось обновить остаток. Показаны предыдущие данные. Попробуй ещё раз.</p>
+        </section>
+
         <section class="profile-card" aria-labelledby="interface-language-title">
           <fieldset id="locale-fieldset">
             <legend id="interface-language-title">Язык интерфейса и объяснений</legend>

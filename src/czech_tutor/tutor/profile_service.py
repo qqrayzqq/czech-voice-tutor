@@ -9,11 +9,31 @@ from czech_tutor.persistence.users import (
 )
 from czech_tutor.tutor.schemas import (
     ProfileSettings,
+    ProfileUsage,
     UpdateAnswerLength,
     UpdateInterfaceLanguage,
     UpdateLanguageLevel,
     UpdateResponseMode,
 )
+from czech_tutor.tutor.usage_service import UsageGuard
+
+
+async def load_profile_usage(guard: UsageGuard, telegram_user_id: int) -> ProfileUsage:
+    """Use the same quota policy as Telegram; never expose global spend."""
+    snapshot = await guard.snapshot(telegram_user_id)
+    period = snapshot.period
+    return ProfileUsage(
+        period=period,
+        reset_at=snapshot.reset_at,
+        asr_remaining=snapshot.asr_remaining,
+        asr_limit=None if period == "admin" else getattr(guard.policy, f"{period}_asr"),
+        asr_seconds_remaining=snapshot.asr_seconds_remaining,
+        asr_seconds_limit=None if period == "admin" else getattr(guard.policy, f"{period}_seconds"),
+        llm_remaining=snapshot.llm_remaining,
+        llm_limit=None if period == "admin" else getattr(guard.policy, f"{period}_llm"),
+        tts_remaining=snapshot.tts_remaining,
+        tts_limit=None if period == "admin" else getattr(guard.policy, f"{period}_tts"),
+    )
 
 
 async def load_profile(

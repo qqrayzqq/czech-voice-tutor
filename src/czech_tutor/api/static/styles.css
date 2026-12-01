@@ -136,6 +136,29 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .level-badge { display: inline-block; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--muted); }
 .level-badge.has-level { color: var(--green); border-color: var(--green-soft); background: var(--green-soft); }
 .profile-card { padding: 27px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); }
+.usage-card { margin-bottom: 20px; }
+.usage-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+.usage-eyebrow { margin: 0 0 5px; font-size: 10px; letter-spacing: 1.4px; color: var(--muted); }
+.usage-heading h2 { margin: 0; font-size: 20px; font-weight: 550; letter-spacing: -.5px; }
+.usage-badge { padding: 5px 10px; border-radius: 20px; color: var(--green); background: var(--green-soft); font-size: 11px; }
+.usage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.usage-resource { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
+.usage-label { min-height: 36px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.usage-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
+.usage-amount strong { font-size: 31px; font-weight: 550; line-height: 1.1; color: var(--green); letter-spacing: -1px; }
+.usage-amount > span { font-size: 11px; color: var(--muted); }
+.usage-resource progress { display: block; width: 100%; height: 5px; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); accent-color: var(--green); }
+.usage-resource progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+.usage-resource progress::-webkit-progress-value { background: var(--green); border-radius: 6px; }
+.usage-resource progress::-moz-progress-bar { background: var(--green); border-radius: 6px; }
+.usage-resource.is-empty .usage-amount strong { color: var(--red); }
+.usage-detail { margin: 10px 0 0; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.usage-admin-note { margin: 0; padding: 16px; border-radius: 12px; background: var(--green-soft); color: var(--green); font-size: 13px; }
+.usage-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: 18px; }
+.usage-footer > p { margin: 0; color: var(--muted); font-size: 11px; }
+.usage-refresh { padding: 4px 0; border: 0; background: transparent; color: var(--green); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; flex-shrink: 0; }
+.usage-refresh:disabled { opacity: .6; cursor: wait; }
+.usage-refresh-error { margin: 12px 0 0; color: var(--red); font-size: 12px; }
 .profile-card fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
 .profile-card legend { padding: 0; color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -.4px; }
 .profile-description { margin: 7px 0 23px; max-width: 540px; color: var(--muted); font-size: 13px; line-height: 1.7; }
@@ -242,6 +265,14 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
   .profile-identity p { font-size: 11px; }
   .level-badge { margin-left: 58px; margin-top: -5px; }
   .profile-card { padding: 20px 17px; border-radius: 15px; }
+  .usage-heading h2 { font-size: 18px; }
+  .usage-heading { margin-bottom: 17px; }
+  .usage-grid { gap: 8px; }
+  .usage-resource { padding: 12px 8px; }
+  .usage-label { font-size: 11px; }
+  .usage-amount { gap: 3px; }
+  .usage-amount strong { font-size: 28px; }
+  .usage-amount > span, .usage-detail { font-size: 10px; }
   .profile-card legend { font-size: 17px; }
   .profile-description { font-size: 12px; margin-bottom: 19px; }
   .level-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

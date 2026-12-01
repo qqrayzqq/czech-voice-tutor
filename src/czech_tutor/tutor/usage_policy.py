@@ -59,12 +59,12 @@ class UsageLimitError(Exception):
 
 @dataclass(frozen=True)
 class UsageSnapshot:
-    period: Literal["trial", "daily"]
+    period: Literal["trial", "daily", "admin"]
     reset_at: datetime | None
-    asr_remaining: int
-    asr_seconds_remaining: int
-    llm_remaining: int
-    tts_remaining: int
+    asr_remaining: int | None
+    asr_seconds_remaining: int | None
+    llm_remaining: int | None
+    tts_remaining: int | None
     daily_budget_remaining_micro: int
     monthly_budget_remaining_micro: int
 

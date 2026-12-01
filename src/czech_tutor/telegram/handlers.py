@@ -6,6 +6,7 @@ from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
 
+from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import set_profile_menu
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
@@ -135,13 +136,14 @@ def create_router(
                         owner_id=message.from_user.id,
                     )
                     return
-            answer = await reply_to_text(
-                message.from_user.id,
-                message.from_user.username,
-                message.chat.id,
-                message.message_id,
-                message.text,
-            )
+            async with chat_action(message.bot, message.chat.id, action="typing"):
+                answer = await reply_to_text(
+                    message.from_user.id,
+                    message.from_user.username,
+                    message.chat.id,
+                    message.message_id,
+                    message.text,
+                )
         except InputTooLongError as error:
             try:
                 await message.answer(

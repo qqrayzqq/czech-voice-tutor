@@ -1,6 +1,7 @@
 """Data contracts for LLM output, Telegram delivery, and Mini App feedback."""
 
 import json
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -110,6 +111,23 @@ class ReplyFeedback(BaseModel):
     interface_language: Literal["ru", "uk"] = "ru"
 
 
+class ProfileUsage(BaseModel):
+    """Personal quota display without global billing or other learner data."""
+
+    model_config = ConfigDict(frozen=True)
+
+    period: Literal["trial", "daily", "admin"]
+    reset_at: datetime | None
+    asr_remaining: int | None
+    asr_limit: int | None
+    asr_seconds_remaining: int | None
+    asr_seconds_limit: int | None
+    llm_remaining: int | None
+    llm_limit: int | None
+    tts_remaining: int | None
+    tts_limit: int | None
+
+
 class ProfileSettings(BaseModel):
     """Saved learner preferences returned by the Mini App profile API.
 
@@ -123,6 +141,7 @@ class ProfileSettings(BaseModel):
     answer_length: Literal["short", "medium", "long"]
     response_mode: Literal["text", "voice"]
     interface_language: Literal["ru", "uk"] = "ru"
+    usage: ProfileUsage | None = None
 
 
 class UpdateInterfaceLanguage(BaseModel):

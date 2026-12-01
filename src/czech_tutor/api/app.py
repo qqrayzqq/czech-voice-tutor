@@ -25,6 +25,7 @@ from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback
 from czech_tutor.tutor.profile_service import (
     load_profile,
+    load_profile_usage,
     save_answer_length,
     save_interface_language,
     save_language_level,
@@ -59,6 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.access_service = (
                 dispatcher['access_service'] if settings.pilot_enabled else None
             )
+            app.state.usage_guard = dispatcher['usage_guard'] if settings.pilot_enabled else None
             yield
     finally:
         try:
@@ -113,7 +115,7 @@ def create_app() -> FastAPI:
         await dispatcher.feed_update(bot, update)
         return {"ok": True}
 
-    @app.get("/api/profile")
+    @app.get("/api/profile", response_model_exclude_unset=True)
     async def get_profile(
         request: Request,
         telegram_user_id: Annotated[int, Depends(get_current_user_id)],
@@ -123,7 +125,10 @@ def create_app() -> FastAPI:
         try:
             async with session_factory() as session:
                 profile = await load_profile(session, telegram_user_id)
-        except SQLAlchemyError:
+            if profile is not None and (guard := getattr(request.app.state, "usage_guard", None)):
+                usage = await load_profile_usage(guard, telegram_user_id)
+                profile = profile.model_copy(update={"usage": usage})
+        except (SQLAlchemyError, StorageError):
             logger.warning("Failed to load profile.")
             raise HTTPException(
                 status_code=503,

@@ -8,7 +8,74 @@ const byId = id => document.getElementById(id);
 const params = new URLSearchParams(window.location.search);
 const demo = params.get('demo') === '1';
 const previewState = demo ? params.get('state') : null;
+let usage = demo ? demoUsage() : null;
+let refreshingUsage = false;
 let preferences;
+
+function demoUsage() {
+  const period = ['admin', 'daily'].includes(params.get('usage')) ? params.get('usage') : 'trial';
+  const admin = period === 'admin';
+  const daily = period === 'daily';
+  const empty = params.get('usage') === 'empty';
+  return {
+    period, reset_at: admin ? null : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    asr_remaining: admin ? null : empty ? 0 : daily ? 1 : 14, asr_limit: admin ? null : daily ? 2 : 15,
+    asr_seconds_remaining: admin ? null : empty ? 0 : daily ? 60 : 899, asr_seconds_limit: admin ? null : daily ? 120 : 900,
+    llm_remaining: admin ? null : empty ? 0 : daily ? 4 : 24, llm_limit: admin ? null : daily ? 6 : 25,
+    tts_remaining: admin ? null : empty ? 0 : daily ? 1 : 24, tts_limit: admin ? null : daily ? 2 : 25,
+  };
+}
+
+function renderUsage() {
+  byId('profile-usage').hidden = !usage;
+  if (!usage) return;
+  const admin = usage.period === 'admin';
+  byId('usage-status').textContent = t(admin ? 'Администратор' : usage.period === 'trial' ? 'Пробные 24 часа' : 'На сегодня');
+  byId('usage-resources').hidden = admin;
+  byId('usage-admin-note').hidden = !admin;
+  byId('usage-reset').hidden = admin;
+  byId('usage-refresh').disabled = refreshingUsage;
+  byId('usage-refresh').textContent = t(refreshingUsage ? 'Обновляем…' : 'Обновить');
+  if (admin) return;
+  for (const resource of ['asr', 'llm', 'tts']) {
+    const remaining = usage[`${resource}_remaining`];
+    const limit = usage[`${resource}_limit`];
+    byId(`usage-${resource}-value`).textContent = String(remaining);
+    byId(`usage-${resource}-limit`).textContent = t('из {count}', { count: limit });
+    byId(`usage-${resource}-meter`).max = Math.max(1, limit);
+    byId(`usage-${resource}-meter`).value = remaining;
+    byId(`usage-${resource}-resource`).classList.toggle('is-empty', remaining === 0);
+  }
+  const seconds = usage.asr_seconds_remaining;
+  byId('usage-asr-detail').textContent = t('{minutes} мин {seconds} сек', {
+    minutes: Math.floor(seconds / 60), seconds: seconds % 60,
+  });
+  if (usage.reset_at) {
+    const time = new Intl.DateTimeFormat('ru-RU', {
+      timeZone: 'Europe/Prague', day: '2-digit', month: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(new Date(usage.reset_at));
+    byId('usage-reset').textContent = t(usage.period === 'trial'
+      ? 'Пробный период до {time} по Праге.' : 'Обновится {time} по Праге.', { time });
+  } else {
+    byId('usage-reset').textContent = t('Пробные 24 часа начнутся после первого ответа.');
+  }
+}
+
+async function refreshUsage() {
+  if (!ready || refreshingUsage) return;
+  refreshingUsage = true;
+  byId('usage-refresh-error').hidden = true;
+  renderUsage();
+  try {
+    if (!demo) usage = (await loadProfile(telegram.initData)).usage ?? null;
+  } catch {
+    byId('usage-refresh-error').hidden = false;
+  } finally {
+    refreshingUsage = false;
+    renderUsage();
+  }
+}
 function setPreferences(settings = {}) {
   const profile = createProfilePreferences(settings);
   preferences = { level: profile.languageLevel, length: profile.answerLength, mode: profile.responseMode, locale: profile.interfaceLanguage };
@@ -140,12 +207,14 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
       }
       const settings = await loadProfile(telegram.initData);
       setPreferences(settings);
+      usage = settings.usage ?? null;
       setLanguage(settings.interface_language);
     }
     byId('profile-demo-notice').hidden = !demo;
     byId('profile-live-notice').hidden = demo;
     byId('profile-content').hidden = false;
     Object.keys(preferences).forEach(renderPreference);
+    renderUsage();
     ready = true;
   } catch (error) {
     const messages = {
@@ -184,7 +253,11 @@ Object.keys(radios).forEach(key => {
 
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
-const stopLocaleUpdates = onLanguageChange(() => Object.keys(preferences).forEach(renderPreference));
+const stopLocaleUpdates = onLanguageChange(() => {
+  Object.keys(preferences).forEach(renderPreference);
+  renderUsage();
+});
 window.addEventListener('pagehide', stopLocaleUpdates);
+byId('usage-refresh').addEventListener('click', refreshUsage);
 byId('profile-retry').addEventListener('click', () => showProfile());
 showProfile({ showError: previewState === 'error', keepLoading: previewState === 'loading' });

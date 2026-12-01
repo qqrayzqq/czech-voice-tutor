@@ -4,7 +4,7 @@ from datetime import UTC, datetime, time, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.persistence.models.usage import (
@@ -41,9 +41,16 @@ def period(account: UsageAccount, now: datetime) -> tuple[str, str, datetime | N
 
 
 class UsageGuard:
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession], policy: UsagePolicy):
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        policy: UsagePolicy,
+        *,
+        admin_user_ids: frozenset[int] = frozenset(),
+    ):
         self.session_factory = session_factory
         self.policy = policy
+        self.admin_user_ids = admin_user_ids
 
     async def reserve(
         self,
@@ -83,9 +90,13 @@ class UsageGuard:
                     continue
                 snap = await self._snapshot(session, account, now)
                 count = getattr(snap, f"{request.kind}_remaining")
-                if count < 1:
+                if count is not None and count < 1:
                     raise UsageLimitError(f"{request.kind}_quota", snap.reset_at)
-                if request.kind == "asr" and snap.asr_seconds_remaining < request.units:
+                if (
+                    request.kind == "asr"
+                    and snap.asr_seconds_remaining is not None
+                    and snap.asr_seconds_remaining < request.units
+                ):
                     raise UsageLimitError("asr_seconds_quota", snap.reset_at)
                 reserve = getattr(self.policy, f"{request.kind}_reserve_micro")
                 if snap.daily_budget_remaining_micro < reserve:
@@ -203,46 +214,49 @@ class UsageGuard:
 
     async def _snapshot(self, session, account, now) -> UsageSnapshot:
         kind, quota_period, reset = period(account, now)
-        rows = (
+        day = now.astimezone(PRAGUE).date()
+        month = day.strftime("%Y-%m")
+        personal = and_(
+            UsageOperation.user_id == account.user_id,
+            UsageOperation.quota_period == quota_period,
+            UsageOperation.quota_refunded.is_(False),
+        )
+        charge = func.coalesce(UsageOperation.actual_micro, UsageOperation.reserve_micro)
+        # One round trip for personal counters and both shared budgets. Keep money
+        # independent of quota refunds; a refunded request may still have a real cost.
+        asr_count, seconds, llm_count, tts_count, daily, monthly = (
             await session.execute(
                 select(
-                    UsageOperation.resource,
-                    func.count(),
-                    func.sum(UsageOperation.units),
-                )
-                .where(
-                    UsageOperation.user_id == account.user_id,
-                    UsageOperation.quota_period == quota_period,
-                    UsageOperation.quota_refunded.is_(False),
-                )
-                .group_by(UsageOperation.resource)
-            )
-        ).all()
-        counts = {row[0]: row[1] for row in rows}
-        seconds = next((row[2] for row in rows if row[0] == "asr"), 0)
-        day = now.astimezone(PRAGUE).date()
-        charge = func.coalesce(UsageOperation.actual_micro, UsageOperation.reserve_micro)
-        daily = (
-            await session.execute(
-                select(func.coalesce(func.sum(charge), 0)).where(
-                    UsageOperation.budget_day == day,
+                    func.count().filter(personal, UsageOperation.resource == "asr"),
+                    func.coalesce(func.sum(UsageOperation.units).filter(
+                        personal, UsageOperation.resource == "asr"
+                    ), 0),
+                    func.count().filter(personal, UsageOperation.resource == "llm"),
+                    func.count().filter(personal, UsageOperation.resource == "tts"),
+                    func.coalesce(func.sum(charge).filter(UsageOperation.budget_day == day), 0),
+                    func.coalesce(func.sum(charge).filter(UsageOperation.budget_month == month), 0),
+                ).where(
+                    or_(personal, UsageOperation.budget_month == month,
+                        UsageOperation.budget_day == day),
                 )
             )
-        ).scalar_one()
-        monthly = (
-            await session.execute(
-                select(func.coalesce(func.sum(charge), 0)).where(
-                    UsageOperation.budget_month == day.strftime("%Y-%m"),
-                )
-            )
-        ).scalar_one()
+        ).one()
+        admin = account.user_id in self.admin_user_ids
         return UsageSnapshot(
-            period=kind,
-            reset_at=reset,
-            asr_remaining=max(0, getattr(self.policy, f"{kind}_asr") - counts.get("asr", 0)),
-            asr_seconds_remaining=max(0, getattr(self.policy, f"{kind}_seconds") - seconds),
-            llm_remaining=max(0, getattr(self.policy, f"{kind}_llm") - counts.get("llm", 0)),
-            tts_remaining=max(0, getattr(self.policy, f"{kind}_tts") - counts.get("tts", 0)),
+            period="admin" if admin else kind,
+            reset_at=None if admin else reset,
+            asr_remaining=None if admin else max(
+                0, getattr(self.policy, f"{kind}_asr") - asr_count
+            ),
+            asr_seconds_remaining=None if admin else max(
+                0, getattr(self.policy, f"{kind}_seconds") - seconds
+            ),
+            llm_remaining=None if admin else max(
+                0, getattr(self.policy, f"{kind}_llm") - llm_count
+            ),
+            tts_remaining=None if admin else max(
+                0, getattr(self.policy, f"{kind}_tts") - tts_count
+            ),
             daily_budget_remaining_micro=max(0, self.policy.daily_budget_micro - daily),
             monthly_budget_remaining_micro=max(0, self.policy.monthly_budget_micro - monthly),
         )
