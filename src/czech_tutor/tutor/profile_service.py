@@ -1,4 +1,5 @@
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.persistence.users import (
     get_user,
@@ -6,6 +7,7 @@ from czech_tutor.persistence.users import (
     update_interface_language,
     update_language_level,
     update_response_mode,
+    upsert_user,
 )
 from czech_tutor.tutor.schemas import (
     ProfileSettings,
@@ -98,3 +100,38 @@ async def save_interface_language(
     ):
         return None
     return preference
+
+
+class ChatPreferences:
+    """Short transactions shared by onboarding and localized Telegram commands."""
+
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]):
+        self.sessions = sessions
+
+    async def language(self, user_id: int, fallback: str) -> str:
+        try:
+            async with self.sessions.begin() as session:
+                user = await get_user(session, user_id)
+                return user.interface_language if user else fallback
+        except SQLAlchemyError:
+            return fallback
+
+    async def open(
+        self, user_id: int, username: str | None, fallback: str,
+    ) -> tuple[str, str | None]:
+        async with self.sessions.begin() as session:
+            user = await upsert_user(session, user_id, username, initial_language=fallback)
+            return user.interface_language, user.language_level
+
+    async def choose_language(self, user_id: int, username: str | None, language: str) -> None:
+        async with self.sessions.begin() as session:
+            user = await upsert_user(session, user_id, username, initial_language=language)
+            user.interface_language = language
+
+    async def choose_level(
+        self, user_id: int, username: str | None, fallback: str, level: str,
+    ) -> str:
+        async with self.sessions.begin() as session:
+            user = await upsert_user(session, user_id, username, initial_language=fallback)
+            user.language_level = level
+            return user.interface_language

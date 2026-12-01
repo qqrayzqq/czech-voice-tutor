@@ -34,11 +34,11 @@ class AccessService:
             row = await access.get_access(session, user_id)
             return row is not None and row.status == "approved"
 
-    async def request(self, user_id: int, username: str | None) -> str:
+    async def request(self, user_id: int, username: str | None, *, language: str = "ru") -> str:
         if user_id in self.allowed_user_ids or user_id in self.admin_user_ids:
             return "approved"
         async with self.session_factory.begin() as session:
-            await upsert_user(session, user_id, username)
+            await upsert_user(session, user_id, username, initial_language=language)
             await session.execute(
                 insert(AccessRequest)
                 .values(user_id=user_id)

@@ -8,6 +8,7 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
+from czech_tutor.telegram.localization import ui
 from czech_tutor.tutor.usage_policy import UsageLimitError, UsageSnapshot
 from czech_tutor.tutor.usage_service import UsageGuard
 
@@ -30,8 +31,7 @@ _COPY = {
         'resources': ('Осталось: голосовых — {asr} (до {seconds} сек.), '
                       'ответов — {llm}, озвучек — {tts}.'),
         'pending': 'Пробные 24 часа начнутся после первого полученного ответа.',
-        'intro': 'Это ограниченный пилот. Остаток квот — в профиле; /privacy — данные; '
-                 '/delete_history — удалить учебную историю. При общем лимите возможна пауза.',
+        'intro': 'Остаток квот и контакт владельца — в профиле.',
     },
     'uk': {
         'llm_quota': 'Ліміт відповідей на цей період вичерпано.',
@@ -51,9 +51,7 @@ _COPY = {
         'resources': ('Залишилось: голосових — {asr} (до {seconds} сек.), '
                       'відповідей — {llm}, озвучок — {tts}.'),
         'pending': 'Пробні 24 години почнуться після першої отриманої відповіді.',
-        'intro': 'Це обмежений пілот. Залишок квот — у профілі; /privacy — дані; '
-                 '/delete_history — видалити навчальну історію. '
-                 'За загального ліміту можлива пауза.',
+        'intro': 'Залишок квот і контакт власника — у профілі.',
     },
 }
 
@@ -109,9 +107,9 @@ def create_usage_router(
     async def budget(message: Message) -> None:
         snap = await guard.snapshot(message.from_user.id)
         await message.answer(
-            'Остаток общего бюджета с учётом резервов:\n'
-            f'День: ${snap.daily_budget_remaining_micro / 1_000_000:.6f}\n'
-            f'Месяц: ${snap.monthly_budget_remaining_micro / 1_000_000:.6f}', parse_mode=None,
+            ui("budget_balance", await load_language(message.from_user.id),
+               day=snap.daily_budget_remaining_micro / 1_000_000,
+               month=snap.monthly_budget_remaining_micro / 1_000_000), parse_mode=None,
         )
 
     return router

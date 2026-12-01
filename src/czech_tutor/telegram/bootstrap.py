@@ -16,6 +16,7 @@ from czech_tutor.persistence.users import get_user, upsert_user
 from czech_tutor.telegram.access_handlers import create_access_router
 from czech_tutor.telegram.handlers import create_router
 from czech_tutor.telegram.localization import ui
+from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions
 from czech_tutor.telegram.request_guard import RequestGuardActions
 from czech_tutor.telegram.usage_handlers import create_usage_router
@@ -26,6 +27,7 @@ from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
 from czech_tutor.tutor.memory_service import MemoryService
+from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.request_guard import acquire_request, release_request
 from czech_tutor.tutor.reset_service import reset_conversation_context
 from czech_tutor.tutor.schemas import ReplyToSend
@@ -376,11 +378,14 @@ def create_dispatcher(
         if settings.tts_enabled
         else None
     )
+    preferences = ChatPreferences(session_factory)
     dispatcher = Dispatcher()
     if usage_guard is not None and access is not None:
         dispatcher['usage_guard'] = usage_guard
         dispatcher['access_service'] = access
-        dispatcher.include_router(create_access_router(access))
+        dispatcher.include_router(create_access_router(
+            access, preferences.language, settings.mini_app_url,
+        ))
         dispatcher.include_router(create_usage_router(
             usage_guard, access.is_allowed, load_language, settings.admin_user_ids,
         ))
@@ -393,10 +398,11 @@ def create_dispatcher(
                 message = event.update.callback_query.message
             if isinstance(message, TelegramMessage) and message.chat.type == 'private':
                 try:
-                    language = (
-                        'uk' if message.from_user and message.from_user.language_code == 'uk'
-                        else 'ru'
-                    )
+                    actor = (event.update.callback_query.from_user if event.update.callback_query
+                             else message.from_user)
+                    language = telegram_language(actor.language_code if actor else None)
+                    if actor is not None:
+                        language = await preferences.language(actor.id, language)
                     await message.answer(ui('request_unavailable',language),parse_mode=None)
                 except Exception:
                     logger.warning('Failed to send storage availability notice')
@@ -435,9 +441,11 @@ def create_dispatcher(
             speech_actions=speech_actions,
             notice_actions=NoticeActions(prepare_notice, finish_notice),
             load_language=load_language,
+            preferences=preferences,
             reset_context=reset_context,
             request_guard=RequestGuardActions(
                 acquire_processing, release_processing,
+                read_language=preferences.language,
                 after_release=memory_service.compact if memory_service is not None else None,
                 **({'budget_warnings': usage_guard.take_budget_warnings,
                     'admin_user_ids': settings.admin_user_ids} if usage_guard else {}),

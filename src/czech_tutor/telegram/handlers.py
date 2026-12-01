@@ -4,11 +4,12 @@ from collections.abc import Awaitable, Callable
 from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message
+from aiogram.types import Message, ReplyKeyboardRemove
 
 from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import profile_keyboard, set_command_menu
+from czech_tutor.telegram.onboarding import LANGUAGES, LEVELS, choice_keyboard, telegram_language
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.request_guard import RequestGuardActions, RequestGuardMiddleware
 from czech_tutor.telegram.usage_handlers import pilot_intro
@@ -23,6 +24,7 @@ from czech_tutor.tutor.errors import (
     LLMError,
     StorageError,
 )
+from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.voice_schemas import EmptyVoiceTextError
 
@@ -43,6 +45,7 @@ def create_router(
     has_access: Callable[[int], Awaitable[bool]] | None = None,
     pilot_enabled: bool = False,
     admin_user_ids: frozenset[int] = frozenset(),
+    preferences: ChatPreferences | None = None,
 ) -> Router:
     router = Router(name="local_text_bot")
 
@@ -68,26 +71,63 @@ def create_router(
     async def language(user_id: int) -> str:
         return await load_language(user_id) if load_language else "ru"
 
-    @router.message(CommandStart(), flags={"concurrency_exempt": True})
-    async def start(message: Message) -> None:
-        if message.from_user is None:
-            return
-        locale = await language(message.from_user.id)
+    async def refresh_menu(message: Message, locale: str) -> None:
         await set_command_menu(
             message.bot, message.from_user.id, mini_app_url, locale,
             is_admin=message.from_user.id in admin_user_ids, pilot_enabled=pilot_enabled,
             voice_enabled=voice_actions is not None,
         )
-        await message.answer(
-            ui("start", locale)
-            + "\n\n"
-            + ui("start_voice" if voice_actions else "start_text", locale)
-            + "\n\n"
-            + ui("reset_help", locale)
-            + "\n\n" + ui("commands_hint", locale)
-            + ('\n\n' + pilot_intro(locale) if pilot_enabled else ''),
-            parse_mode=None,
+
+    def welcome(locale: str) -> str:
+        parts = [
+            ui("start", locale), ui("start_voice" if voice_actions else "start_text", locale),
+            ui("reset_help", locale), ui("commands_hint", locale),
+        ]
+        if pilot_enabled:
+            parts.append(pilot_intro(locale))
+        return "\n\n".join(parts)
+
+    @router.message(CommandStart(), flags={"concurrency_exempt": True})
+    async def start(message: Message) -> None:
+        user = message.from_user
+        if preferences is None:
+            locale = await language(user.id)
+            await refresh_menu(message, locale)
+            await message.answer(welcome(locale), parse_mode=None)
+            return
+        locale, level = await preferences.open(
+            user.id, user.username, telegram_language(user.language_code)
         )
+        await refresh_menu(message, locale)
+        parts = [ui("setup_language", locale)]
+        if level:
+            parts.append(ui("setup_existing", locale, level=level))
+        if pilot_enabled:
+            parts.append(pilot_intro(locale))
+        await message.answer("\n\n".join(parts), reply_markup=choice_keyboard(LANGUAGES, 2),
+                             parse_mode=None)
+
+    if preferences is not None:
+        @router.message(F.text.in_(set(LANGUAGES)), flags={"concurrency_exempt": True})
+        async def choose_language(message: Message) -> None:
+            user = message.from_user
+            locale = LANGUAGES[message.text]
+            await preferences.choose_language(user.id, user.username, locale)
+            await refresh_menu(message, locale)
+            await message.answer(ui("setup_level", locale), reply_markup=choice_keyboard(LEVELS, 3),
+                                 parse_mode=None)
+
+        @router.message(F.text.in_(set(LEVELS)), flags={"concurrency_exempt": True})
+        async def choose_level(message: Message) -> None:
+            user = message.from_user
+            level = LEVELS[message.text]
+            locale = await preferences.choose_level(
+                user.id, user.username, telegram_language(user.language_code), level,
+            )
+            await message.answer(
+                ui("setup_done", locale, level=level) + "\n\n" + welcome(locale),
+                reply_markup=ReplyKeyboardRemove(), parse_mode=None,
+            )
 
     @router.message(Command("profile"), flags={"concurrency_exempt": True})
     async def profile(message: Message) -> None:

@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.telegram.localization import ui
+from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.usage_handlers import limit_text
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.request_guard import REQUEST_TIMEOUT_SECONDS, RequestClaim
@@ -28,6 +29,11 @@ class RequestGuardActions:
     budget_warnings: Callable[[], Awaitable[list[BudgetWarning]]] | None = None
     admin_user_ids: frozenset[int] = frozenset()
     after_release: Callable[[int], Awaitable[object]] | None = None
+    read_language: Callable[[int, str], Awaitable[str]] | None = None
+
+    async def language(self, user_id: int, code: str | None = None) -> str:
+        fallback = telegram_language(code)
+        return await self.read_language(user_id, fallback) if self.read_language else fallback
 
 
 async def _notify(event: Message | CallbackQuery, key: str, language: str) -> None:
@@ -93,14 +99,13 @@ async def _send_budget_warnings(actions: RequestGuardActions, event: Message | C
     try:
         warnings = await actions.budget_warnings()
         for warning in warnings:
-            scope = 'дневного' if warning.scope == 'daily' else 'месячного'
-            text = (
-                f'Пилот: достигнут порог {warning.threshold}% {scope} бюджета.\n'
-                f'Учтено с резервами: ${warning.spent_micro / 1_000_000:.6f} '
-                f'из ${warning.limit_micro / 1_000_000:.6f}.\n/pilot_budget — остаток.'
-            )
             for admin_id in actions.admin_user_ids:
                 try:
+                    locale = await actions.language(admin_id)
+                    text = ui("budget_warning", locale, threshold=warning.threshold,
+                              scope=ui(f"budget_{warning.scope}", locale),
+                              spent=warning.spent_micro / 1_000_000,
+                              limit=warning.limit_micro / 1_000_000)
                     await event.bot.send_message(admin_id,text,parse_mode=None)
                 except Exception:
                     logger.warning('Failed to send pilot budget warning')
@@ -145,10 +150,12 @@ class RequestGuardMiddleware(BaseMiddleware):
         try:
             claim = await self.actions.acquire(user.id, user.username, request_key)
         except UsageLimitError as error:
-            await _notify_limit(event, error, 'uk' if user.language_code == 'uk' else 'ru')
+            locale = await self.actions.language(user.id, user.language_code)
+            await _notify_limit(event, error, locale)
             return None
         except (StorageError, SQLAlchemyError):
-            await _notify(event, "request_unavailable", "ru")
+            locale = await self.actions.language(user.id, user.language_code)
+            await _notify(event, "request_unavailable", locale)
             return None
         if claim.status != "acquired":
             if claim.status == "busy":

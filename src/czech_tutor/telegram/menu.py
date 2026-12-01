@@ -27,7 +27,6 @@ _DESCRIPTIONS = {
     "usage": ("Оставшиеся квоты и время пополнения", "Залишок квот і час поповнення"),
     "reset": ("Начать новый разговор", "Почати новий діалог"),
     "voice": ("Вернуться к последнему голосовому", "Повернутися до останнього голосового"),
-    "privacy": ("Какие данные хранит бот", "Які дані зберігає бот"),
     "delete_history": (
         "Удалить учебную историю с подтверждением",
         "Видалити навчальну історію з підтвердженням",
@@ -53,7 +52,7 @@ def command_list(
     if voice_enabled:
         names.append("voice")
     if pilot_enabled:
-        names.extend(("privacy", "delete_history"))
+        names.append("delete_history")
     names.append("start")
     if is_admin and pilot_enabled:
         names.extend(("pilot_budget", "pilot_requests", "admit", "revoke"))
@@ -61,9 +60,13 @@ def command_list(
             for name in names]
 
 
-def _profile_url(mini_app_url: str, language: str) -> str:
+def mini_app_page(mini_app_url: str, page: str) -> str:
     base = mini_app_url if mini_app_url.endswith(("/", ".html")) else mini_app_url + "/"
-    return urljoin(base, "profile.html") + ("?lang=uk" if language == "uk" else "")
+    return urljoin(base, page)
+
+
+def _profile_url(mini_app_url: str, language: str) -> str:
+    return mini_app_page(mini_app_url, "profile.html") + ("?lang=uk" if language == "uk" else "")
 
 
 def profile_keyboard(mini_app_url: str, language: str) -> InlineKeyboardMarkup:

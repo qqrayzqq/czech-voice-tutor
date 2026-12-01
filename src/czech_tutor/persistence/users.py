@@ -9,12 +9,14 @@ async def upsert_user(
     session: AsyncSession,
     telegram_user_id: int,
     username: str | None,
+    *, initial_language: str = "ru",
 ) -> User:
     statement = (
         insert(User)
         .values(
             telegram_user_id=telegram_user_id,
             username=username,
+            interface_language=initial_language,
         )
         .on_conflict_do_update(
             index_elements=[User.telegram_user_id],
