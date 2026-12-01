@@ -88,6 +88,7 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
     from sqlalchemy import delete, or_, update
 
     from czech_tutor.persistence.models import (
+        CompactionJob,
         Conversation,
         Message,
         MessageCorrection,
@@ -123,6 +124,10 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
     if confirmation is None or confirmation.token != token or aware(confirmation.expires_at) < now:
         await release_request_lease(session, user_id, token)
         return "expired"
+    # Match compaction's parent-before-job order before deleting any child rows.
+    await session.execute(
+        select(Conversation.id).where(Conversation.telegram_user_id == user_id).with_for_update()
+    )
     conversation_ids = select(Conversation.id).where(Conversation.telegram_user_id == user_id)
     message_ids = select(Message.id).where(Message.conversation_id.in_(conversation_ids))
     busy_slot = (
@@ -199,6 +204,9 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
     )
     await session.execute(delete(ReplyAudio).where(ReplyAudio.reply_id.in_(message_ids)))
     await session.execute(delete(Message).where(Message.id.in_(message_ids)))
+    await session.execute(
+        delete(CompactionJob).where(CompactionJob.conversation_id.in_(conversation_ids))
+    )
     await session.execute(delete(Conversation).where(Conversation.telegram_user_id == user_id))
     await session.execute(delete(DeleteConfirmation).where(DeleteConfirmation.user_id == user_id))
     await release_request_lease(session, user_id, token)

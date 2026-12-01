@@ -27,6 +27,7 @@ class RequestGuardActions:
     release: Callable[[int, str], Awaitable[None]]
     budget_warnings: Callable[[], Awaitable[list[BudgetWarning]]] | None = None
     admin_user_ids: frozenset[int] = frozenset()
+    after_release: Callable[[int], Awaitable[object]] | None = None
 
 
 async def _notify(event: Message | CallbackQuery, key: str, language: str) -> None:
@@ -55,7 +56,7 @@ async def _notify_limit(event: Message | CallbackQuery, error: UsageLimitError, 
         logger.warning('Failed to send usage limit notification')
 
 
-async def _release(actions: RequestGuardActions, user_id: int, token: str) -> None:
+async def _release(actions: RequestGuardActions, user_id: int, token: str) -> bool:
     """Drain the short release even if cancellation is repeated; leave expiry on DB failure."""
     task = asyncio.create_task(actions.release(user_id, token))
     cancelled = False
@@ -66,13 +67,16 @@ async def _release(actions: RequestGuardActions, user_id: int, token: str) -> No
             cancelled = True
         except (StorageError, SQLAlchemyError):
             break
+    released = True
     try:
         task.result()
     except (StorageError, SQLAlchemyError):
         # An already delivered reply must never be resent to repair bookkeeping.
         logger.warning("Failed to release request processing lease")
+        released = False
     if cancelled:
         raise asyncio.CancelledError
+    return released
 
 
 async def _budget_warnings(actions: RequestGuardActions, event: Message | CallbackQuery):
@@ -176,6 +180,17 @@ class RequestGuardMiddleware(BaseMiddleware):
                 return None
         finally:
             try:
-                await _release(self.actions, user.id, claim.token)
+                released = await _release(self.actions, user.id, claim.token)
+                task = asyncio.current_task()
+                if (
+                    released
+                    and not deadline.expired()
+                    and (task is None or not task.cancelling())
+                    and self.actions.after_release is not None
+                ):
+                    try:
+                        await self.actions.after_release(user.id)
+                    except Exception:
+                        logger.warning("Conversation memory maintenance failed")
             finally:
                 await _budget_warnings(self.actions,event)

@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Literal
 
 Resource = Literal["asr", "llm", "tts"]
+UsagePurpose = Literal["reply", "compaction"]
 
 
 @dataclass(frozen=True)
@@ -39,10 +40,15 @@ class UsageRequest:
     key: str
     kind: Resource
     units: int = 1
+    purpose: UsagePurpose = "reply"
 
     def __post_init__(self):
         if not self.key or self.kind not in ("asr", "llm", "tts"):
             raise ValueError("Invalid usage request")
+        if self.purpose not in ("reply", "compaction") or (
+            self.purpose == "compaction" and self.kind != "llm"
+        ):
+            raise ValueError("Invalid usage purpose")
         if self.kind == "asr":
             if not isinstance(self.units, int) or not 1 <= self.units <= 60:
                 raise ValueError("ASR units must be between 1 and 60 seconds")

@@ -20,7 +20,16 @@ async def reset_history(
         .where(Message.id == marker)
         .values(generation_status="completed", notice_state="skipped")
     )
-    conversation.history_reset_after_id = marker
+    await session.execute(
+        update(Conversation)
+        .where(Conversation.id == conversation.id, Conversation.telegram_user_id == user_id)
+        .values(
+            history_reset_after_id=marker,
+            memory=None,
+            memory_through_id=0,
+            memory_version=Conversation.memory_version + 1,
+        )
+    )
     delivered = exists().where(
         Message.reply_to_message_id == VoiceJob.source_message_id,
         Message.telegram_message_id.is_not(None),

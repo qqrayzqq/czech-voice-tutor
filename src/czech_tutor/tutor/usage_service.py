@@ -19,6 +19,7 @@ from czech_tutor.tutor.usage_policy import (
     Resource,
     UsageLimitError,
     UsagePolicy,
+    UsagePurpose,
     UsageRequest,
     UsageSnapshot,
 )
@@ -59,9 +60,12 @@ class UsageGuard:
         kind: Resource,
         *,
         units: int = 1,
+        purpose: UsagePurpose = "reply",
         now: datetime | None = None,
     ) -> UsageOperation:
-        return (await self.reserve_many(user_id, [UsageRequest(key, kind, units)], now=now))[0]
+        return (await self.reserve_many(
+            user_id, [UsageRequest(key, kind, units, purpose)], now=now
+        ))[0]
 
     async def reserve_many(
         self,
@@ -80,17 +84,18 @@ class UsageGuard:
             for request in requests:
                 old = await get_operation(session, request.key)
                 if old is not None:
-                    if (old.user_id, old.resource, old.units) != (
+                    if (old.user_id, old.resource, old.units, old.purpose) != (
                         user_id,
                         request.kind,
                         request.units,
+                        request.purpose,
                     ):
                         raise ValueError("Usage key belongs to another request")
                     result.append(old)
                     continue
                 snap = await self._snapshot(session, account, now)
                 count = getattr(snap, f"{request.kind}_remaining")
-                if count is not None and count < 1:
+                if request.purpose == "reply" and count is not None and count < 1:
                     raise UsageLimitError(f"{request.kind}_quota", snap.reset_at)
                 if (
                     request.kind == "asr"
@@ -107,6 +112,7 @@ class UsageGuard:
                     key=request.key,
                     user_id=user_id,
                     resource=request.kind,
+                    purpose=request.purpose,
                     units=request.units,
                     quota_period=quota_period,
                     budget_day=day,
@@ -220,6 +226,7 @@ class UsageGuard:
             UsageOperation.user_id == account.user_id,
             UsageOperation.quota_period == quota_period,
             UsageOperation.quota_refunded.is_(False),
+            UsageOperation.purpose == "reply",
         )
         charge = func.coalesce(UsageOperation.actual_micro, UsageOperation.reserve_micro)
         # One round trip for personal counters and both shared budgets. Keep money
@@ -353,6 +360,41 @@ class UsageGuard:
                     expires_at=now + timedelta(seconds=self.policy.slot_seconds),
                 )
             )
+            return token
+
+    async def acquire_compaction_slot(
+        self,
+        user_id: int,
+        key: str,
+        *,
+        now: datetime | None = None,
+    ) -> str | None:
+        """Leave capacity for a foreground reply and admit one compactor globally."""
+        now = utc(now)
+        request_key = "compaction:" + key
+        async with self.session_factory.begin() as session:
+            await lock_usage(session)
+            await session.execute(delete(UsageSlot).where(UsageSlot.expires_at <= now))
+            existing = (await session.execute(
+                select(UsageSlot).where(UsageSlot.request_key == request_key)
+            )).scalar_one_or_none()
+            if existing is not None:
+                if existing.user_id != user_id:
+                    raise ValueError("Usage slot belongs to another user")
+                return None
+            count, compactions = (await session.execute(select(
+                func.count(),
+                func.count().filter(UsageSlot.request_key.startswith("compaction:")),
+            ).select_from(UsageSlot))).one()
+            if compactions or self.policy.concurrency - count < 2:
+                return None
+            token = uuid4().hex
+            session.add(UsageSlot(
+                token=token,
+                request_key=request_key,
+                user_id=user_id,
+                expires_at=now + timedelta(seconds=self.policy.slot_seconds),
+            ))
             return token
 
     async def release_slot(self, token: str) -> None:

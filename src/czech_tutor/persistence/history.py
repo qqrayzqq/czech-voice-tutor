@@ -10,6 +10,9 @@ async def get_recent_turns(
     conversation_id: int,
     before_message_id: int,
     limit: int = 5,
+    *,
+    after_source_id: int = 0,
+    oldest_first: bool = False,
 ) -> list[tuple[Message, Message]]:
     user_message = aliased(Message, name="user_message")
     assistant_message = aliased(Message, name="assistant_message")
@@ -26,6 +29,8 @@ async def get_recent_turns(
             user_message.conversation_id == conversation_id,
             assistant_message.conversation_id == conversation_id,
             user_message.role == "user",
+            user_message.feedback_status.not_in(("superseded", "clarification")),
+            user_message.id > after_source_id,
             user_message.generation_status == "completed",
             assistant_message.role == "assistant",
             assistant_message.feedback_status.not_in(("superseded", "clarification")),
@@ -36,8 +41,8 @@ async def get_recent_turns(
             assistant_message.telegram_message_id.is_not(None),
         )
         .order_by(
-            user_message.created_at.desc(),
-            user_message.id.desc(),
+            user_message.id.asc() if oldest_first else user_message.created_at.desc(),
+            user_message.id.asc() if oldest_first else user_message.id.desc(),
         )
         .limit(limit)
     )
@@ -45,7 +50,8 @@ async def get_recent_turns(
     result = await session.execute(statement)
     rows = result.all()
 
-    return [(user, assistant) for user, assistant in reversed(rows)]
+    ordered = rows if oldest_first else reversed(rows)
+    return [(user, assistant) for user, assistant in ordered]
 
 
 async def get_latest_clarification(
