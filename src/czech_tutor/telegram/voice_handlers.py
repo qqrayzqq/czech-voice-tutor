@@ -12,6 +12,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramFor
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
+from czech_tutor.telegram.chat_actions import chat_action as record_voice_action
 from czech_tutor.telegram.keyboards import (
     build_voice_status_keyboard,
 )
@@ -68,34 +69,6 @@ class _LimitedBuffer(BytesIO):
         if self.tell() + len(data) > MAX_VOICE_BYTES:
             raise _VoiceFileTooLarge
         return super().write(data)
-
-
-@asynccontextmanager
-async def record_voice_action(
-    bot: Bot, chat_id: int, *, interval: float = 4.5
-) -> AsyncIterator[None]:
-    """Keep the chat action alive without delaying processing on Telegram's response."""
-
-    async def _pulse() -> None:
-        while True:
-            try:
-                await bot.send_chat_action(chat_id=chat_id, action="record_voice")
-            except Exception:
-                # Cosmetic status failures must not interrupt the actual reply.
-                pass
-            await asyncio.sleep(interval)
-
-    task = asyncio.create_task(_pulse())
-    try:
-        # Let the first action start, without waiting for its network response.
-        await asyncio.sleep(0)
-        yield
-    finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
 
 
 @asynccontextmanager

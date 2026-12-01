@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from aiogram.types import BufferedInputFile, Chat, Message
 
+from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.keyboards import build_feedback_keyboard
 from czech_tutor.telegram.usage_handlers import limit_text
 from czech_tutor.tutor.errors import StorageError, TTSError
@@ -82,15 +83,22 @@ async def _prepare_audio(
     mini_app_url: str,
     speech: SpeechActions,
     notices: NoticeActions | None,
+    refresh_action: Callable[[], None],
 ) -> tuple[SpeechAudio | TextReply | None, bool]:
     """Overlap notices only after a new committed synthesis reservation; always join them."""
     notice_task: asyncio.Task[None] | None = None
+
+    async def notice_and_resume_status() -> None:
+        try:
+            await _send_notice(message, user_id, answer, mini_app_url, notices)
+        finally:
+            refresh_action()
 
     async def on_reserved() -> None:
         nonlocal notice_task
         if notice_task is None:
             notice_task = asyncio.create_task(
-                _send_notice(message, user_id, answer, mini_app_url, notices)
+                notice_and_resume_status()
             )
 
     try:
@@ -130,9 +138,10 @@ async def send_tutor_reply(
     notice_started = False
     # Voice output requires a working route to its exact readable transcript.
     if speech is not None and mini_app_url:
-        audio, notice_started = await _prepare_audio(
-            message, user_id, answer, mini_app_url, speech, notices
-        )
+        async with chat_action(message.bot, message.chat.id) as refresh_action:
+            audio, notice_started = await _prepare_audio(
+                message, user_id, answer, mini_app_url, speech, notices, refresh_action
+            )
     if audio is None:
         return None
     if isinstance(audio, TextReply):
@@ -173,17 +182,18 @@ async def send_tutor_reply(
     try:
         if not audio.file_id and not audio.mp3:
             raise TTSError("Saved audio is empty.")
-        sent = await message.answer_voice(
-            voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
-            reply_markup=build_feedback_keyboard(
-                mini_app_url,
-                answer.reply_id,
-                answer.corrections_count,
-                answer.has_note,
-                include_reply=True,
-                language=answer.interface_language,
-            ),
-        )
+        async with chat_action(message.bot, message.chat.id, action="upload_voice"):
+            sent = await message.answer_voice(
+                voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
+                reply_markup=build_feedback_keyboard(
+                    mini_app_url,
+                    answer.reply_id,
+                    answer.corrections_count,
+                    answer.has_note,
+                    include_reply=True,
+                    language=answer.interface_language,
+                ),
+            )
     except Exception:
         try:
             await speech.release(user_id, answer.reply_id, audio.token)
