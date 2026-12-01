@@ -16,17 +16,21 @@ from czech_tutor.integrations.openrouter import generate_reply
 from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.conversations import get_or_create_conversation
 from czech_tutor.persistence.history import get_latest_clarification, get_recent_turns
+from czech_tutor.persistence.memory import invalidate_conversation_memory
 from czech_tutor.persistence.messages import (
     get_tutor_reply,
     mark_generation_failed,
     reserve_user_message,
+    supersede_source_feedback,
 )
-from czech_tutor.persistence.models import Message, MessageCorrection, User, VoiceJob
+from czech_tutor.persistence.models import Conversation, Message, MessageCorrection, User, VoiceJob
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.context import trim_history
+from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
+from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend, TutorReply
 from czech_tutor.tutor.usage_policy import UsageLimitError
@@ -176,8 +180,10 @@ async def confirm_voice_input(
     automatic: bool = False,
     on_accepted: Callable[[], Awaitable[None]] | None = None,
     usage_guard: UsageGuard | None = None,
+    context_memory: bool = False,
 ) -> VoiceReply | None:
     """Generate only after one CAS confirmation; recovery reads an existing reply."""
+    memory_json = None
     try:
         if recover:
             return await _claim_saved_reply(session_factory, telegram_user_id, job_id)
@@ -231,6 +237,11 @@ async def confirm_voice_input(
             )
             if source_id is None:
                 raise StorageError("Voice source message was already reserved.")
+            if previously_assessed and old_source_id:
+                # The confirmed correction withdraws the disputed assessment in
+                # the same transaction as confirmation. Recovery may skip the
+                # later delivery transaction, so it must not own this invariant.
+                await supersede_source_feedback(session, conversation.id, old_source_id)
             clarification = await get_latest_clarification(session, conversation.id, source_id)
             previous_reply = await session.get(Message, clarification[0]) if clarification else None
             previous_job = None
@@ -251,10 +262,19 @@ async def confirm_voice_input(
             job.failure_reason = None
             job.delivery_token = None
             job.delivery_lease_until = None
-            turns = await get_recent_turns(session, conversation.id, source_id)
-            history = trim_history([(user.text, assistant.text) for user, assistant in turns])
+            if context_memory:
+                context = await load_conversation_context(
+                    session, conversation, source_id, query_text=final_text,
+                )
+                history = context.history
+                memory_json = context.memory
+                latest_reply_id = context.latest_reply_id
+            else:
+                turns = await get_recent_turns(session, conversation.id, source_id)
+                history = trim_history([(user.text, assistant.text) for user, assistant in turns])
+                latest_reply_id = turns[-1][1].id if turns else 0
             replacement_target_id = (
-                clarification[0] if clarification else (turns[-1][1].id if turns else 0)
+                clarification[0] if clarification else latest_reply_id
             )
         if on_accepted is not None:
             try:
@@ -288,6 +308,7 @@ async def confirm_voice_input(
                 system_prompt=build_system_prompt(level, length, locale) + instructions,
                 history=history,
                 feedback_language=locale,
+                **({"memory_json": memory_json} if memory_json is not None else {}),
             )
         except (LLMError, UsageLimitError):
             async with session_factory.begin() as session:
@@ -302,6 +323,9 @@ async def confirm_voice_input(
                 )
             raise
         result = _clean_voice_reply(result)
+        result = enforce_reply_quality(
+            result, final_text, answer_length=length, language_level=level,
+        )
         if not automatic and previously_assessed:
             result = result.model_copy(update={"replaces_previous": False})
         try:
@@ -327,6 +351,15 @@ async def confirm_voice_input(
                     await usage_guard.fail(usage_key)
             raise
         async with session_factory.begin() as session:
+            if continuing_clarification or previously_assessed:
+                # Match reset/delete and text repair lock ordering before withdrawing sources.
+                await get_user(session, telegram_user_id, lock=True)
+                await session.execute(
+                    select(Conversation.id)
+                    .where(Conversation.id == conversation.id,
+                           Conversation.telegram_user_id == telegram_user_id)
+                    .with_for_update()
+                )
             current = await jobs.get_voice_job(session, job_id, lock=True)
             if current is None or current.failure_reason == "context_reset":
                 return None
@@ -339,19 +372,20 @@ async def confirm_voice_input(
                     current.expires_at = datetime.now(UTC) + timedelta(hours=24)
             else:
                 current.clarification_count = 0
+                withdrawn = False
                 # Earlier doubtful ASR is retained only as a technical record.
                 if continuing_clarification and previous_reply is not None:
-                    await session.execute(
+                    changed = await session.execute(
                         update(Message)
-                        .where(Message.id == previous_reply.id)
+                        .where(Message.id == previous_reply.id,
+                               Message.conversation_id == conversation.id,
+                               Message.role == "assistant",
+                               Message.feedback_status != "superseded")
                         .values(feedback_status="superseded")
                     )
-                if previously_assessed and old_source_id:
-                    await session.execute(
-                        update(Message)
-                        .where(Message.reply_to_message_id == old_source_id)
-                        .values(feedback_status="superseded")
-                    )
+                    withdrawn = bool(changed.rowcount)
+                if withdrawn:
+                    await invalidate_conversation_memory(session, conversation.id)
             return await _claim_saved_reply_in_session(session, telegram_user_id, current)
     except SQLAlchemyError:
         logger.warning("Failed to confirm voice input: job_id=%s", job_id)

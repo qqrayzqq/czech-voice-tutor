@@ -42,6 +42,7 @@ class Settings:
     admin_user_ids: frozenset[int] = frozenset()
     pilot_daily_budget_micro: int = 2_000_000
     pilot_monthly_budget_micro: int = 12_000_000
+    memory_enabled: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -121,6 +122,11 @@ class Settings:
             raise ConfigurationError("Set ADMIN_USER_IDS before enabling the pilot.")
         daily_budget = _budget_micro("PILOT_DAILY_BUDGET_USD", "2")
         monthly_budget = _budget_micro("PILOT_MONTHLY_BUDGET_USD", "12")
+        memory_enabled = os.environ.get("MEMORY_ENABLED", "false").strip().lower()
+        if memory_enabled not in {"true", "false"}:
+            raise ConfigurationError("MEMORY_ENABLED must be true or false.")
+        if memory_enabled == "true" and pilot_enabled != "true":
+            raise ConfigurationError("MEMORY_ENABLED requires PILOT_ENABLED and budget accounting.")
 
         return cls(
             bot_token=token,
@@ -137,4 +143,5 @@ class Settings:
             admin_user_ids=admins,
             pilot_daily_budget_micro=daily_budget,
             pilot_monthly_budget_micro=monthly_budget,
+            memory_enabled=memory_enabled == "true",
         )

@@ -25,6 +25,7 @@ from czech_tutor.tutor.access_service import AccessService
 from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
+from czech_tutor.tutor.memory_service import MemoryService
 from czech_tutor.tutor.request_guard import acquire_request, release_request
 from czech_tutor.tutor.reset_service import reset_conversation_context
 from czech_tutor.tutor.schemas import ReplyToSend
@@ -62,6 +63,12 @@ def create_dispatcher(
         session_factory, allowed_user_ids=settings.allowed_user_ids,
         admin_user_ids=settings.admin_user_ids,
     ) if settings.pilot_enabled else None
+    context_kwargs = {"context_memory": True} if settings.memory_enabled else {}
+    if settings.memory_enabled and (usage_guard is None or access is None):
+        raise ValueError("Conversation memory requires pilot access and budget accounting.")
+    memory_service = MemoryService(
+        session_factory, client, settings.open_router_api_key, usage_guard, access.is_allowed,
+    ) if settings.memory_enabled else None
 
     async def reset_context(user_id: int, username: str | None, chat_id: int, message_id: int):
         result = await reset_conversation_context(
@@ -88,6 +95,7 @@ def create_dispatcher(
             telegram_message_id=telegram_message_id,
             text=text,
             **usage_kwargs,
+            **context_kwargs,
         )
 
     async def confirm_reply_sent(
@@ -147,6 +155,7 @@ def create_dispatcher(
             state.revision,
             automatic=True,
             **usage_kwargs,
+            **context_kwargs,
         )
 
     async def remember_card(
@@ -228,6 +237,7 @@ def create_dispatcher(
             revision=revision,
             recover=recover,
             **usage_kwargs,
+            **context_kwargs,
         )
 
     async def confirm_with_cleanup(user_id, job_id, revision, recover, on_accepted):
@@ -241,6 +251,7 @@ def create_dispatcher(
             recover,
             on_accepted=on_accepted,
             **usage_kwargs,
+            **context_kwargs,
         )
 
     async def cancel_voice(
@@ -426,6 +437,7 @@ def create_dispatcher(
             reset_context=reset_context,
             request_guard=RequestGuardActions(
                 acquire_processing, release_processing,
+                after_release=memory_service.compact if memory_service is not None else None,
                 **({'budget_warnings': usage_guard.take_budget_warnings,
                     'admin_user_ids': settings.admin_user_ids} if usage_guard else {}),
             ),

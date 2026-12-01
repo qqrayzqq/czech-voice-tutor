@@ -19,9 +19,11 @@ from czech_tutor.persistence.models import User
 from czech_tutor.persistence.users import upsert_user
 from czech_tutor.persistence.voice_jobs import abandon_clarification_draft, find_voice_edit
 from czech_tutor.tutor.context import trim_history
+from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
+from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.usage_policy import UsageLimitError
@@ -42,6 +44,7 @@ async def process_text_message(
     text: str,
     *,
     usage_guard: UsageGuard | None = None,
+    context_memory: bool = False,
 ) -> ReplyToSend | None:
     """Generate and save a reply for one previously unreserved Telegram input.
 
@@ -76,6 +79,7 @@ async def process_text_message(
         raise InputTooLongError(max_chars=MAX_INPUT_CHARS)
 
     clarification = None
+    memory_json = None
     try:
         async with session_factory.begin() as session:
             learner: User = await upsert_user(session, telegram_user_id, username)
@@ -102,14 +106,21 @@ async def process_text_message(
                 clarification = await get_latest_clarification(session, conversation.id, message_id)
                 conversation_id = conversation.id
                 await abandon_clarification_draft(session, telegram_user_id)
-                turns = await get_recent_turns(session, conversation.id, message_id)
-                history_texts = [(user.text, assistant.text) for user, assistant in turns]
+                if context_memory:
+                    context = await load_conversation_context(
+                        session, conversation, message_id, query_text=text,
+                    )
+                    history_texts = context.history
+                    memory_json = context.memory
+                    latest_reply_id = context.latest_reply_id
+                else:
+                    turns = await get_recent_turns(session, conversation.id, message_id)
+                    history_texts = [(user.text, assistant.text) for user, assistant in turns]
+                    latest_reply_id = turns[-1][1].id if turns else 0
                 replacement_target_id = (
                     clarification[0]
                     if clarification is not None
-                    else turns[-1][1].id
-                    if turns
-                    else 0
+                    else latest_reply_id
                 )
     except SQLAlchemyError as error:
         logger.warning(
@@ -129,7 +140,7 @@ async def process_text_message(
                 clarification[1],
             )
         )
-    history = trim_history(history_texts)
+    history = history_texts if context_memory else trim_history(history_texts)
     if not history:
         replacement_target_id = 0
     system_prompt = build_system_prompt(language_level, answer_length, interface_language)
@@ -147,6 +158,7 @@ async def process_text_message(
             generate_reply, usage_guard, telegram_user_id,
             f"llm:text:{telegram_chat_id}:{telegram_message_id}",
             client, api_key, text, system_prompt, history, feedback_language=interface_language,
+            **({"memory_json": memory_json} if memory_json is not None else {}),
         )
     except (LLMError, UsageLimitError, StorageError, SQLAlchemyError, asyncio.CancelledError):
         logger.warning("Failed to generate tutor reply: source_message_id=%s", message_id)
@@ -161,6 +173,9 @@ async def process_text_message(
             raise StorageError("Failed to record generation failure.") from error
         raise
 
+    result = enforce_reply_quality(
+        result, text, answer_length=answer_length, language_level=language_level,
+    )
     try:
         reply = await reply_storage(
             session_factory, message_id, result, replacement_target_id=replacement_target_id
