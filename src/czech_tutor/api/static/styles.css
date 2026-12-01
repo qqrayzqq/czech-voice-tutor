@@ -315,3 +315,5 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .advice-card .original { background: transparent; color: var(--ink); }
 .advice-card .original p { text-decoration: none; }
 .empty-card.unassessed { background: var(--surface); }
+
+.privacy-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-size: .9rem; text-underline-offset: .25em; }

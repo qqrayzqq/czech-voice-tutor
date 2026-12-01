@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Дані й контакт · Czech Voice Tutor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./privacy.css">
+</head>
+<body>
+  <main class="privacy-page">
+    <header>
+      <a class="profile-back" href="./profile.html?lang=uk"><span aria-hidden="true">←</span> До профілю</a>
+      <nav aria-label="Мова сторінки"><a lang="ru" hreflang="ru" href="./privacy.html">Русский</a> <a lang="uk" hreflang="uk" href="./privacy.uk.html" aria-current="page">Українська</a></nav>
+    </header>
+    <h1>Дані й контакт</h1>
+    <p class="privacy-intro">Бот зберігає діалоги. Так можна продовжити вчорашню розмову й повернутися до своїх помилок.</p>
+    <section class="owner-contact" aria-labelledby="owner-title">
+      <h2 id="owner-title">Зв’язатися з автором</h2>
+      <p>Напиши мені, якщо хочеш запитати про свої дані, отримати їхню копію або вийти з тестування.</p>
+      <a href="https://t.me/qqrayzqq">Написати в Telegram <span>@qqrayzqq</span></a>
+    </section>
+    <div class="privacy-questions">
+      <details>
+        <summary>Що зберігається після заняття?</summary>
+        <p>В історії залишаються твої повідомлення, розшифровки голосових, відповіді бота та їх озвучення, виправлення й короткий зміст діалогу. Бот зберігає навчальну історію, доки ти її не видалиш.</p>
+        <p>У профілі зберігаються Telegram ID, ім’я користувача, якщо воно вказане, і налаштування навчання. Бот також обліковує доступ до тестування та використані квоти.</p>
+      </details>
+      <details>
+        <summary>Хто обробляє голос і текст?</summary>
+        <p>Повідомлення проходять через Telegram. Soniox перетворює твоє голосове повідомлення на текст. Через OpenRouter текст і контекст діалогу надходять до моделі на Amazon Bedrock, щоб відповісти й розібрати помилки. Для озвучення відповіді її текст передається HeyGen.</p>
+      </details>
+      <details>
+        <summary>Як видалити історію?</summary>
+        <p>Надішли в чаті <code>/delete_history</code> й підтвердь видалення. Бот видалить навчальну історію, виправлення, розшифровки, короткий зміст і збережене озвучення відповідей.</p>
+        <p>Налаштування, доступ, облік квот і технічні ідентифікатори для очищення збережуться. Повідомлення в Telegram залишаться в чаті. У зовнішніх сервісів можуть зберігатися дані обробки.</p>
+      </details>
+    </div>
+  </main>
+</body>
+</html>

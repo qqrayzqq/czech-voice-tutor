@@ -1,4 +1,4 @@
-import { initializeLocalization, setLanguage, t, onLanguageChange } from './localization.mjs';
+import { initializeLocalization, getLanguage, setLanguage, t, onLanguageChange } from './localization.mjs';
 import { initializeMiniApp, revealMiniApp } from './mini-app-ui.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
@@ -253,7 +253,12 @@ Object.keys(radios).forEach(key => {
 
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
+function updatePrivacyLink() {
+  byId('privacy-link').href = getLanguage() === 'uk' ? './privacy.uk.html' : './privacy.html';
+}
+updatePrivacyLink();
 const stopLocaleUpdates = onLanguageChange(() => {
+  updatePrivacyLink();
   Object.keys(preferences).forEach(renderPreference);
   renderUsage();
 });
