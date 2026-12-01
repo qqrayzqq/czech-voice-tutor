@@ -47,7 +47,7 @@ async def load_conversation_context(
     recall = None
     if query_text is not None:
         recall = await select_recall(session, conversation.id, before_source_id, recent, selected,
-                                     now=now or datetime.now(UTC))
+                                     now=now or datetime.now(UTC), query=query_text)
     if query_text is not None and has_older_context:
         evidence = await find_memory_evidence(
             session, conversation, selected[0][0].id if selected else before_source_id, query_text,
