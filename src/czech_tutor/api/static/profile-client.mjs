@@ -43,10 +43,25 @@ export async function loadProfile(initData, options = {}) {
   if (!data || Array.isArray(data)
     || !(data.language_level === null || LANGUAGE_LEVELS.includes(data.language_level))
     || !ANSWER_LENGTHS.includes(data.answer_length) || !RESPONSE_MODES.includes(data.response_mode)
-    || (data.interface_language !== undefined && !INTERFACE_LANGUAGES.includes(data.interface_language))) {
+    || (data.interface_language !== undefined && !INTERFACE_LANGUAGES.includes(data.interface_language))
+    || (data.usage !== undefined && !validUsage(data.usage))) {
     throw new ProfileError('invalid-response');
   }
   return data;
+}
+
+function validUsage(usage) {
+  if (!usage || Array.isArray(usage) || !['trial', 'daily', 'admin'].includes(usage.period)) return false;
+  if (usage.period === 'admin' && usage.reset_at !== null) return false;
+  if (usage.reset_at !== null && (typeof usage.reset_at !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T/.test(usage.reset_at) || !Number.isFinite(Date.parse(usage.reset_at)))) return false;
+  return ['asr', 'asr_seconds', 'llm', 'tts'].every(resource => {
+    const remaining = usage[`${resource}_remaining`];
+    const limit = usage[`${resource}_limit`];
+    return usage.period === 'admin' ? remaining === null && limit === null
+      : Number.isSafeInteger(remaining) && Number.isSafeInteger(limit)
+        && remaining >= 0 && limit >= remaining;
+  });
 }
 
 async function savePreference(path, field, value, allowedValues, initData, options) {
