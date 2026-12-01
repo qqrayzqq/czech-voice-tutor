@@ -1,6 +1,8 @@
 """Atomic admission and accounting, with no transaction spanning provider calls."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
+from typing import Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -32,13 +34,33 @@ def utc(value: datetime | None = None) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def period(account: UsageAccount, now: datetime) -> tuple[str, str, datetime | None]:
+@dataclass(frozen=True)
+class QuotaWindow:
+    tier: Literal["trial", "practice", "daily"]
+    first_key: str
+    current_key: str
+    reset_at: datetime | None
+
+
+def period(account: UsageAccount, now: datetime) -> QuotaWindow:
     start = account.trial_started_at
-    if start is None or now < utc(start) + timedelta(hours=24):
-        return "trial", "trial", utc(start) + timedelta(hours=24) if start else None
+    trial_end = utc(start) + timedelta(days=1) if start is not None else None
+    if trial_end is None or now < trial_end:
+        return QuotaWindow("trial", "trial", "trial", trial_end)
+
     day = now.astimezone(PRAGUE).date()
-    reset = datetime.combine(day + timedelta(days=1), time(), PRAGUE).astimezone(UTC)
-    return "daily", day.isoformat(), reset
+    key = day.isoformat()
+    midnight = datetime.combine(day + timedelta(days=1), time(), PRAGUE).astimezone(UTC)
+    week_end = trial_end + timedelta(days=6)
+    if now >= week_end:
+        return QuotaWindow("daily", key, key, midnight)
+    last_package_start = trial_end.astimezone(PRAGUE).date() + timedelta(days=5)
+    if day >= last_package_start:
+        # Keep the sixth package until the full 168 hours expire. Recording actual
+        # Prague dates also counts pre-upgrade rows and preserves today's spend
+        # when the smaller regular allowance takes over.
+        return QuotaWindow("practice", last_package_start.isoformat(), key, week_end)
+    return QuotaWindow("practice", key, key, midnight)
 
 
 class UsageGuard:
@@ -79,7 +101,7 @@ class UsageGuard:
         async with self.session_factory.begin() as session:
             await lock_usage(session)
             account = await ensure_account(session, user_id)
-            _, quota_period, _ = period(account, now)
+            window = period(account, now)
             day = now.astimezone(PRAGUE).date()
             for request in requests:
                 old = await get_operation(session, request.key)
@@ -114,7 +136,7 @@ class UsageGuard:
                     resource=request.kind,
                     purpose=request.purpose,
                     units=request.units,
-                    quota_period=quota_period,
+                    quota_period=window.current_key,
                     budget_day=day,
                     budget_month=day.strftime("%Y-%m"),
                     state="reserved",
@@ -219,12 +241,13 @@ class UsageGuard:
             return await self._snapshot(session, account, utc(now))
 
     async def _snapshot(self, session, account, now) -> UsageSnapshot:
-        kind, quota_period, reset = period(account, now)
+        window = period(account, now)
+        kind = window.tier
         day = now.astimezone(PRAGUE).date()
         month = day.strftime("%Y-%m")
         personal = and_(
             UsageOperation.user_id == account.user_id,
-            UsageOperation.quota_period == quota_period,
+            UsageOperation.quota_period.between(window.first_key, window.current_key),
             UsageOperation.quota_refunded.is_(False),
             UsageOperation.purpose == "reply",
         )
@@ -250,8 +273,9 @@ class UsageGuard:
         ).one()
         admin = account.user_id in self.admin_user_ids
         return UsageSnapshot(
-            period="admin" if admin else kind,
-            reset_at=None if admin else reset,
+            period="admin" if admin else ("daily" if kind == "practice" else kind),
+            practice_day=kind == "practice" and not admin,
+            reset_at=None if admin else window.reset_at,
             asr_remaining=None if admin else max(
                 0, getattr(self.policy, f"{kind}_asr") - asr_count
             ),

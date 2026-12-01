@@ -1,17 +1,20 @@
 """Reconcile one local budget day using existing provider billing records."""
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 import httpx
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from czech_tutor.integrations.usage_queries import (
     fetch_openrouter_receipt,
     fetch_soniox_receipts,
 )
+from czech_tutor.persistence.models import AccessRequest, Conversation, Message
 from czech_tutor.persistence.models.usage import UsageOperation
-from czech_tutor.tutor.usage_service import UsageGuard
+from czech_tutor.tutor.usage_service import PRAGUE, UsageGuard, utc
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,66 @@ class LocalUsageReport:
     monthly_charge_micro: int
     daily_budget_micro: int
     monthly_budget_micro: int
+
+
+@dataclass(frozen=True)
+class PilotWaveReport:
+    admitted: int
+    received_reply: int
+    three_turn_day: int
+    multiple_days: int
+    delivered_turns: int
+    known_micro_by_resource: dict[str, int]
+    pending_estimate_micro: int
+    max_member_charge_micro: int
+
+
+async def pilot_wave_report(
+    session: AsyncSession, start: date, end: date, exclude_users: frozenset[int],
+) -> PilotWaveReport:
+    """Summarize manually admitted learners. Never load message content."""
+    first = datetime.combine(start, time.min, PRAGUE).astimezone(UTC)
+    until = datetime.combine(end + timedelta(days=1), time.min, PRAGUE).astimezone(UTC)
+    admitted = select(AccessRequest.user_id).where(
+        AccessRequest.admitted_at >= first, AccessRequest.admitted_at < until,
+        AccessRequest.user_id.not_in(exclude_users),
+    )
+    members = list((await session.execute(admitted)).scalars())
+    turns = await session.execute(
+        select(Conversation.telegram_user_id, Message.created_at, Message.feedback_status)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(Conversation.telegram_user_id.in_(members), Message.role == "assistant",
+               Message.telegram_message_id.is_not(None), Message.created_at >= first,
+               Message.created_at < until)
+    )
+    days = defaultdict(Counter)
+    received = set()
+    for member, stamp, status in turns:
+        received.add(member)
+        if status not in {"clarification", "superseded"}:
+            days[member][utc(stamp).astimezone(PRAGUE).date()] += 1
+    costs = await session.execute(
+        select(UsageOperation.user_id, UsageOperation.resource,
+               func.sum(UsageOperation.actual_micro),
+               func.sum(UsageOperation.reserve_micro).filter(UsageOperation.actual_micro.is_(None)))
+        .where(UsageOperation.user_id.in_(members), UsageOperation.budget_day.between(start, end))
+        .group_by(UsageOperation.user_id, UsageOperation.resource)
+    )
+    known = Counter()
+    charges = Counter()
+    pending = 0
+    for member, resource, actual, reserve in costs:
+        known[resource] += int(actual or 0)
+        pending += int(reserve or 0)
+        charges[member] += int(actual or 0) + int(reserve or 0)
+    return PilotWaveReport(
+        admitted=len(members), received_reply=len(received),
+        three_turn_day=sum(max(counts.values()) >= 3 for counts in days.values()),
+        multiple_days=sum(len(counts) >= 2 for counts in days.values()),
+        delivered_turns=sum(counts.total() for counts in days.values()),
+        known_micro_by_resource=dict(known), pending_estimate_micro=pending,
+        max_member_charge_micro=max(charges.values(), default=0),
+    )
 
 
 async def local_usage_report(guard: UsageGuard, day: date) -> LocalUsageReport:

@@ -14,6 +14,10 @@ class UsagePolicy:
     trial_seconds: int = 900
     trial_llm: int = 25
     trial_tts: int = 25
+    practice_asr: int = 6
+    practice_seconds: int = 360
+    practice_llm: int = 8
+    practice_tts: int = 6
     daily_asr: int = 2
     daily_seconds: int = 120
     daily_llm: int = 6
@@ -73,6 +77,7 @@ class UsageSnapshot:
     tts_remaining: int | None
     daily_budget_remaining_micro: int
     monthly_budget_remaining_micro: int
+    practice_day: bool = False
 
 
 @dataclass(frozen=True)
