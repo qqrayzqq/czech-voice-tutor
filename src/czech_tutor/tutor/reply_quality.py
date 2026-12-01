@@ -34,17 +34,21 @@ _LENGTH_OVERRIDE = re.compile(
 )
 _SENTENCE_REQUEST = re.compile(
     r"\b(?:\d+|jednu|dvě|tři|čtyři|pět|šest|sedm|osm|devět|deset|"
+    r"jedné|dvou|třech|čtyřech|pěti|šesti|sedmi|osmi|devíti|deseti|"
     r"одн[оуе]|дв[аеі]|три|четыре|чотири|пять|п['’]ять|шесть|шість|"
     r"семь|сім|восемь|вісім|девять|дев['’]ять|десять|"
+    r"двух|трех|трёх|четырех|четырёх|пяти|шести|семи|восьми|девяти|десяти|"
+    r"двох|трьох|чотирьох|п['’]яти|семи|восьми|дев['’]яти|"
     r"one|two|three|four|five|six|seven|eight|nine|ten)\s*"
+    r"(?:(?:jednoduch\w*|stručn\w*|krátk\w*|prost\w*|прост\w*|корот\w*|simple|short|brief)\s+){0,2}"
     r"(?:vět\w*|otáz\w*|příklad\w*|bod\w*|предложени\w*|вопрос\w*|пример\w*|пункт\w*|"
     r"речен\w*|запитан\w*|приклад\w*|sentences?|questions?|examples?|points?)\b",
     re.IGNORECASE,
 )
 _REQUEST_VERB = re.compile(
-    r"napiš|napište|odpověz|odpovězte|prosím|chci|dej mi|"
-    r"ответь|отвечай|напиши|пожалуйста|хочу|відповідай|будь ласка|"
-    r"\banswer\b|\bwrite\b|\bplease\b", re.IGNORECASE,
+    r"napiš|napište|odpověz|odpovězte|vysvětli|prosím|chci|dej mi|"
+    r"ответь|отвечай|напиши|объясни|поясни|пожалуйста|хочу|відповідай|будь ласка|"
+    r"\banswer\b|\bwrite\b|\bexplain\b|\bplease\b", re.IGNORECASE,
 )
 _DEPENDENT_TAIL = re.compile(
     r"\b(?:ale|avšak|však|jen|pouze|pokud|když|jestli|bez|nicméně|pozor|"
