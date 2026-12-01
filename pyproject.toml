@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 czech-tutor = "czech_tutor.main:run"
 czech-tutor-webhook = "czech_tutor.telegram.webhook_setup:run"
+czech-tutor-menu = "czech_tutor.telegram.command_setup:run"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]

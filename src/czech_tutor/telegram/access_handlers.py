@@ -165,7 +165,10 @@ def create_access_router(service: AccessService) -> Router:
             or not command.args.isdigit()
             or not 0 < int(command.args) <= 9223372036854775807
         ):
-            await message.answer("Укажи положительный числовой Telegram ID.", parse_mode=None)
+            prompt = ("Вкажи додатний числовий Telegram ID. Приклад:"
+                      if message.from_user.language_code == "uk"
+                      else "Укажи положительный числовой Telegram ID. Пример:")
+            await message.answer(f"{prompt}\n/{command.command} 123456789", parse_mode=None)
             return
         action = service.approve if command.command == "admit" else service.revoke
         status = await action(message.from_user.id, int(command.args))
