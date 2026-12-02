@@ -11,6 +11,11 @@ from czech_tutor.tutor.repair_intent import explicitly_disputes_previous
 from czech_tutor.tutor.schemas import TutorReply
 
 _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|\'[^\'\n]*\'')
+# Match the tutor's stock UI direction only at a sentence boundary.
+_REVIEW_NOTICE = re.compile(
+    r'(?:^|(?<=[.!?“”»"])\s+)(?:oprav[uy] najdeš v (?:přehledu|rozboru)|'
+    r'v (?:přehledu|rozboru) najdeš oprav[uy])(?:[.!](?=\s|$)|$)', re.IGNORECASE,
+)
 _COUNT_INTRO = re.compile(
     r"^(?:Našel|Našla) jsem (?P<count>\d+|jednu|dvě|tři|čtyři|pět|šest|sedm|osm|devět|deset) "
     r"(?:gramatick(?:ou|é|ých) )?chyb(?:u|y)?\.(?=\s|$)"
@@ -182,8 +187,22 @@ def enforce_reply_quality(
         )
         errors = sum(correction.kind == "error" for correction in corrections)
         if count != str(errors):
-            intro_text = "Opravy najdeš v přehledu." if errors else "Podívejme se na text."
-            text = intro_text + text[intro.end():]
+            text = text[intro.end():].lstrip()
+    if _REVIEW_NOTICE.search(text):
+        quotes = [quote.span() for quote in _QUOTED.finditer(text)]
+        cleaned = _REVIEW_NOTICE.sub(
+            lambda match: match[0] if any(
+                start <= match.start() < end for start, end in quotes
+            ) else "", text,
+        ).strip()
+        if cleaned or not _SPECIAL_TASK.search(latest_text):
+            text = cleaned
+    if not text:
+        if corrections:
+            text = f"Můžeš říct „{corrections[0].corrected}“."
+        else:
+            proofreading = _ASSESSMENT_REQUEST.search(latest_text)
+            text = "Podívejme se na text." if proofreading else "Rozumím."
     # CEFR complexity cannot be safely repaired by slicing words or clauses.
     # language_level is accepted for the common profile-aware service API.
     text = _limit_ordinary_reply(text, latest_text, answer_length)

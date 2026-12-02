@@ -237,7 +237,11 @@ class UsageGuard:
     async def snapshot(self, user_id: int, *, now: datetime | None = None) -> UsageSnapshot:
         async with self.session_factory.begin() as session:
             await lock_usage(session)
-            account = await ensure_account(session, user_id)
+            account = (await session.execute(
+                select(UsageAccount).where(UsageAccount.user_id == user_id)
+            )).scalar_one_or_none()
+            if account is None:
+                account = UsageAccount(user_id=user_id)
             return await self._snapshot(session, account, utc(now))
 
     async def _snapshot(self, session, account, now) -> UsageSnapshot:

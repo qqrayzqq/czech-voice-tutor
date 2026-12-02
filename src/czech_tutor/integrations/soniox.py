@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import re
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -52,6 +54,23 @@ class _TranscriptResponse(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
     text: Annotated[str, StringConstraints(strict=True, strip_whitespace=True)]
     tokens: list[_TranscriptToken] = Field(default_factory=list)
+
+
+def _uncertain_words(transcript: _TranscriptResponse) -> list[int]:
+    # Token pieces can split a word. Only report positions if the original text aligns exactly.
+    raw = "".join(token.text for token in transcript.tokens)
+    if raw.strip() != transcript.text:
+        return []
+    ends = [word.end() for word in re.finditer(r"\S+", raw)]
+    positions = set()
+    offset = 0
+    for token in transcript.tokens:
+        if token.confidence is not None and token.confidence < 0.6:
+            for piece in re.finditer(r"\S+", token.text):
+                if any(char.isalnum() for char in piece[0]):
+                    positions.add(1 + bisect_right(ends, offset + piece.start()))
+        offset += len(token.text)
+    return sorted(positions)[:12]
 
 
 class TranscriptionPending(ASRError):
@@ -186,6 +205,8 @@ async def fetch_transcript_text(
                 metadata.update(
                     mean_confidence=sum(scores) / len(scores), min_confidence=min(scores)
                 )
+                if positions := _uncertain_words(transcript):
+                    metadata["low_confidence_words_1based"] = positions
             return Transcript(text, metadata)
         return text
     except (httpx.HTTPError, ValueError):

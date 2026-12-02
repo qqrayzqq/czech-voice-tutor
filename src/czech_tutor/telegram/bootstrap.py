@@ -442,6 +442,7 @@ def create_dispatcher(
             notice_actions=NoticeActions(prepare_notice, finish_notice),
             load_language=load_language,
             preferences=preferences,
+            load_usage=usage_guard.snapshot if usage_guard is not None else None,
             reset_context=reset_context,
             request_guard=RequestGuardActions(
                 acquire_processing, release_processing,

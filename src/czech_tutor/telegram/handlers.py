@@ -8,11 +8,10 @@ from aiogram.types import Message, ReplyKeyboardRemove
 
 from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.localization import ui
-from czech_tutor.telegram.menu import profile_keyboard, set_command_menu
+from czech_tutor.telegram.menu import command_list, profile_keyboard, set_command_menu
 from czech_tutor.telegram.onboarding import LANGUAGES, LEVELS, choice_keyboard, telegram_language
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.request_guard import RequestGuardActions, RequestGuardMiddleware
-from czech_tutor.telegram.usage_handlers import pilot_intro
 from czech_tutor.telegram.voice_handlers import (
     VoiceActions,
     clear_obsolete_controls,
@@ -26,6 +25,7 @@ from czech_tutor.tutor.errors import (
 )
 from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.schemas import ReplyToSend
+from czech_tutor.tutor.usage_policy import UsageSnapshot
 from czech_tutor.tutor.voice_schemas import EmptyVoiceTextError
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,7 @@ def create_router(
     pilot_enabled: bool = False,
     admin_user_ids: frozenset[int] = frozenset(),
     preferences: ChatPreferences | None = None,
+    load_usage: Callable[[int], Awaitable[UsageSnapshot]] | None = None,
 ) -> Router:
     router = Router(name="local_text_bot")
 
@@ -78,14 +79,26 @@ def create_router(
             voice_enabled=voice_actions is not None,
         )
 
-    def welcome(locale: str) -> str:
-        parts = [
-            ui("start", locale), ui("start_voice" if voice_actions else "start_text", locale),
-            ui("reset_help", locale), ui("commands_hint", locale),
-        ]
-        if pilot_enabled:
-            parts.append(pilot_intro(locale))
-        return "\n\n".join(parts)
+    async def welcome(user_id: int, locale: str) -> str:
+        parts = [ui("start_voice" if voice_actions else "start_text", locale),
+                 ui("start_hint", locale)]
+        if mini_app_url:
+            parts.append(ui("start_feedback", locale))
+        if load_usage is not None and user_id not in admin_user_ids:
+            try:
+                usage = await load_usage(user_id)
+            except Exception as error:
+                logger.warning("Welcome quota lookup failed (%s)", type(error).__name__)
+            else:
+                if usage.period != "admin":
+                    parts.append(ui(
+                        "start_quota_voice" if voice_actions else "start_quota_text", locale,
+                        voices=usage.asr_remaining, replies=usage.llm_remaining,
+                    ))
+        commands = command_list(locale, mini_app_url=mini_app_url, pilot_enabled=pilot_enabled)
+        shortcuts = [f"/{c.command} — {c.description.lower()}" for c in commands
+                     if c.command in {"profile", "usage", "reset"}]
+        return "\n\n".join([*parts, "\n".join(shortcuts)])
 
     @router.message(CommandStart(), flags={"concurrency_exempt": True})
     async def start(message: Message) -> None:
@@ -93,7 +106,7 @@ def create_router(
         if preferences is None:
             locale = await language(user.id)
             await refresh_menu(message, locale)
-            await message.answer(welcome(locale), parse_mode=None)
+            await message.answer(await welcome(user.id, locale), parse_mode=None)
             return
         locale, level = await preferences.open(
             user.id, user.username, telegram_language(user.language_code)
@@ -102,8 +115,6 @@ def create_router(
         parts = [ui("setup_language", locale)]
         if level:
             parts.append(ui("setup_existing", locale, level=level))
-        if pilot_enabled:
-            parts.append(pilot_intro(locale))
         await message.answer("\n\n".join(parts), reply_markup=choice_keyboard(LANGUAGES, 2),
                              parse_mode=None)
 
@@ -125,7 +136,7 @@ def create_router(
                 user.id, user.username, telegram_language(user.language_code), level,
             )
             await message.answer(
-                ui("setup_done", locale, level=level) + "\n\n" + welcome(locale),
+                ui("setup_done", locale, level=level) + "\n\n" + await welcome(user.id, locale),
                 reply_markup=ReplyKeyboardRemove(), parse_mode=None,
             )
 
