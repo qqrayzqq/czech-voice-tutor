@@ -1,11 +1,12 @@
 import { getLanguage, t } from './localization.mjs';
+import { bindTranslationSelection } from './translation-selection.mjs';
 
-const demoPhrases = [
-  ['Jablečný koláč zní skvěle!', 'Яблочный пирог звучит отлично!', 'Яблучний пиріг звучить чудово!'],
-  ['Pečeš často, nebo to bude tvůj první pokus?', 'Ты часто печёшь или это будет твоя первая попытка?', 'Ти часто печеш чи це буде твоя перша спроба?'],
+const demoSentences = [
+  ['Myslíš hlavní nádraží?', 'Ты имеешь в виду главный вокзал?', 'Ти маєш на увазі головний вокзал?'],
+  ['Půjdeme pěšky.', 'Пойдём пешком.', 'Підемо пішки.'],
 ];
-const firstLength = [...demoPhrases[0][0]].length;
-const demoReply = demoPhrases.map(row => row[0]).join(' ');
+const firstLength = [...demoSentences[0][0]].length;
+const demoReply = demoSentences.map(row => row[0]).join(' ');
 export const demoTranslation = {
   reply: demoReply,
   sentences: [{ start: 0, end: firstLength }, { start: firstLength + 1, end: [...demoReply].length }],
@@ -14,22 +15,20 @@ export const demoTranslation = {
 function translateDemo(source) {
   const language = getLanguage();
   const index = language === 'uk' ? 2 : 1;
-  const samples = [...demoPhrases, ['Jablečný koláč', 'Яблочный пирог', 'Яблучний пиріг'], ['koláč', 'пирог', 'пиріг']];
-  const translation = source === demoReply ? demoPhrases.map(row => row[index]).join(' ')
-    : samples.find(row => row[0] === source)?.[index];
-  if (!translation) throw new Error('demo-fragment');
+  const samples = [...demoSentences,
+    ['Myslíš', 'Ты имеешь в виду', 'Ти маєш на увазі'],
+    ['Myslíš hlavní', 'Ты имеешь в виду главный', 'Ти маєш на увазі головний'],
+    ['hlavní', 'главный', 'головний'],
+    ['hlavní nádraží', 'главный вокзал', 'головний вокзал'],
+    ['nádraží', 'вокзал', 'вокзал'],
+    ['Půjdeme', 'Пойдём', 'Підемо'],
+    ['pěšky', 'пешком', 'пішки'],
+  ];
+  const fragment = s => s.replace(/[?.]$/, '');
+  const translation = source === demoReply ? demoSentences.map(row => row[index]).join(' ')
+    : samples.find(row => fragment(row[0]) === fragment(source))?.[index];
+  if (!translation) throw new Error('unknown-demo-fragment');
   return { translation, language };
-}
-
-// DOM offsets count UTF-16 code units. The API indexes Unicode code points in the saved text.
-export function selectedRange(text, start16, end16, sentences) {
-  const selection = text.slice(start16, end16);
-  if (!selection.trim()) return null;
-  const leading = selection.length - selection.trimStart().length;
-  const start = [...text.slice(0, start16 + leading)].length;
-  const end = start + [...selection.trim()].length;
-  return sentences.some(sentence => start >= sentence.start && end <= sentence.end)
-    ? { start, end } : { invalid: true };
 }
 
 export async function requestTranslation(replyId, initData, range, fetchImpl = fetch) {
@@ -54,130 +53,89 @@ export async function requestTranslation(replyId, initData, range, fetchImpl = f
 
 export function initializeReplyTranslation({ feedback, initData, demo, doc = document }) {
   const byId = id => doc.getElementById(id);
-  const scope = byId('translation-scope');
-  const input = byId('translation-sentence');
   const original = byId('reply-text');
-  const button = byId('translate-reply');
-  const result = byId('translation-result');
+  const whole = byId('translate-reply');
+  const sheet = byId('translation-sheet');
+  const closeButton = byId('translation-close');
+  const source = byId('translation-source');
   const status = byId('translation-status');
+  const result = byId('translation-result');
   const text = feedback.reply_cs;
   const chars = [...text];
-  const sentences = Array.isArray(feedback.translation_sentences) ? feedback.translation_sentences.filter(
-    range => Number.isSafeInteger(range?.start) && Number.isSafeInteger(range.end)
-      && range.start >= 0 && range.end > range.start && range.end <= chars.length,
-  ) : [];
-  const extract = range => chars.slice(range.start, range.end).join('');
-  let target = null;
-  let inputRange = null;
-  let busy = false;
+  // The promise also covers a second tap before the first request finishes.
+  const translations = new Map();
   let revision = 0;
-  const cache = new Map();
+  let wholeReply = false;
 
-  function option(value, label) {
-    const item = doc.createElement('option');
-    item.value = value;
-    item.textContent = label;
-    scope.append(item);
-    return item;
-  }
-  option('whole', t('Весь ответ'));
-  for (const [index, sentence] of sentences.entries()) {
-    const item = option(String(index), extract(sentence));
-    item.lang = 'cs';
-  }
-  const fragment = option('selection', '');
-  fragment.hidden = true;
-  scope.value = 'whole';
-
-  function selectTarget(next) {
-    revision++;
-    target = next;
-    result.hidden = true;
+  async function show(range) {
+    const current = ++revision;
+    const excerpt = range ? chars.slice(range.start, range.end).join('') : text;
+    const key = range ? `${range.start}:${range.end}` : 'whole';
+    wholeReply = !range;
+    source.textContent = range ? excerpt : t('Весь ответ');
+    source.lang = range ? 'cs' : getLanguage();
+    status.textContent = t('Переводим…');
     result.textContent = '';
-    status.textContent = next?.invalid ? t('Выдели фразу в пределах одного предложения.') : '';
-    button.disabled = busy || Boolean(next?.invalid);
-  }
-  function selectFragment(next) {
-    if (!next) return;
-    if (scope.value === 'selection' && next.start === target?.start && next.end === target?.end && next.invalid === target?.invalid) return;
-    fragment.hidden = false;
-    fragment.textContent = next.invalid ? t('Выдели фразу в пределах одного предложения.') : extract(next);
-    fragment.lang = next.invalid ? getLanguage() : 'cs';
-    scope.value = 'selection';
-    selectTarget(next);
-  }
-  scope.addEventListener('change', () => {
-    if (scope.value === 'selection') return;
-    fragment.hidden = true;
-    const sentence = scope.value === 'whole' ? null : sentences[Number(scope.value)];
-    byId('translation-excerpt').hidden = !sentence;
-    input.value = sentence ? extract(sentence) : '';
-    inputRange = sentence;
-    selectTarget(sentence);
-  });
-  input.addEventListener('select', () => {
-    // A textarea normalizes CRLF to LF; map its offsets back to the original text.
-    if (!inputRange || input.selectionStart === input.selectionEnd) return;
-    const source = extract(inputRange);
-    const prefix = source.match(/\r\n|[\s\S]/g) || [];
-    const start = prefix.slice(0, input.selectionStart).join('').length;
-    const end = prefix.slice(0, input.selectionEnd).join('').length;
-    const start16 = chars.slice(0, inputRange.start).join('').length;
-    selectFragment(selectedRange(text, start16 + start, start16 + end, sentences));
-  });
-  doc.addEventListener('selectionchange', () => {
-    if (doc.activeElement === input) return;
-    const selection = doc.getSelection();
-    if (!selection?.rangeCount || selection.isCollapsed) return;
-    const range = selection.getRangeAt(0);
-    const startsInside = original.contains(range.startContainer);
-    const endsInside = original.contains(range.endContainer);
-    if (!startsInside && !endsInside) return;
-    if (!startsInside || !endsInside) {
-      selectFragment({ invalid: true });
-      return;
-    }
-    // The reply paragraph contains one literal text node. Element boundaries are legal selection edges.
-    const offset = (node, index) => node === original ? (index ? text.length : 0) : index;
-    const next = selectedRange(text, offset(range.startContainer, range.startOffset), offset(range.endContainer, range.endOffset), sentences);
-    if (next) byId('translation-excerpt').hidden = true;
-    selectFragment(next);
-  });
-
-  button.addEventListener('click', async () => {
-    if (busy || target?.invalid) return;
-    const generation = revision;
-    const key = target ? `${target.start}:${target.end}` : 'whole';
+    result.hidden = true;
+    sheet.hidden = false;
+    sheet.querySelector('.translation-sheet-copy').scrollTop = 0;
     try {
-      busy = true;
-      button.disabled = true;
-      status.textContent = t('Переводим…');
-      result.hidden = true;
-      let translated = cache.get(key);
-      if (!translated) {
-        translated = demo ? translateDemo(target ? extract(target) : text)
-          : await requestTranslation(feedback.reply_id, initData, target);
-        cache.set(key, translated);
+      if (!translations.has(key)) {
+        const pending = demo ? Promise.resolve(translateDemo(excerpt))
+          : requestTranslation(feedback.reply_id, initData, range);
+        translations.set(key, pending.catch(error => {
+          translations.delete(key);
+          throw error;
+        }));
       }
-      if (revision !== generation) return;
+      const translated = await translations.get(key);
+      if (current !== revision) return;
       result.lang = translated.language;
       result.textContent = translated.translation;
       result.hidden = false;
       status.textContent = '';
     } catch (error) {
-      if (revision !== generation) return;
+      if (current !== revision) return;
       const reasons = {
         '401': 'Открой текст ответа заново из чата.',
         '404': 'Открой текст ответа заново из чата.',
         '422': 'Выдели фразу в пределах одного предложения.',
         '429': 'Лимит переводов исчерпан. Попробуй позже.',
-        'demo-fragment': 'Этот фрагмент недоступен в демо. Выбери целое предложение.',
       };
       status.textContent = t(reasons[error.message] || 'Перевод пока недоступен. Попробуй позже.');
-    } finally {
-      busy = false;
-      button.disabled = Boolean(target?.invalid);
+    }
+  }
+
+  const selection = bindTranslationSelection(original, text, feedback.translation_sentences || [], show);
+  function close() {
+    revision++;
+    sheet.hidden = true;
+    result.textContent = '';
+    status.textContent = '';
+    selection.clear();
+  }
+  function dismiss() {
+    close();
+    if (wholeReply) whole.focus({ preventScroll: true });
+    else selection.focus();
+  }
+  whole.addEventListener('click', () => {
+    selection.clear();
+    return show(null);
+  });
+  closeButton.addEventListener('click', dismiss);
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !sheet.hidden) {
+      event.preventDefault();
+      dismiss();
     }
   });
+  if (doc.defaultView?.ResizeObserver) {
+    const observer = new doc.defaultView.ResizeObserver(() => {
+      if (!sheet.hidden) byId('reply-panel').style.setProperty('--translation-sheet-height', sheet.offsetHeight + 'px');
+    });
+    observer.observe(sheet);
+  }
   byId('reply-translation').hidden = false;
+  return close;
 }

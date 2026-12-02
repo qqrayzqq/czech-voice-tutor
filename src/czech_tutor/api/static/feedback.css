@@ -12,11 +12,14 @@
 .feedback-app .icon-button, .feedback-app .back-button { min-width: 44px; min-height: 44px; color: var(--ink); background: var(--surface); }
 .feedback-app .back-button { font-size: .8125rem; padding: 8px 12px; }
 .feedback-app .back-button span { display: inline; }
-.feedback-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: 8px; margin-top: 16px; }
+.feedback-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); gap: 8px; margin-top: 16px; }
 .feedback-nav-item { display: inline-flex; flex: 1 1 7rem; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 0; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 .feedback-nav-item[aria-current] { background: var(--green-soft); color: var(--green); font-weight: 550; }
 .feedback-nav-item:hover { color: var(--green); background: var(--green-soft); }
 .feedback-nav-item .icon { width: 18px; height: 18px; }
+@media (max-width: 420px) {
+  .feedback-nav-item { padding-inline: 4px; gap: 6px; flex-wrap: wrap; overflow-wrap: normal; }
+}
 .feedback-heading { margin: 28px 0 24px; }
 .feedback-heading h1 { font-size: 2rem; line-height: 1.2; letter-spacing: -.045em; font-weight: 650; overflow-wrap: anywhere; }
 .feedback-heading > p:not(.demo-badge) { color: var(--muted); font-size: .9375rem; line-height: 1.6; margin: 8px 0 0; }
@@ -71,13 +74,113 @@
   .feedback-app .correction-card, .feedback-app .reply-card, .feedback-app .state-card, .feedback-app .empty-card { padding: 18px; }
 }
 
-.reply-translation { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.reply-translation h2 { margin: 0 0 14px; font-size: 1.125rem; }
-.reply-translation label { display: block; margin: 8px 0; font-size: .875rem; font-weight: 550; }
-.reply-translation :is(select, textarea) { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font: inherit; }
-.reply-translation textarea { resize: vertical; line-height: 1.6; }
-.reply-translation .primary-button { margin-top: 14px; }
-.reply-translation :is(#translation-hint, #translation-status) { margin: 6px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--muted); }
-.reply-translation #translation-status:empty { margin: 0; }
-.translated-text { margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 16px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); line-height: 1.7; }
-#reply-text, #translation-sentence { -webkit-user-select: text; user-select: text; }
+.reply-translation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 14px;
+}
+#translation-hint, #translation-keys {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+#translation-keys, #reply-panel:has(.translation-word:focus-visible) #translation-hint { display: none; }
+#reply-panel:has(.translation-word:focus-visible) #translation-keys { display: block; }
+.translation-word:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+#translate-reply, #translation-close {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--green);
+}
+#translate-reply {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: .875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#reply-text.translation-enabled {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+.translation-word {
+  cursor: pointer;
+  border-radius: .2em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.translation-word.is-eligible { background-color: var(--green-soft); }
+.translation-word.is-selected { color: var(--on-green); background-color: var(--green); }
+@media (hover: hover) {
+  .translation-word:hover { text-decoration: underline; text-underline-offset: .15em; }
+  #translate-reply:hover, #translation-close:hover { background-color: var(--green-soft); }
+}
+
+#reply-panel {
+  --sheet-max-height: 48vh;
+  --sheet-max-height: min(48dvh, 24rem);
+}
+#reply-panel:has(#translation-sheet:not([hidden])) {
+  padding-bottom: var(--translation-sheet-height, var(--sheet-max-height));
+}
+.translation-sheet {
+  position: fixed;
+  z-index: 3;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(100%, 720px);
+  max-height: var(--sheet-max-height);
+  margin-inline: auto;
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -4px 24px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.translation-sheet-copy {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 5px 0;
+}
+#translation-source, #translation-result { white-space: pre-wrap; }
+#translation-source, #translation-status {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.55;
+}
+#translation-source { color: var(--green); font-weight: 600; }
+#translation-status:not(:empty) { margin-top: 6px; color: var(--muted); }
+#translation-result { margin: 6px 0 0; font-size: 1.125rem; line-height: 1.6; }
+#translation-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+@media (min-width: 600px) {
+  .translation-sheet { padding-inline: 24px; }
+}
+@media (forced-colors: active) {
+  .translation-word.is-eligible { text-decoration: underline dotted; }
+  .translation-word.is-selected { outline: 2px solid Highlight; }
+}

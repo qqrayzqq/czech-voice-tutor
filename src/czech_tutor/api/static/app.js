@@ -12,6 +12,7 @@ const tabs = [byId('corrections-tab'), byId('reply-tab')];
 const panels = [byId('corrections-panel'), byId('reply-panel')];
 let pending = false;
 let currentFeedback = null;
+let closeTranslation;
 
 const demoFeedback = {
   reply_id: 1,
@@ -53,6 +54,7 @@ function syncTabHistory(index) {
 }
 
 function activateTab(index, focus = false) {
+  if (index !== 1) closeTranslation?.();
   tabs.forEach((tab, position) => {
     const selected = index === position;
     tab.setAttribute('aria-selected', String(selected));
@@ -111,7 +113,7 @@ function renderFeedback(feedback) {
   byId('reply-text').textContent = feedback.reply_cs;
   byId('reply-empty').hidden = Boolean(feedback.reply_cs.trim());
   if (feedback.reply_cs.trim() && (demo || feedback.translation_available)) {
-    initializeReplyTranslation({ feedback, initData: telegram?.initData, demo });
+    closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo });
   }
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
