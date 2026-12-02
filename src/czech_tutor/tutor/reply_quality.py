@@ -7,6 +7,7 @@ sentence boundaries or the learner's task are ambiguous, preserve the text.
 import re
 import unicodedata
 
+from czech_tutor.tutor.repair_intent import explicitly_disputes_previous
 from czech_tutor.tutor.schemas import TutorReply
 
 _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|\'[^\'\n]*\'')
@@ -186,4 +187,7 @@ def enforce_reply_quality(
     # CEFR complexity cannot be safely repaired by slicing words or clauses.
     # language_level is accepted for the common profile-aware service API.
     text = _limit_ordinary_reply(text, latest_text, answer_length)
-    return reply.model_copy(update={"reply_cs": text, "note_ru": note, "corrections": corrections})
+    return reply.model_copy(update={
+        "reply_cs": text, "note_ru": note, "corrections": corrections,
+        "replaces_previous": reply.replaces_previous and explicitly_disputes_previous(latest_text),
+    })
