@@ -1,21 +1,39 @@
 """Private pilot admission and owner-only learning-history removal."""
 
+import logging
 from collections.abc import Awaitable, Callable
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, User
 
+from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import mini_app_page
-from czech_tutor.telegram.onboarding import telegram_language
+from czech_tutor.telegram.onboarding import LANGUAGES, choice_keyboard, telegram_language
 from czech_tutor.tutor.access_service import AccessService
+
+logger = logging.getLogger(__name__)
+
+# Telegram's stable private chat ID for the pilot contact @qqrayzqq.
+PILOT_REVIEWER_ID = 685_080_601
 
 _COPY = {
     "ru": {
+        "request": "Новая заявка в пилот от {name} (ID {id}).",
+        "admit": "Допустить",
+        "welcome": (
+            "🇨🇿 Доступ к тестированию Czech Voice Tutor открыт!\n\n"
+            "Спасибо, что помогаешь мне проверить проект. Здесь можно говорить по-чешски "
+            "о своём дне или репетировать разговор, который тебе скоро предстоит. "
+            "Если слово вертится на языке, попроси небольшую подсказку.\n\n"
+            "После первого разговора буду рад услышать, что тебе помогло и где бот тебя "
+            "не понял. Напиши мне в Telegram @qqrayzqq — даже пары слов достаточно."
+        ),
         "pending": (
-            "Заявка на пробный доступ отправлена. Ожидай ручного одобрения. /start "
-            "покажет статус."
+            "Заявка отправлена. Когда администратор откроет доступ, я пришлю "
+            "кнопки выбора языка. Проверить статус можно через /start."
         ),
         "revoked": (
             "Пробный доступ закрыт. /delete_history — удалить учебную историю."
@@ -34,9 +52,19 @@ _COPY = {
         "forbidden": "Это действие недоступно.",
     },
     "uk": {
+        "request": "Нова заявка на участь у пілоті від {name} (ID {id}).",
+        "admit": "Надати доступ",
+        "welcome": (
+            "🇨🇿 Доступ до тестування Czech Voice Tutor відкрито!\n\n"
+            "Дякую, що допомагаєш мені випробувати цей проєкт. Тут можна розповісти "
+            "чеською про свій день або потренуватися перед важливою розмовою. Якщо "
+            "забудеш слово, попроси підказку й спробуй його пригадати.\n\n"
+            "Після першої розмови буду радий почути, що тобі допомогло й де бот тебе "
+            "не зрозумів. Напиши мені в Telegram @qqrayzqq — навіть кількох слів вистачить."
+        ),
         "pending": (
-            "Заявку на пробний доступ надіслано. Очікуй ручного схвалення. /start "
-            "покаже статус."
+            "Заявку надіслано. Коли адміністратор відкриє доступ, я надішлю "
+            "кнопки вибору мови. Перевірити статус можна через /start."
         ),
         "revoked": (
             "Пробний доступ закрито. /delete_history — видалити "
@@ -58,6 +86,8 @@ _COPY = {
 }
 _ADMIN_STATUS = {
     "approved": "Доступ одобрен.",
+    "already_approved": "Эта заявка уже одобрена.",
+    "notice_failed": "Доступ открыт. Уведомление не доставлено. Участник может нажать /start.",
     "revoked": "Доступ закрыт.",
     "trusted": "Доверенный ID задан в конфигурации; доступ не изменён.",
     "not_found": "Заявка с таким Telegram ID не найдена.",
@@ -69,6 +99,8 @@ _ADMIN_STATUS = {
 
 _ADMIN_STATUS_UK = {
     "approved": "Доступ схвалено.",
+    "already_approved": "Цю заявку вже схвалено.",
+    "notice_failed": "Доступ відкрито. Сповіщення не доставлено. Учасник може натиснути /start.",
     "revoked": "Доступ закрито.",
     "trusted": "Цей ID задано в конфігурації. Доступ залишився без змін.",
     "not_found": "Заявку з таким Telegram ID не знайдено.",
@@ -76,6 +108,17 @@ _ADMIN_STATUS_UK = {
     "trial_capacity": "Усі пробні місця зайняті. Дочекайся завершення пробного періоду.",
     "forbidden": "Ця дія недоступна.",
 }
+
+
+def admit_button(user_id: int, label: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=label, callback_data=f"pilot_admit:{user_id}")
+
+
+def parse_user_id(value: str | None) -> int | None:
+    if not value or len(value) > 19 or not value.isascii() or not value.isdigit():
+        return None
+    number = int(value)
+    return number if 0 < number < 2**63 else None
 
 
 def create_access_router(
@@ -94,14 +137,49 @@ def create_access_router(
     async def denied(message: Message) -> bool:
         return message.from_user is not None and not await service.is_allowed(message.from_user.id)
 
+    async def notify_reviewer(bot: Bot, user: User) -> None:
+        if PILOT_REVIEWER_ID not in service.admin_user_ids:
+            logger.warning("Pilot reviewer is not a configured administrator")
+            return
+        locale = await read_language(PILOT_REVIEWER_ID, "ru") if read_language else "ru"
+        copy = _COPY[locale]
+        name = f"@{user.username}" if user.username else user.full_name
+        try:
+            await bot.send_message(
+                PILOT_REVIEWER_ID, copy["request"].format(name=name, id=user.id), parse_mode=None,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [admit_button(user.id, copy["admit"])]
+                ]),
+                disable_web_page_preview=True,
+            )
+        except TelegramAPIError:
+            logger.warning("Failed to deliver pilot application to the reviewer")
+
+    async def review(
+        bot: Bot, admin_id: int, target: int, *, allow_readmission: bool = False
+    ) -> str:
+        status = await service.review_request(admin_id, target, allow_readmission=allow_readmission)
+        if status != "approved":
+            return status
+        locale = await read_language(target, "ru") if read_language else "ru"
+        try:
+            await bot.send_message(
+                target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_language", locale),
+                reply_markup=choice_keyboard(LANGUAGES, 2), parse_mode=None,
+            )
+        except TelegramAPIError:
+            logger.warning("Failed to deliver pilot approval")
+            return "notice_failed"
+        return status
+
     @router.message(CommandStart(), denied)
     async def request(message: Message) -> None:
-        status = await service.request(
-            message.from_user.id, message.from_user.username,
-            language=telegram_language(message.from_user.language_code),
+        user = message.from_user
+        status = await service.register_request(
+            user.id, user.username, language=telegram_language(user.language_code),
         )
         locale = await language(message)
-        text = _COPY[locale][status]
+        text = _COPY[locale]["pending" if status == "created" else status]
         keyboard = None
         if mini_app_url:
             page = "privacy.uk.html" if locale == "uk" else "privacy.html"
@@ -110,7 +188,23 @@ def create_access_router(
             keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
         else:
             text += "\nTelegram: @qqrayzqq"
-        await message.answer(text, reply_markup=keyboard, parse_mode=None)
+        try:
+            await message.answer(text, reply_markup=keyboard, parse_mode=None)
+        finally:
+            if status == "created":
+                await notify_reviewer(message.bot, user)
+
+    @router.callback_query(F.data.startswith("pilot_admit:"))
+    async def admit_callback(callback: CallbackQuery) -> None:
+        admin = callback.from_user.id
+        locale = await language(callback)
+        if admin not in service.admin_user_ids:
+            await callback.answer(_COPY[locale]["forbidden"], show_alert=True)
+            return
+        statuses = _ADMIN_STATUS_UK if locale == "uk" else _ADMIN_STATUS
+        target = parse_user_id(callback.data.removeprefix("pilot_admit:"))
+        status = await review(callback.bot, admin, target) if target is not None else "not_found"
+        await callback.answer(statuses[status], show_alert=True)
 
     @router.message(Command("delete_history"))
     async def delete_request(message: Message) -> None:
@@ -151,12 +245,16 @@ def create_access_router(
             await message.answer(_COPY[await language(message)]["forbidden"], parse_mode=None)
             return
         rows = await service.list_requests(message.from_user.id)
-        # Numeric identity is authoritative; names are displayed literally, without markup.
-        lines = [f"{user_id}: {status}" for user_id, status, _ in rows]
-        empty = "Заявок поки немає." if await language(message) == "uk" else "Заявок пока нет."
-        for offset in range(0, max(len(lines), 1), 40):
+        locale = await language(message)
+        empty = "Заявок поки немає." if locale == "uk" else "Заявок пока нет."
+        for offset in range(0, max(len(rows), 1), 40):
+            page = rows[offset:offset + 40]
+            buttons = [[admit_button(ident, f"{_COPY[locale]['admit']} · {ident}")]
+                       for ident, status, _ in page if status == "pending"]
             await message.answer(
-                "\n".join(lines[offset : offset + 40]) or empty, parse_mode=None
+                "\n".join(f"{ident}: {status}" for ident, status, _ in page) or empty,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None,
+                parse_mode=None,
             )
 
     @router.message(Command("admit", "revoke"))
@@ -164,19 +262,17 @@ def create_access_router(
         if message.from_user is None or message.from_user.id not in service.admin_user_ids:
             await message.answer(_COPY[await language(message)]["forbidden"], parse_mode=None)
             return
-        if (
-            command.args is None
-            or not command.args.isascii()
-            or not command.args.isdigit()
-            or not 0 < int(command.args) <= 9223372036854775807
-        ):
+        target = parse_user_id(command.args)
+        if target is None:
             prompt = ("Вкажи додатний числовий Telegram ID. Приклад:"
                       if await language(message) == "uk"
                       else "Укажи положительный числовой Telegram ID. Пример:")
             await message.answer(f"{prompt}\n/{command.command} 123456789", parse_mode=None)
             return
-        action = service.approve if command.command == "admit" else service.revoke
-        status = await action(message.from_user.id, int(command.args))
+        if command.command == "admit":
+            status = await review(message.bot, message.from_user.id, target, allow_readmission=True)
+        else:
+            status = await service.revoke(message.from_user.id, target)
         statuses = _ADMIN_STATUS_UK if await language(message) == "uk" else _ADMIN_STATUS
         await message.answer(statuses[status], parse_mode=None)
 

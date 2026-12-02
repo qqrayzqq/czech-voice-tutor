@@ -18,8 +18,8 @@ class AccessService:
         *,
         allowed_user_ids: frozenset[int],
         admin_user_ids: frozenset[int],
-        max_users: int = 10,
-        max_trials: int = 5,
+        max_users: int = 11,
+        max_trials: int = 11,
     ):
         self.session_factory = session_factory
         self.allowed_user_ids = allowed_user_ids
@@ -35,18 +35,33 @@ class AccessService:
             return row is not None and row.status == "approved"
 
     async def request(self, user_id: int, username: str | None, *, language: str = "ru") -> str:
+        status = await self.register_request(user_id, username, language=language)
+        return "pending" if status == "created" else status
+
+    async def register_request(
+        self, user_id: int, username: str | None, *, language: str = "ru"
+    ) -> str:
         if user_id in self.allowed_user_ids or user_id in self.admin_user_ids:
             return "approved"
         async with self.session_factory.begin() as session:
             await upsert_user(session, user_id, username, initial_language=language)
-            await session.execute(
+            inserted = await session.execute(
                 insert(AccessRequest)
                 .values(user_id=user_id)
                 .on_conflict_do_nothing(index_elements=["user_id"])
+                .returning(AccessRequest.user_id)
             )
+            if inserted.scalar_one_or_none() is not None:
+                return "created"
             return (await access.get_access(session, user_id)).status
 
     async def approve(self, admin_id: int, target: int) -> str:
+        status = await self.review_request(admin_id, target, allow_readmission=True)
+        return "approved" if status == "already_approved" else status
+
+    async def review_request(
+        self, admin_id: int, target: int, *, allow_readmission: bool = False
+    ) -> str:
         if admin_id not in self.admin_user_ids:
             return "forbidden"
         if target in self.allowed_user_ids or target in self.admin_user_ids:
@@ -57,7 +72,9 @@ class AccessService:
             if row is None:
                 return "not_found"
             if row.status == "approved":
-                return "approved"
+                return "already_approved"
+            if row.status == "revoked" and not allow_readmission:
+                return "revoked"
             trusted = set(self.allowed_user_ids) - set(self.admin_user_ids)
             admitted = await access.admitted_ids(session)
             if (

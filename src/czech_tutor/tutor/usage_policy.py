@@ -30,7 +30,7 @@ class UsagePolicy:
     concurrency: int = 4
     slot_seconds: int = 300
     tts_window_seconds: int = 60
-    tts_window_limit: int = 10
+    tts_window_limit: int = 20
 
     def __post_init__(self):
         if any(value < 0 for value in vars(self).values()):
