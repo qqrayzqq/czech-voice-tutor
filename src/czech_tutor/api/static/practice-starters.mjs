@@ -1,4 +1,5 @@
 import { t, onLanguageChange } from './localization.mjs';
+import { newPracticeRequestId } from './practice-client.mjs';
 
 export const practiceStarters = Object.freeze({
   intro: 'Ahoj! Pojďme se seznámit. Jak se máš?',
@@ -43,22 +44,35 @@ export async function copyStarter(text, {
 export function initializePracticeStarters({
   document = globalThis.document,
   clipboard = globalThis.navigator?.clipboard,
+  startPractice = null, onStarted = () => {}, makeRequestId = newPracticeRequestId, demo = false,
 } = {}) {
   const byId = id => document.getElementById(id);
   const phrase = byId('starter-phrase');
   const copy = byId('starter-copy');
   const status = byId('starter-status');
+  const start = byId('starter-start');
+  const startStatus = byId('starter-start-status');
   let selected = 'intro';
   let result = '';
   let selectionVersion = 0;
   let copying = false;
+  let starting = false;
+  let sent = false;
+  let requestId = null;
+  const requestIds = new Map();
+  const sentTopics = new Set();
+  let startMessage = '';
 
   function render() {
     for (const key of Object.keys(practiceStarters)) {
       byId(`starter-${key}`).setAttribute('aria-pressed', String(key === selected));
+      byId(`starter-${key}`).disabled = starting;
     }
     phrase.value = practiceStarters[selected];
-    copy.disabled = copying;
+    copy.disabled = copying || starting;
+    start.disabled = starting || sent || (!startPractice && !demo);
+    byId('starter-start-label').textContent = t(starting ? 'Начинаем…' : 'Начать разговор');
+    startStatus.textContent = t(startMessage);
     const messages = {
       copying: 'Копируем…',
       copied: 'Скопировано. Вставь реплику в чат с ботом.',
@@ -69,9 +83,13 @@ export function initializePracticeStarters({
 
   for (const key of Object.keys(practiceStarters)) {
     byId(`starter-${key}`).addEventListener('click', () => {
+      if (starting || key === selected) return;
       selected = key;
       selectionVersion++;
       result = '';
+      sent = sentTopics.has(key);
+      requestId = requestIds.get(key) ?? null;
+      startMessage = '';
       render();
     });
   }
@@ -91,6 +109,33 @@ export function initializePracticeStarters({
       }
     }
     render();
+  });
+  start.addEventListener('click', async () => {
+    if (starting || sent) return;
+    if (demo || !startPractice) {
+      startMessage = 'Открой профиль в Telegram, чтобы начать разговор.';
+      render();
+      return;
+    }
+    starting = true;
+    startMessage = 'Готовим первый вопрос. Он появится в чате.';
+    render();
+    try {
+      requestId ||= makeRequestId();
+      requestIds.set(selected, requestId);
+      await startPractice(selected, requestId);
+      sent = true;
+      sentTopics.add(selected);
+      startMessage = 'Разговор начат. Вернись в чат с ботом.';
+    } catch (error) {
+      startMessage = error.code === 'unauthorized'
+        ? 'Открой профиль заново из чата с ботом.'
+        : 'Проверь чат с ботом. Если ответа нет, попробуй ещё раз.';
+    } finally {
+      starting = false;
+      render();
+    }
+    if (sent) onStarted();
   });
   const unsubscribe = onLanguageChange(render);
   render();

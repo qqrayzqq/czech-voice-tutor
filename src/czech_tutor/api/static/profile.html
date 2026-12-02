@@ -159,7 +159,7 @@
               <p>Расскажи о своём дне или разыграй ситуацию из жизни. Бот поддержит разговор и поможет с ошибками.</p>
               <fieldset class="practice-starters" aria-describedby="starter-help">
                 <legend>С чего начнём?</legend>
-                <p id="starter-help">Выбери тему и скопируй реплику в чат с ботом.</p>
+                <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>
                 <div class="starter-options" role="group" aria-label="Тема разговора">
                   <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
                   <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
@@ -167,6 +167,8 @@
                 </div>
                 <label class="starter-label" for="starter-phrase">Стартовая реплика</label>
                 <textarea id="starter-phrase" class="starter-phrase" lang="cs" readonly rows="3" spellcheck="false"></textarea>
+                <button id="starter-start" class="primary-button" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
+                <p id="starter-start-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
                 <button id="starter-copy" class="starter-copy" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать реплику</button>
                 <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
               </fieldset>

@@ -37,6 +37,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; cursor: pointer; }
 a { color: inherit; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--green); outline-offset: 4px; }
+:is(.help-guide, .privacy-questions) details { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+:is(.help-guide, .privacy-questions) details + details { margin-top: 10px; }
+:is(.help-guide, .privacy-questions) summary { min-height: 44px; padding: 16px; cursor: pointer; border-radius: 11px; }
+:is(.help-guide, .privacy-questions) summary::marker { color: var(--green); }
+:is(.help-guide, .privacy-questions) summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+:is(.help-guide, .privacy-questions) details[open] { border-color: var(--green); }
+:is(.help-guide, .privacy-questions) details[open] > summary { background: var(--green-soft); border-bottom: 1px solid var(--line); border-radius: 11px 11px 0 0; color: var(--ink); }
+:is(.help-guide, .privacy-questions) details > p { margin: 16px; color: var(--ink); }
 .icon-library { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .page-shell { width: min(100% - 64px, 880px); margin: 0 auto; padding-top: max(28px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px)); padding-bottom: max(28px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px)); }

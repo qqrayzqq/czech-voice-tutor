@@ -180,7 +180,7 @@ def create_router(
         if message.text is None or message.from_user is None:
             return
         try:
-            if voice_actions is not None:
+            if voice_actions is not None and message.message_id >= 0:
                 edited = await voice_actions.submit_edit(
                     message.from_user.id, message.chat.id, message.message_id, message.text
                 )

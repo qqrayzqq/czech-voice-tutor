@@ -2,6 +2,7 @@ import { initializeLocalization, getLanguage, setLanguage, t, onLanguageChange }
 import { initializeMiniApp, revealMiniApp, buildMiniAppLink, miniAppReturnLink } from './mini-app-ui.mjs';
 import { initializeProfileNavigation } from './profile-navigation.mjs';
 import { initializePracticeStarters } from './practice-starters.mjs';
+import { startPractice } from './practice-client.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
 
@@ -118,7 +119,11 @@ let menuUpdated;
 const telegram = initializeMiniApp();
 const returnLink = miniAppReturnLink(window.location.search);
 const navigation = initializeProfileNavigation(telegram, { returnLink });
-const stopStarters = initializePracticeStarters();
+const stopStarters = initializePracticeStarters({
+  demo,
+  startPractice: telegram?.initData ? (topic, id) => startPractice(topic, id, telegram.initData) : null,
+  onStarted: () => telegram?.close(),
+});
 byId('profile-demo-link').href = '?demo=1';
 const textResponseToggle = byId('text-response-toggle');
 textResponseToggle.addEventListener('change', () => {

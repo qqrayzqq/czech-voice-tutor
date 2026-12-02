@@ -4,11 +4,13 @@
   padding: max(18px, env(safe-area-inset-top)) 0 max(40px, env(safe-area-inset-bottom));
 }
 .privacy-page header, .privacy-page nav { display: flex; align-items: center; gap: 12px; }
-.privacy-page header { justify-content: space-between; border-bottom: 1px solid var(--line); }
-.privacy-page header a { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; }
+.privacy-page header { justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.privacy-page header a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: 9px; font-size: .85rem; text-decoration: none; }
 .privacy-page a { color: var(--green); text-underline-offset: .25em; }
-.privacy-page nav a[aria-current] { color: var(--ink); font-weight: 650; text-decoration: none; }
-.profile-back { gap: 6px; }
+.privacy-page header nav { flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.privacy-page header nav a { flex: 1 0 auto; min-width: 44px; color: var(--muted); }
+.privacy-page header nav a[aria-current="page"] { border-color: var(--green); background: var(--green-soft); color: var(--green); font-weight: 650; }
+.privacy-page .profile-back { gap: 6px; border-color: var(--line); background: var(--surface); color: var(--ink); }
 .privacy-page h1 { margin: 38px 0 12px; font: 500 clamp(2.4rem, 8vw, 3.65rem)/1.1 Georgia, serif; letter-spacing: -.035em; }
 .privacy-intro { max-width: 46ch; margin: 0 0 24px; font-size: 1.03rem; }
 .owner-contact { padding: clamp(18px, 5vw, 28px); background: var(--green-soft); border-radius: 16px; }
@@ -17,12 +19,10 @@
 .owner-contact a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 9px; background: var(--ink); color: var(--page); text-decoration: none; font-weight: 600; }
 .owner-contact a span { font-size: .85em; font-weight: 400; }
 .privacy-questions { margin-top: 20px; }
-.privacy-questions details { border-bottom: 1px solid var(--line); }
-.privacy-questions summary { padding: 16px 2px; cursor: pointer; font-weight: 600; }
-.privacy-questions summary::marker { color: var(--green); }
-.privacy-questions p { margin: 0 0 14px; max-width: 64ch; }
+.privacy-questions summary { font-weight: 600; }
+.privacy-questions p { max-width: 64ch; }
 
-.privacy-view .privacy-page { padding-bottom: calc(112px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+.privacy-view .privacy-page { padding-bottom: calc(var(--nav-height) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
 .privacy-view .privacy-page h1 { font-family: inherit; font-size: clamp(2rem, 7vw, 2.5rem); font-weight: 600; letter-spacing: -.04em; }
 .privacy-view .owner-contact a { background: var(--green); color: var(--on-green); }
 .privacy-view .privacy-page header { gap: 16px; flex-wrap: wrap; }
