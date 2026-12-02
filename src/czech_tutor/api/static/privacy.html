@@ -8,12 +8,15 @@
   <title>Данные и контакт · Czech Voice Tutor</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./privacy.css">
+  <script type="module" src="./privacy.mjs"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
-<body>
+<body class="account-app privacy-view">
   <main class="privacy-page">
     <header>
-      <a class="profile-back" href="./profile.html?lang=ru"><span aria-hidden="true">←</span> В профиль</a>
+      <a class="profile-back" href="./profile.html?lang=ru&amp;view=help"><span aria-hidden="true">←</span> Помощь</a>
       <nav aria-label="Язык страницы"><a lang="ru" hreflang="ru" href="./privacy.html" aria-current="page">Русский</a> <a lang="uk" hreflang="uk" href="./privacy.uk.html">Українська</a></nav>
     </header>
     <h1>Данные и контакт</h1>
@@ -40,5 +43,11 @@
       </details>
     </div>
   </main>
+  <nav class="app-nav" aria-label="Разделы приложения">
+    <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профиль</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=help" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>
+  </nav>
 </body>
 </html>

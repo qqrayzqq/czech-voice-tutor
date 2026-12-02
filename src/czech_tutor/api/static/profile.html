@@ -10,44 +10,29 @@
   <noscript><style>[data-ui-pending] .page-shell { visibility: visible; } [data-ui-pending] body::before { display: none; }</style></noscript>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./profile.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./profile.js"></script>
 </head>
-<body>
-  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 0 1 10.5 3.4a8.5 8.5 0 1 0 10 10.1Z"/></symbol>
-    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
-    <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
-    <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></symbol>
-    <symbol id="icon-voice" viewBox="0 0 24 24"><path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/></symbol>
-  </svg>
-
+<body class="account-app">
   <div class="page-shell">
     <header class="topbar">
-      <div class="brand" aria-label="Czech Voice Tutor">
-        <span class="brand-mark" aria-hidden="true">č<span></span></span>
+      <a id="home-link" class="brand" href="#profile" aria-label="Czech Voice Tutor">
+        <span class="brand-mark" aria-hidden="true">č</span>
         <span class="brand-name">Czech<span>voice tutor</span></span>
-      </div>
+      </a>
       <div class="header-actions">
-        <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему"><svg class="icon"><use href="#icon-moon"/></svg></button>
-        <button id="close-button" class="back-button" type="button" hidden><svg class="icon"><use href="#icon-back"/></svg><span>В чат</span></button>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#moon"/></svg></button>
+        <button id="close-button" class="back-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-left"/></svg><span>В чат</span></button>
       </div>
     </header>
-
-
-
     <main id="main-content" aria-busy="true">
-      <section class="hero profile-hero" aria-labelledby="page-title">
-        <div>
-          <p class="eyebrow"><span class="status-dot"></span> ТВОЯ ПРАКТИКА ЧЕШСКОГО</p>
-          <h1 id="page-title">В твоём темпе<span class="title-dot">.</span></h1>
-          <p class="hero-description">Немного о тебе — чтобы разговор<br class="mobile-break"> был ближе к твоему уровню.</p>
-        </div>
-        <div class="profile-art" aria-hidden="true"><svg class="icon"><use href="#icon-user"/></svg><span>ahoj!</span></div>
-      </section>
-
+      <a id="context-return" class="context-return" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-left"/></svg><span id="context-return-label"></span></a>
+      <div class="screen-heading">
+        <h1 id="page-title" tabindex="-1">Профиль</h1>
+        <p id="page-description">Твой уровень и доступ к практике.</p>
+      </div>
+      <div id="account-area">
       <section id="profile-loading" class="state-card" role="status" aria-live="polite">
         <div class="loading-indicator" aria-hidden="true"><span></span><span></span><span></span></div>
         <h2>Открываем твой профиль</h2>
@@ -56,26 +41,26 @@
       </section>
 
       <section id="profile-unavailable" class="state-card" hidden>
-        <span class="state-icon"><svg class="icon"><use href="#icon-user"/></svg></span>
+        <span class="state-icon"><svg class="icon"><use href="./assets/icons.svg#user-round"/></svg></span>
         <h2>Открой профиль в Telegram</h2>
         <p>Чтобы загрузить и сохранить свои настройки, открой мини-приложение из чата с ботом. Здесь можно посмотреть пример без сохранения.</p>
-        <div class="state-actions"><a id="profile-demo-link" class="primary-button" href="?demo=1">Посмотреть пример<svg class="icon"><use href="#icon-arrow"/></svg></a></div>
+        <div class="state-actions"><a id="profile-demo-link" class="primary-button" href="?demo=1">Посмотреть пример<svg class="icon"><use href="./assets/icons.svg#chevron-right"/></svg></a></div>
       </section>
 
       <section id="profile-load-error" class="state-card" role="alert" hidden>
-        <span class="state-icon"><svg class="icon"><use href="#icon-info"/></svg></span>
+        <span class="state-icon"><svg class="icon"><use href="./assets/icons.svg#info"/></svg></span>
         <h2>Профиль пока недоступен</h2>
         <p id="profile-load-error-message">Не удалось загрузить настройки. Попробуй ещё раз немного позже.</p>
-        <div class="state-actions"><button id="profile-retry" class="primary-button" type="button">Попробовать ещё раз<svg class="icon"><use href="#icon-arrow"/></svg></button></div>
+        <div class="state-actions"><button id="profile-retry" class="primary-button" type="button">Попробовать ещё раз<svg class="icon"><use href="./assets/icons.svg#chevron-right"/></svg></button></div>
       </section>
 
-      <section id="profile-content" aria-label="Настройки профиля" hidden>
-        <div id="profile-demo-notice" class="preview-notice"><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><p><strong>Демо профиля</strong><span>Можно попробовать настройки. Настройки бота не изменятся.</span></p></div>
-        <div id="profile-live-notice" class="preview-notice" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><p><strong>Твои настройки</strong><span>Уровень, длина и формат сохраняются для следующих ответов бота.</span></p></div>
 
-        <section id="profile-usage" class="profile-card usage-card" aria-labelledby="usage-title" hidden>
+        <section id="profile-content" aria-label="Настройки профиля" hidden>
+          <div id="profile-demo-notice" class="preview-notice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><p><strong>Демо профиля</strong><span>Можно попробовать настройки. Настройки бота не изменятся.</span></p></div>
+          <section id="panel-profile">
+            <section id="profile-usage" class="profile-card usage-card" aria-labelledby="usage-title" hidden>
           <div class="usage-heading">
-            <div><p class="usage-eyebrow">ДОСТУП К ПРАКТИКЕ</p><h2 id="usage-title">Твой запас на разговор</h2></div>
+            <div><h2 id="usage-title">Осталось для практики</h2></div>
             <span id="usage-status" class="usage-badge"></span>
           </div>
           <div id="usage-resources" class="usage-grid">
@@ -89,24 +74,45 @@
               <p id="usage-llm-label" class="usage-label">Ответы бота</p>
               <p class="usage-amount"><strong id="usage-llm-value"></strong><span id="usage-llm-limit"></span></p>
               <progress id="usage-llm-meter" aria-labelledby="usage-llm-label" max="1" value="0"></progress>
-              <p class="usage-detail">На текст и голос</p>
+
             </div>
             <div id="usage-tts-resource" class="usage-resource">
               <p id="usage-tts-label" class="usage-label">Озвучки ответов</p>
               <p class="usage-amount"><strong id="usage-tts-value"></strong><span id="usage-tts-limit"></span></p>
               <progress id="usage-tts-meter" aria-labelledby="usage-tts-label" max="1" value="0"></progress>
-              <p class="usage-detail">Послушать ответ бота</p>
+
             </div>
           </div>
+          <p id="usage-unavailable-note" class="usage-admin-note" hidden>Остаток пока недоступен. Попробуй обновить данные.</p>
           <p id="usage-admin-note" class="usage-admin-note" hidden>Личные квоты не применяются. Расходы учитываются в общем бюджете пилота.</p>
           <div class="usage-footer"><p id="usage-reset"></p><button id="usage-refresh" class="usage-refresh" type="button">Обновить</button></div>
           <p id="usage-refresh-error" class="usage-refresh-error" role="alert" hidden>Не удалось обновить остаток. Показаны предыдущие данные. Попробуй ещё раз.</p>
         </section>
+            <section class="profile-card" aria-label="Уровень чешского">
+          <fieldset id="level-fieldset" aria-describedby="level-help">
+            <legend>Уровень чешского</legend>
+            <p id="level-help" class="profile-description">Бот подстроит лексику и сложность разговора.</p>
+            <div class="level-grid">
+              <label class="level-option"><input type="radio" name="language_level" value="A1"><span class="level-option-body"><span class="level-option-top"><strong>A1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Первые шаги</span><span class="level-description">Знакомые слова и простые фразы</span></span></label>
+              <label class="level-option"><input type="radio" name="language_level" value="A2"><span class="level-option-body"><span class="level-option-top"><strong>A2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">На каждый день</span><span class="level-description">Разговоры о привычных делах</span></span></label>
+              <label class="level-option"><input type="radio" name="language_level" value="B1"><span class="level-option-body"><span class="level-option-top"><strong>B1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Больше свободы</span><span class="level-description">Истории, планы и своё мнение</span></span></label>
+              <label class="level-option"><input type="radio" name="language_level" value="B2"><span class="level-option-body"><span class="level-option-top"><strong>B2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Уверенный разговор</span><span class="level-description">Подробные ответы и обсуждения</span></span></label>
+              <label class="level-option"><input type="radio" name="language_level" value="C1"><span class="level-option-body"><span class="level-option-top"><strong>C1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Тонкости языка</span><span class="level-description">Сложные темы и оттенки смысла</span></span></label>
+              <label class="level-option"><input type="radio" name="language_level" value="C2"><span class="level-option-body"><span class="level-option-top"><strong>C2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Свободное владение</span><span class="level-description">Точная и гибкая речь в разных ситуациях</span></span></label>
+            </div>
+          </fieldset>
 
-        <section class="profile-card" aria-labelledby="interface-language-title">
+          <div class="level-hint"><span class="note-mark" aria-hidden="true">i</span><p id="level-hint">Не уверен в уровне? Выбери ближайший по описанию. Здесь нет экзамена — только ориентир для разговора.</p></div>
+          <p id="level-status" class="preference-status" role="status" aria-live="polite">Нажми на уровень — он выберется сразу.</p>
+          <div id="level-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><p>Не удалось подтвердить выбор уровня. Твой выбор остался выделен.</p><button id="level-retry" class="inline-retry" type="button">Попробовать ещё раз</button></div></div>
+        </section>
+          </section>
+          <section id="panel-settings" hidden>
+            <p id="profile-live-notice" class="settings-note" hidden>Изменения сохраняются автоматически.</p>
+            <section class="profile-card" aria-labelledby="interface-language-title">
           <fieldset id="locale-fieldset">
-            <legend id="interface-language-title">Язык интерфейса и объяснений</legend>
-            <p class="profile-description">Новые объяснения будут на выбранном языке. Сохранённые разборы останутся на исходном.</p>
+            <legend id="interface-language-title">Язык меню и объяснений</legend>
+            <p class="profile-description">Разговор с ботом остаётся на чешском.</p>
             <div class="language-options">
               <label class="level-option"><input type="radio" name="interface_language" value="ru" checked><span class="level-option-body" lang="ru">Русский</span></label>
               <label class="level-option"><input type="radio" name="interface_language" value="uk"><span class="level-option-body" lang="uk">Українська</span></label>
@@ -115,48 +121,23 @@
           <p id="locale-status" class="preference-status" role="status" aria-live="polite"></p>
           <div id="locale-save-error" class="form-message form-error" role="alert" hidden><p>Не удалось сохранить язык. Возвращён предыдущий выбор. Попробуй ещё раз.</p></div>
         </section>
-        <article class="profile-summary">
-          <span class="profile-avatar" aria-hidden="true"><svg class="icon"><use href="#icon-user"/></svg></span>
-          <div class="profile-identity"><h2>Твой профиль</h2><p>Практика чешского · живой диалог</p></div>
-          <span id="current-level" class="level-badge">Уровень не выбран</span>
-        </article>
-
-        <section class="profile-card" aria-label="Уровень чешского">
-          <fieldset id="level-fieldset" aria-describedby="level-help">
-            <legend>Твой уровень чешского</legend>
-            <p id="level-help" class="profile-description">Выбери, как тебе комфортно общаться сейчас. Уровень можно будет изменить в любой момент.</p>
-            <div class="level-grid">
-              <label class="level-option"><input type="radio" name="language_level" value="A1"><span class="level-option-body"><span class="level-option-top"><strong>A1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Первые шаги</span><span class="level-description">Знакомые слова и простые фразы</span></span></label>
-              <label class="level-option"><input type="radio" name="language_level" value="A2"><span class="level-option-body"><span class="level-option-top"><strong>A2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">На каждый день</span><span class="level-description">Разговоры о привычных делах</span></span></label>
-              <label class="level-option"><input type="radio" name="language_level" value="B1"><span class="level-option-body"><span class="level-option-top"><strong>B1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Больше свободы</span><span class="level-description">Истории, планы и своё мнение</span></span></label>
-              <label class="level-option"><input type="radio" name="language_level" value="B2"><span class="level-option-body"><span class="level-option-top"><strong>B2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Уверенный разговор</span><span class="level-description">Подробные ответы и обсуждения</span></span></label>
-              <label class="level-option"><input type="radio" name="language_level" value="C1"><span class="level-option-body"><span class="level-option-top"><strong>C1</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Тонкости языка</span><span class="level-description">Сложные темы и оттенки смысла</span></span></label>
-              <label class="level-option"><input type="radio" name="language_level" value="C2"><span class="level-option-body"><span class="level-option-top"><strong>C2</strong><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Свободное владение</span><span class="level-description">Точная и гибкая речь в разных ситуациях</span></span></label>
-            </div>
-          </fieldset>
-
-          <div class="level-hint"><span class="note-mark" aria-hidden="true">i</span><p id="level-hint">Не уверен в уровне? Выбери ближайший по описанию. Здесь нет экзамена — только ориентир для разговора.</p></div>
-          <p id="level-status" class="preference-status" role="status" aria-live="polite">Нажми на уровень — он выберется сразу.</p>
-          <div id="level-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><p>Не удалось подтвердить выбор уровня. Твой выбор остался выделен.</p><button id="level-retry" class="inline-retry" type="button">Попробовать ещё раз</button></div></div>
-        </section>
-
-        <section class="profile-card answer-length-card" aria-label="Длина ответов">
+            <section class="profile-card answer-length-card" aria-label="Длина ответов">
           <fieldset id="length-fieldset" aria-describedby="length-help">
             <legend>Длина ответов бота</legend>
-            <p id="length-help" class="profile-description">Как подробно бот будет отвечать по-чешски? Выбор применяется сразу, отдельно от уровня.</p>
+            <p id="length-help" class="profile-description">Выбери удобный темп разговора.</p>
             <div class="length-grid">
-              <label class="level-option"><input type="radio" name="answer_length" value="short" checked><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Короткие</span></span></label>
-              <label class="level-option"><input type="radio" name="answer_length" value="medium"><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Средние</span></span></label>
-              <label class="level-option"><input type="radio" name="answer_length" value="long"><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span></span><span class="level-name">Длинные</span></span></label>
+              <label class="level-option"><input type="radio" name="answer_length" value="short" checked><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Короткие</span></span></label>
+              <label class="level-option"><input type="radio" name="answer_length" value="medium"><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Средние</span></span></label>
+              <label class="level-option"><input type="radio" name="answer_length" value="long"><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Длинные</span></span></label>
             </div>
           </fieldset>
           <div class="level-hint"><span class="note-mark" aria-hidden="true">i</span><p id="length-hint">Коротко и по делу — удобно для живого диалога.</p></div>
           <p id="length-status" class="preference-status" role="status" aria-live="polite">Сейчас выбраны короткие ответы.</p>
-          <div id="length-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><p>Не удалось подтвердить длину ответа. Твой выбор остался выделен.</p><button id="length-retry" class="inline-retry" type="button">Попробовать ещё раз</button></div></div>
+          <div id="length-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><p>Не удалось подтвердить длину ответа. Твой выбор остался выделен.</p><button id="length-retry" class="inline-retry" type="button">Попробовать ещё раз</button></div></div>
         </section>
-        <section class="profile-card response-mode-card" aria-labelledby="response-mode-title">
+            <section class="profile-card response-mode-card" aria-labelledby="response-mode-title">
           <div class="response-mode-heading">
-            <span class="response-mode-icon" aria-hidden="true"><svg class="icon"><use href="#icon-voice"/></svg></span>
+            <span class="response-mode-icon" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#volume-2"/></svg></span>
             <h2 id="response-mode-title">Формат ответа</h2>
           </div>
           <label class="response-mode-choice" for="text-response-toggle">
@@ -167,15 +148,69 @@
             </span>
           </label>
           <p id="response-mode-status" class="response-mode-status" role="status" aria-live="polite"></p>
-          <p id="response-mode-help" class="response-mode-help">По умолчанию бот отвечает голосом. Включи «Только текст», чтобы читать ответы в чате. Настройка сохраняется для следующих ответов.</p>
-          <div id="mode-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><div><p>Не удалось подтвердить формат ответа. Твой выбор остался выделен.</p><button id="mode-retry" class="inline-retry" type="button">Повторить сохранение</button></div></div>
+          <p id="response-mode-help" class="response-mode-help">Выключи, чтобы получать озвученные ответы.</p>
+          <div id="mode-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><p>Не удалось подтвердить формат ответа. Твой выбор остался выделен.</p><button id="mode-retry" class="inline-retry" type="button">Повторить сохранение</button></div></div>
         </section>
-        <p class="profile-footnote">Подстрой разговор под себя.<br>Настройки можно менять независимо.</p>
+          </section>
+          <section id="panel-practice" hidden>
+            <article class="conversation-card">
+              <span class="conversation-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#mic"/></svg></span>
+              <h2>Поговорим по-чешски?</h2>
+              <p>Расскажи о своём дне или разыграй ситуацию из жизни. Бот поддержит разговор и поможет с ошибками.</p>
+              <fieldset class="practice-starters" aria-describedby="starter-help">
+                <legend>С чего начнём?</legend>
+                <p id="starter-help">Выбери тему и скопируй реплику в чат с ботом.</p>
+                <div class="starter-options" role="group" aria-label="Тема разговора">
+                  <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
+                  <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
+                  <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">Бытовая ситуация</button>
+                </div>
+                <label class="starter-label" for="starter-phrase">Стартовая реплика</label>
+                <textarea id="starter-phrase" class="starter-phrase" lang="cs" readonly rows="3" spellcheck="false"></textarea>
+                <button id="starter-copy" class="starter-copy" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать реплику</button>
+                <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
+              </fieldset>
+              <button id="practice-chat" class="primary-button" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg>Продолжить в Telegram<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></button>
+              <p id="practice-browser-hint" class="practice-hint" hidden>Разговор проходит в чате с ботом. Открой мини-приложение в Telegram, чтобы продолжить.</p>
+            </article>
+            <h2 class="section-title">Другие способы практики</h2>
+            <div class="upcoming-features">
+              <article class="upcoming-feature">
+                <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg></span><div><h3>Карточки слов</h3><p>Повторение слов из твоих разговоров.</p></div><span class="soon-label">Позже</span>
+              </article>
+              <article class="upcoming-feature">
+                <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg></span><div><h3>Квизы</h3><p>Короткие задания по знакомым темам.</p></div><span class="soon-label">Позже</span>
+              </article>
+            </div>
+          </section>
+        </section>
+      </div>
+      <section id="panel-help" hidden>
+        <article class="contact-card">
+          <span class="contact-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg></span>
+          <h2>Есть вопрос или идея?</h2>
+          <p>Напиши автору бота. Можно сообщить об ошибке, предложить улучшение или задать вопрос о своих данных.</p>
+          <a class="primary-button" href="https://t.me/qqrayzqq">Написать автору<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></a>
+          <span class="contact-handle">@qqrayzqq</span>
+        </article>
+        <div class="help-links">
+          <a id="privacy-link" class="help-row" href="./privacy.html"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg></span><span><strong>Данные и контакт</strong><small>Что сохраняется и как удалить историю.</small></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron-right"/></svg></a>
+        </div>
+        <section class="help-guide" aria-labelledby="help-guide-title">
+          <h2 id="help-guide-title">Как пользоваться ботом</h2>
+          <details><summary>Как начать разговор?</summary><p>Отправь боту сообщение или голосовое на чешском. Если не хватает слова, опиши его по-русски или по-украински.</p></details>
+          <details><summary>Где посмотреть исправления?</summary><p>Нажми «Посмотреть разбор» под ответом в чате. Текст голосового ответа доступен по кнопке «Текст ответа».</p></details>
+          <details><summary>Как начать новую тему?</summary><p>Отправь /reset в чате. Бот начнёт новый разговор. Настройки и прошлые разборы сохранятся.</p></details>
+        </section>
       </section>
-
       <noscript><div class="state-card"><h2>Нужен JavaScript</h2><p>Для открытия профиля включи JavaScript.</p></div></noscript>
     </main>
-    <footer class="footer"><a id="privacy-link" class="privacy-link" href="./privacy.html">Данные и контакт</a></footer>
+    <nav class="app-nav" aria-label="Разделы приложения">
+      <a id="nav-practice" class="app-nav-item" href="#practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+      <a id="nav-profile" class="app-nav-item" href="#profile" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профиль</span></a>
+      <a id="nav-settings" class="app-nav-item" href="#settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
+      <a id="nav-help" class="app-nav-item" href="#help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>
+    </nav>
   </div>
 </body>
 </html>

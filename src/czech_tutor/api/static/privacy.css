@@ -21,3 +21,8 @@
 .privacy-questions summary { padding: 16px 2px; cursor: pointer; font-weight: 600; }
 .privacy-questions summary::marker { color: var(--green); }
 .privacy-questions p { margin: 0 0 14px; max-width: 64ch; }
+
+.privacy-view .privacy-page { padding-bottom: calc(112px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+.privacy-view .privacy-page h1 { font-family: inherit; font-size: clamp(2rem, 7vw, 2.5rem); font-weight: 600; letter-spacing: -.04em; }
+.privacy-view .owner-contact a { background: var(--green); color: var(--on-green); }
+.privacy-view .privacy-page header { gap: 16px; flex-wrap: wrap; }

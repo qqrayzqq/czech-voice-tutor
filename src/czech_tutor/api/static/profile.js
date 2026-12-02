@@ -1,5 +1,7 @@
 import { initializeLocalization, getLanguage, setLanguage, t, onLanguageChange } from './localization.mjs';
-import { initializeMiniApp, revealMiniApp } from './mini-app-ui.mjs';
+import { initializeMiniApp, revealMiniApp, buildMiniAppLink, miniAppReturnLink } from './mini-app-ui.mjs';
+import { initializeProfileNavigation } from './profile-navigation.mjs';
+import { initializePracticeStarters } from './practice-starters.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
 
@@ -27,16 +29,17 @@ function demoUsage() {
 }
 
 function renderUsage() {
-  byId('profile-usage').hidden = !usage;
-  if (!usage) return;
-  const admin = usage.period === 'admin';
-  byId('usage-status').textContent = t(admin ? 'Администратор' : usage.period === 'trial' ? 'Пробные 24 часа' : 'На сегодня');
-  byId('usage-resources').hidden = admin;
+  byId('profile-usage').hidden = false;
+  const admin = usage?.period === 'admin';
+  byId('usage-unavailable-note').hidden = Boolean(usage);
+  byId('usage-status').hidden = !usage;
+  byId('usage-status').textContent = t(admin ? 'Администратор' : usage?.period === 'trial' ? 'Пробные 24 часа' : 'На сегодня');
+  byId('usage-resources').hidden = admin || !usage;
   byId('usage-admin-note').hidden = !admin;
-  byId('usage-reset').hidden = admin;
+  byId('usage-reset').hidden = admin || !usage;
   byId('usage-refresh').disabled = refreshingUsage;
   byId('usage-refresh').textContent = t(refreshingUsage ? 'Обновляем…' : 'Обновить');
-  if (admin) return;
+  if (admin || !usage) return;
   for (const resource of ['asr', 'llm', 'tts']) {
     const remaining = usage[`${resource}_remaining`];
     const limit = usage[`${resource}_limit`];
@@ -51,7 +54,7 @@ function renderUsage() {
     minutes: Math.floor(seconds / 60), seconds: seconds % 60,
   });
   if (usage.reset_at) {
-    const time = new Intl.DateTimeFormat('ru-RU', {
+    const time = new Intl.DateTimeFormat(getLanguage() === 'uk' ? 'uk-UA' : 'ru-RU', {
       timeZone: 'Europe/Prague', day: '2-digit', month: '2-digit',
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).format(new Date(usage.reset_at));
@@ -80,7 +83,10 @@ function setPreferences(settings = {}) {
   const profile = createProfilePreferences(settings);
   preferences = { level: profile.languageLevel, length: profile.answerLength, mode: profile.responseMode, locale: profile.interfaceLanguage };
 }
-setPreferences(demo ? { interface_language: params.get('lang') === 'uk' ? 'uk' : 'ru' } : {});
+setPreferences(demo ? {
+  language_level: 'B2', answer_length: 'medium',
+  interface_language: params.get('lang') === 'uk' ? 'uk' : 'ru',
+} : {});
 const radios = {
   level: [...document.querySelectorAll('input[name="language_level"]')],
   length: [...document.querySelectorAll('input[name="answer_length"]')],
@@ -110,6 +116,9 @@ let ready = false;
 let menuUpdated;
 
 const telegram = initializeMiniApp();
+const returnLink = miniAppReturnLink(window.location.search);
+const navigation = initializeProfileNavigation(telegram, { returnLink });
+const stopStarters = initializePracticeStarters();
 byId('profile-demo-link').href = '?demo=1';
 const textResponseToggle = byId('text-response-toggle');
 textResponseToggle.addEventListener('change', () => {
@@ -156,8 +165,6 @@ function renderPreference(key) {
     status.textContent = t(demo ? 'В демо выбраны {length} ответы.' : 'Сохранены {length} ответы.', { length: t(lengthNames[preference.savedValue]) });
   }
   if (key === 'level') {
-    byId('current-level').textContent = preference.savedValue ? t('Уровень {level}', { level: preference.savedValue }) : t('Уровень не выбран');
-    byId('current-level').classList.toggle('has-level', Boolean(preference.savedValue));
     if (preference.selectedValue) byId('level-hint').textContent = t(levelHints[preference.selectedValue]);
   } else {
     byId('length-hint').textContent = t(lengthHints[preference.selectedValue]);
@@ -231,6 +238,7 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
     }
     loading = false;
     revealMiniApp();
+    navigation.restoreScroll();
   }
 }
 
@@ -254,7 +262,18 @@ Object.keys(radios).forEach(key => {
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
 function updatePrivacyLink() {
-  byId('privacy-link').href = getLanguage() === 'uk' ? './privacy.uk.html' : './privacy.html';
+  const page = getLanguage() === 'uk' ? './privacy.uk.html' : './privacy.html';
+  const privacyParams = new URLSearchParams(window.location.search);
+  privacyParams.delete('lang');
+  byId('privacy-link').href = buildMiniAppLink(page.replace('./', ''), privacyParams.toString());
+  byId('context-return').hidden = !returnLink;
+  if (returnLink) {
+    const returnParams = new URLSearchParams(window.location.search);
+    returnParams.set('lang', getLanguage());
+    returnLink.href = miniAppReturnLink(returnParams).href;
+    byId('context-return').href = returnLink.href;
+    byId('context-return-label').textContent = t(returnLink.label);
+  }
 }
 updatePrivacyLink();
 const stopLocaleUpdates = onLanguageChange(() => {
@@ -262,7 +281,12 @@ const stopLocaleUpdates = onLanguageChange(() => {
   Object.keys(preferences).forEach(renderPreference);
   renderUsage();
 });
-window.addEventListener('pagehide', stopLocaleUpdates);
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) {
+    stopLocaleUpdates();
+    stopStarters();
+  }
+});
 byId('usage-refresh').addEventListener('click', refreshUsage);
 byId('profile-retry').addEventListener('click', () => showProfile());
 showProfile({ showError: previewState === 'error', keepLoading: previewState === 'loading' });
