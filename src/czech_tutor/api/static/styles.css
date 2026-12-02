@@ -167,9 +167,6 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .usage-admin-note { margin: 0; padding: 16px; border-radius: 12px; background: var(--green-soft); color: var(--green); font-size: 13px; }
 .usage-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: 18px; }
 .usage-footer > p { margin: 0; color: var(--muted); font-size: 11px; }
-.usage-refresh { padding: 4px 0; border: 0; background: transparent; color: var(--green); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; flex-shrink: 0; }
-.usage-refresh:disabled { opacity: .6; cursor: wait; }
-.usage-refresh-error { margin: 12px 0 0; color: var(--red); font-size: 12px; }
 .profile-card fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
 .profile-card legend { padding: 0; color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -.4px; }
 .profile-description { margin: 7px 0 23px; max-width: 540px; color: var(--muted); font-size: 13px; line-height: 1.7; }

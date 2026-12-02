@@ -1,4 +1,5 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
+import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
 import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
 
@@ -14,7 +15,7 @@ let currentFeedback = null;
 
 const demoFeedback = {
   reply_id: 1,
-  reply_cs: 'Jablečný koláč zní skvěle! Pečeš často, nebo to bude tvůj první pokus?',
+  reply_cs: demoTranslation.reply,
   note_ru: 'Предлог do отвечает на вопрос «куда?» и требует родительного падежа. После s в значении «вместе с» нужен творительный.',
   corrections: [
     { original: 'do obchodě', corrected: 'do obchodu', explanation_ru: 'После предлога do нужен родительный падеж: do obchodu. Форма obchodě — местный падеж: v obchodě («в магазине»).' },
@@ -97,19 +98,21 @@ function renderFeedback(feedback) {
   byId('corrections-count').hidden = status !== 'evaluated';
   byId('correction-summary').hidden = !errors.length;
   const emptyStates = {
-    evaluated: ['Ошибок нет', advice.length ? 'Есть совет, как сказать естественнее.' : 'Продолжай разговор — практика помогает говорить свободнее.'],
     not_evaluated: ['Не оценивалось', 'В этом ответе нет оценки правильности твоей фразы.'],
     clarification: ['Нужно уточнение', 'Бот уточняет смысл. Эта фраза пока не оценивалась.'],
     superseded: ['Оценка отозвана', 'Прежние исправления скрыты: распознавание или смысл фразы были уточнены.'],
   };
-  const [title, description] = emptyStates[status];
-  byId('empty-title').textContent = t(title);
-  byId('empty-description').textContent = t(description);
-  byId('empty-state').hidden = errors.length !== 0;
-  byId('empty-state').classList.toggle('unassessed', status !== 'evaluated');
-  byId('empty-state').querySelector('.success-mark').hidden = status !== 'evaluated';
+  byId('empty-state').hidden = status === 'evaluated';
+  if (emptyStates[status]) {
+    const [title, description] = emptyStates[status];
+    byId('empty-title').textContent = t(title);
+    byId('empty-description').textContent = t(description);
+  }
   byId('reply-text').textContent = feedback.reply_cs;
   byId('reply-empty').hidden = Boolean(feedback.reply_cs.trim());
+  if (feedback.reply_cs.trim() && (demo || feedback.translation_available)) {
+    initializeReplyTranslation({ feedback, initData: telegram?.initData, demo });
+  }
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
   byId('note-card').hidden = !showNote;
@@ -155,6 +158,7 @@ async function start() {
       const state = new URLSearchParams(window.location.search).get('state');
       const data = structuredClone(demoFeedback);
       data.feedback_language = 'ru';
+      data.translation_sentences = demoTranslation.sentences;
       data.feedback_status = ['clarification', 'not_evaluated', 'superseded'].includes(state) ? state : 'evaluated';
       if (state === 'clean') { data.corrections = []; data.note_ru = ''; }
       if (state === 'advice') {

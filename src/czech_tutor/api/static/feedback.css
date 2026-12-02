@@ -70,3 +70,14 @@
   .feedback-app .page-shell { width: calc(100% - 28px); }
   .feedback-app .correction-card, .feedback-app .reply-card, .feedback-app .state-card, .feedback-app .empty-card { padding: 18px; }
 }
+
+.reply-translation { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.reply-translation h2 { margin: 0 0 14px; font-size: 1.125rem; }
+.reply-translation label { display: block; margin: 8px 0; font-size: .875rem; font-weight: 550; }
+.reply-translation :is(select, textarea) { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font: inherit; }
+.reply-translation textarea { resize: vertical; line-height: 1.6; }
+.reply-translation .primary-button { margin-top: 14px; }
+.reply-translation :is(#translation-hint, #translation-status) { margin: 6px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--muted); }
+.reply-translation #translation-status:empty { margin: 0; }
+.translated-text { margin: 16px 0 0; border-top: 1px solid var(--line); padding-top: 16px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); line-height: 1.7; }
+#reply-text, #translation-sentence { -webkit-user-select: text; user-select: text; }

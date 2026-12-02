@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from czech_tutor.tutor.translation import SentenceRange
+
 DIACRITICS_EXPLANATION_UK = "Виправлено пропущені або неправильні діакритичні знаки."
 
 DIACRITICS_EXPLANATION_RU = "Исправлены пропущенные или неверные диакритические знаки."
@@ -109,6 +111,8 @@ class ReplyFeedback(BaseModel):
     )
     feedback_language: Literal["ru", "uk"] = "ru"
     interface_language: Literal["ru", "uk"] = "ru"
+    translation_available: bool = False
+    translation_sentences: list[SentenceRange] = Field(default_factory=list)
 
 
 class ProfileUsage(BaseModel):

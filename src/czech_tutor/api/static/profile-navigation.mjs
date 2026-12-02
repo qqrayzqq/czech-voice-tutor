@@ -8,7 +8,7 @@ const screens = {
 };
 const stateKey = 'cvtProfileNavigation';
 
-export function initializeProfileNavigation(telegram, { returnLink = null } = {}) {
+export function initializeProfileNavigation(telegram, { returnLink = null, onShowProfile } = {}) {
   const byId = id => document.getElementById(id);
   const buttons = Object.keys(screens).map(key => [key, byId(`nav-${key}`)]);
   const requestedScreen = () => window.location.hash?.slice(1)
@@ -39,6 +39,7 @@ export function initializeProfileNavigation(telegram, { returnLink = null } = {}
       else button.removeAttribute('aria-current');
     }
     byId('account-area').hidden = current === 'help';
+    if (current === 'profile') onShowProfile?.();
     byId('page-title').textContent = t(screens[current][0]);
     byId('page-description').textContent = t(screens[current][1]);
     document.title = `${t(screens[current][0])} · Czech Voice Tutor`;

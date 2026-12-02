@@ -13,6 +13,7 @@ const demo = params.get('demo') === '1';
 const previewState = demo ? params.get('state') : null;
 let usage = demo ? demoUsage() : null;
 let refreshingUsage = false;
+let usageNeedsRefresh = false;
 let preferences;
 
 function demoUsage() {
@@ -38,8 +39,6 @@ function renderUsage() {
   byId('usage-resources').hidden = admin || !usage;
   byId('usage-admin-note').hidden = !admin;
   byId('usage-reset').hidden = admin || !usage;
-  byId('usage-refresh').disabled = refreshingUsage;
-  byId('usage-refresh').textContent = t(refreshingUsage ? 'Обновляем…' : 'Обновить');
   if (admin || !usage) return;
   for (const resource of ['asr', 'llm', 'tts']) {
     const remaining = usage[`${resource}_remaining`];
@@ -51,7 +50,7 @@ function renderUsage() {
     byId(`usage-${resource}-resource`).classList.toggle('is-empty', remaining === 0);
   }
   const seconds = usage.asr_seconds_remaining;
-  byId('usage-asr-detail').textContent = t('{minutes} мин {seconds} сек', {
+  byId('usage-asr-detail').textContent = t('Всего осталось {minutes} мин {seconds} с. Одна запись — до 1 минуты.', {
     minutes: Math.floor(seconds / 60), seconds: seconds % 60,
   });
   if (usage.reset_at) {
@@ -66,20 +65,30 @@ function renderUsage() {
   }
 }
 
-async function refreshUsage() {
-  if (!ready || refreshingUsage) return;
+function markUsageStale() {
+  usageNeedsRefresh = true;
+}
+
+async function refreshUsageOnReturn() {
+  if (!usageNeedsRefresh || !ready || demo || document.hidden || byId('panel-profile').hidden || refreshingUsage) return;
+  usageNeedsRefresh = false;
   refreshingUsage = true;
-  byId('usage-refresh-error').hidden = true;
-  renderUsage();
   try {
-    if (!demo) usage = (await loadProfile(telegram.initData)).usage ?? null;
+    usage = (await loadProfile(telegram.initData)).usage ?? null;
+    byId('usage-stale').hidden = true;
   } catch {
-    byId('usage-refresh-error').hidden = false;
+    byId('usage-stale').hidden = !usage;
   } finally {
     refreshingUsage = false;
     renderUsage();
   }
 }
+
+function onVisibilityChange() {
+  if (document.hidden) markUsageStale();
+  else void refreshUsageOnReturn();
+}
+
 function setPreferences(settings = {}) {
   const profile = createProfilePreferences(settings);
   preferences = { level: profile.languageLevel, length: profile.answerLength, mode: profile.responseMode, locale: profile.interfaceLanguage };
@@ -118,7 +127,7 @@ let menuUpdated;
 
 const telegram = initializeMiniApp();
 const returnLink = miniAppReturnLink(window.location.search);
-const navigation = initializeProfileNavigation(telegram, { returnLink });
+const navigation = initializeProfileNavigation(telegram, { returnLink, onShowProfile: refreshUsageOnReturn });
 const stopStarters = initializePracticeStarters({
   demo,
   startPractice: telegram?.initData ? (topic, id) => startPractice(topic, id, telegram.initData) : null,
@@ -286,12 +295,21 @@ const stopLocaleUpdates = onLanguageChange(() => {
   Object.keys(preferences).forEach(renderPreference);
   renderUsage();
 });
+document.addEventListener('visibilitychange', onVisibilityChange);
+window.addEventListener('pageshow', refreshUsageOnReturn);
+telegram?.onEvent('deactivated', markUsageStale);
+telegram?.onEvent('activated', refreshUsageOnReturn);
 window.addEventListener('pagehide', event => {
-  if (!event.persisted) {
+  if (event.persisted) {
+    markUsageStale();
+  } else {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pageshow', refreshUsageOnReturn);
+    telegram?.offEvent?.('deactivated', markUsageStale);
+    telegram?.offEvent?.('activated', refreshUsageOnReturn);
     stopLocaleUpdates();
     stopStarters();
   }
 });
-byId('usage-refresh').addEventListener('click', refreshUsage);
 byId('profile-retry').addEventListener('click', () => showProfile());
 showProfile({ showError: previewState === 'error', keepLoading: previewState === 'loading' });

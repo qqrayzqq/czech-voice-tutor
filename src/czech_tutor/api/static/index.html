@@ -75,10 +75,9 @@
           <div id="correction-summary" class="section-heading"><h2>Как сказать точнее</h2></div>
           <p id="explanation-language" class="explanation-language" hidden></p>
           <div id="correction-list" class="correction-list"></div>
-          <div id="empty-state" class="empty-card" hidden>
-            <span class="success-mark"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg></span>
-            <h3 id="empty-title">Ошибок нет</h3>
-            <p id="empty-description">Продолжай разговор — практика помогает говорить свободнее.</p>
+          <div id="empty-state" class="empty-card unassessed" hidden>
+            <h3 id="empty-title"></h3>
+            <p id="empty-description"></p>
           </div>
           <div id="advice-section" hidden><div class="section-heading"><h2>Как сказать естественнее</h2></div><div id="advice-list" class="correction-list"></div></div>
           <aside id="note-card" class="note-card" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><h2>Пояснение</h2><p id="note-text"></p></div></aside>
@@ -87,6 +86,19 @@
 
         <section id="reply-panel" role="tabpanel" aria-labelledby="reply-tab" tabindex="0" hidden>
           <article class="reply-card"><p id="reply-text" lang="cs"></p><p id="reply-empty" class="reply-empty" hidden>В этом ответе нет сохранённого текста.</p></article>
+          <section id="reply-translation" class="reply-translation" aria-labelledby="translation-title" hidden>
+            <h2 id="translation-title">Перевод</h2>
+            <label for="translation-scope">Что перевести?</label>
+            <select id="translation-scope" aria-describedby="translation-hint"></select>
+            <p id="translation-hint">Можно выделить слово или фразу в тексте ответа.</p>
+            <div id="translation-excerpt" hidden>
+              <label for="translation-sentence">Предложение для выделения</label>
+              <textarea id="translation-sentence" lang="cs" readonly rows="3" spellcheck="false"></textarea>
+            </div>
+            <button type="button" class="primary-button" id="translate-reply">Перевести</button>
+            <p id="translation-status" role="status" aria-live="polite"></p>
+            <p id="translation-result" class="translated-text" aria-live="polite" hidden></p>
+          </section>
         </section>
 
       </section>

@@ -43,6 +43,7 @@ class Settings:
     pilot_daily_budget_micro: int = 2_000_000
     pilot_monthly_budget_micro: int = 12_000_000
     memory_enabled: bool = False
+    deepl_api_key: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -144,4 +145,5 @@ class Settings:
             pilot_daily_budget_micro=daily_budget,
             pilot_monthly_budget_micro=monthly_budget,
             memory_enabled=memory_enabled == "true",
+            deepl_api_key=os.environ.get("DEEPL_API_KEY", "").strip() or None,
         )

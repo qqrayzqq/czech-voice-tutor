@@ -12,6 +12,7 @@ from czech_tutor.persistence.models.conversation import Conversation
 from czech_tutor.persistence.models.correction import MessageCorrection
 from czech_tutor.persistence.models.message import Message
 from czech_tutor.persistence.models.reply_audio import ReplyAudio
+from czech_tutor.persistence.models.translation import ReplyTranslation, TranslationBudget
 from czech_tutor.persistence.models.usage import (
     UsageAccount,
     UsageMutex,
@@ -33,6 +34,8 @@ __all__ = [
     "UsageSlot",
     "UsageWarning",
     "ReplyAudio",
+    "ReplyTranslation",
+    "TranslationBudget",
     "Base",
     "Conversation",
     "CompactionJob",

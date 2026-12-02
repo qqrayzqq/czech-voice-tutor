@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id, verify_telegram_webhook
 from czech_tutor.api.practice_routes import router as practice_router
+from czech_tutor.api.translation_routes import router as translation_router
 from czech_tutor.api.voice_routes import router as voice_router
 from czech_tutor.config import Settings
 from czech_tutor.persistence.connection import (
@@ -40,6 +41,7 @@ from czech_tutor.tutor.schemas import (
     UpdateLanguageLevel,
     UpdateResponseMode,
 )
+from czech_tutor.tutor.translation import sentence_ranges
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
         app.state.session_factory = create_session_factory(engine)
         async with httpx.AsyncClient() as client:
+            app.state.translation_client = client
             dispatcher = create_dispatcher(settings, app.state.session_factory, client)
             app.state.dispatcher = dispatcher
             app.state.access_service = (
@@ -74,6 +77,7 @@ def create_app() -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.include_router(voice_router)
     app.include_router(practice_router)
+    app.include_router(translation_router)
     app.mount(
         "/mini-app",
         StaticFiles(directory=FilePath(__file__).resolve().parent / "static", html=True),
@@ -102,6 +106,12 @@ def create_app() -> FastAPI:
             )
         if feedback is None:
             raise HTTPException(404, detail="Reply not found.")
+        settings = getattr(request.app.state, "settings", None)
+        if getattr(settings, "deepl_api_key", None) and feedback.reply_cs.strip():
+            return feedback.model_copy(update={
+                "translation_available": True,
+                "translation_sentences": sentence_ranges(feedback.reply_cs),
+            })
         return feedback
 
     @app.post(

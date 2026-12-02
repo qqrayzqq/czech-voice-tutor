@@ -42,11 +42,6 @@
 .account-app .usage-detail { grid-column: 1 / -1; font-size: 0.6875rem; line-height: 1.5; margin: 5px 0 0; }
 .account-app .usage-footer { flex-wrap: wrap; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); align-items: center; gap: 8px; }
 .account-app .usage-footer > p { font-size: 0.75rem; line-height: 1.5; }
-.account-app .usage-refresh { min-width: 64px; min-height: 44px; font-size: 0.75rem; text-decoration: none; padding: 6px; border-radius: 8px; }
-.account-app .usage-refresh:focus:not(:focus-visible) { outline: none; }
-@media (hover: hover) and (pointer: fine) {
-  .account-app .usage-refresh:hover { background: var(--green-soft); }
-}
 .account-app .usage-admin-note { margin: 0 0 8px; font-size: 0.8125rem; line-height: 1.6; }
 .account-app .level-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .account-app .level-option-body { min-height: 102px; padding: 14px; border-radius: 10px; background: var(--surface); border-color: var(--line); }

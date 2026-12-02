@@ -98,9 +98,9 @@ export function feedbackHeading(feedback, tab) {
     title: 'Разбор ответа', description: 'Маленькие исправления. Больше уверенности в разговоре.',
   };
   if (advice.length) return {
-    title: 'Небольшой совет', description: 'Твоя фраза верна. Вот как сделать её естественнее.',
+    title: 'Разбор ответа', description: 'Есть совет по формулировке.',
   };
   return {
-    title: 'Всё правильно', description: 'Ошибок нет. Продолжай разговор в своём темпе.',
+    title: 'Разбор ответа', description: 'Бот не отметил ошибок.',
   };
 }
