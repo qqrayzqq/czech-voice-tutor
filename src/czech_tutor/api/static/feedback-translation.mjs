@@ -1,5 +1,6 @@
 import { getLanguage, t } from './localization.mjs';
 import { bindTranslationSelection } from './translation-selection.mjs';
+import { bindSheetPosition } from './translation-sheet.mjs';
 
 const demoSentences = [
   ['Myslíš hlavní nádraží?', 'Ты имеешь в виду главный вокзал?', 'Ти маєш на увазі головний вокзал?'],
@@ -56,6 +57,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, doc = doc
   const original = byId('reply-text');
   const whole = byId('translate-reply');
   const sheet = byId('translation-sheet');
+  const cancelSheetDrag = bindSheetPosition(sheet, byId('translation-handle'));
   const closeButton = byId('translation-close');
   const source = byId('translation-source');
   const status = byId('translation-status');
@@ -109,6 +111,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, doc = doc
   const selection = bindTranslationSelection(original, text, feedback.translation_sentences || [], show);
   function close() {
     revision++;
+    cancelSheetDrag();
     sheet.hidden = true;
     result.textContent = '';
     status.textContent = '';

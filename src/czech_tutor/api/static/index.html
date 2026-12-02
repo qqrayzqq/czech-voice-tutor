@@ -91,14 +91,17 @@
             <p id="translation-keys">Стрелки выбирают слово, Shift со стрелками выделяет фразу, Enter открывает перевод.</p>
             <button id="translate-reply" type="button">Перевести весь ответ</button>
           </div>
-          <aside id="translation-sheet" class="translation-sheet" aria-label="Перевод" hidden>
-            <div class="translation-sheet-copy">
-              <p id="translation-source" lang="cs"></p>
-              <p id="translation-status" role="status"></p>
-              <p id="translation-result" aria-live="polite" hidden></p>
-            </div>
-            <button id="translation-close" type="button" aria-label="Закрыть перевод"><span aria-hidden="true">×</span></button>
-          </aside>
+          <div class="translation-rail">
+            <aside id="translation-sheet" class="translation-sheet" aria-label="Перевод" hidden>
+              <button id="translation-handle" type="button" aria-label="Поднять перевод" title="Поднять перевод"></button>
+              <div class="translation-sheet-copy">
+                <p id="translation-source" lang="cs"></p>
+                <p id="translation-status" role="status"></p>
+                <p id="translation-result" aria-live="polite" hidden></p>
+              </div>
+              <button id="translation-close" type="button" aria-label="Закрыть перевод"><span aria-hidden="true">×</span></button>
+            </aside>
+          </div>
         </section>
 
       </section>
