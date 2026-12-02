@@ -1,33 +1,51 @@
-.voice-shell { max-width: 740px; }
-.voice-hero { padding-top: 40px; padding-bottom: 29px; }
-.voice-card { padding: 25px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); }
-.voice-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.voice-field-heading label { font-size: 16px; font-weight: 550; letter-spacing: -.3px; }
-.voice-language { font: italic 14px Georgia, serif; color: var(--green); background: var(--green-soft); padding: 5px 11px; border-radius: 16px; }
-.voice-field-help { font-size: 12px; color: var(--muted); margin: 5px 0 17px; }
-#voice-text { display: block; width: 100%; min-height: 230px; max-height: 65vh; resize: vertical; padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 17px; line-height: 1.8; overflow-wrap: anywhere; }
-#voice-text:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.voice-app main, .voice-app .state-card, .voice-app button, .voice-heading { overflow-wrap: anywhere; min-width: 0; }
+.voice-shell { max-width: 720px; }
+.voice-app .brand-mark { width: 40px; height: 40px; border-radius: 12px; font-size: 32px; }
+.voice-app .topbar { padding-bottom: 20px; flex-wrap: wrap; }
+.voice-app .header-actions { gap: 8px; margin-left: auto; }
+.voice-app .icon-button, .voice-app .back-button { min-width: 44px; min-height: 44px; }
+.voice-app .back-button { font-size: .875rem; }
+.voice-heading { padding: 28px 0 24px; }
+.voice-context { color: var(--green); font-size: .875rem; font-weight: 600; margin: 0 0 8px; }
+.voice-heading h1 { font-size: clamp(1.65rem, 5vw, 2rem); line-height: 1.25; letter-spacing: -.04em; }
+.voice-heading > p:last-child { color: var(--muted); font-size: 1rem; line-height: 1.6; margin: 12px 0 0; max-width: 60ch; }
+.voice-card { padding: 24px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; }
+.voice-field-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.voice-field-heading label { font-size: 1.0625rem; font-weight: 600; }
+.voice-language { font-size: .875rem; color: var(--green); background: var(--green-soft); padding: 4px 10px; border-radius: 16px; }
+.voice-field-help { font-size: .875rem; line-height: 1.6; color: var(--muted); margin: 8px 0 16px; }
+#voice-text { display: block; width: 100%; min-height: 240px; resize: vertical; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 1.0625rem; line-height: 1.75; overflow-wrap: anywhere; }
+#voice-text:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 #voice-text[aria-invalid="true"] { border-color: var(--red); }
-.voice-field-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 15px; min-height: 30px; margin-top: 9px; }
-.voice-limit, .voice-count { color: var(--muted); font-size: 11px; margin: 0; }
-.voice-count { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.voice-field-footer { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
+.voice-limit, .voice-count { color: var(--muted); font-size: .8125rem; margin: 0; }
+.voice-count { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .voice-field-footer.is-invalid .voice-limit, .voice-field-footer.is-invalid .voice-count { color: var(--red); }
-.voice-save-status { color: var(--green); font-size: 12px; line-height: 1.6; margin: 0; }
-.voice-save-status:not(:empty) { margin-top: 12px; }
-.voice-actions { display: flex; align-items: center; gap: 16px; margin-top: 18px; }
-.voice-cancel { min-height: 46px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font-size: 13px; }
-.voice-cancel:hover { color: var(--ink); background: var(--page); }
-.voice-confirmation-note { color: var(--muted); font-size: 11px; line-height: 1.7; margin: 13px 0 0; }
-#voice-saved h2 { max-width: 390px; margin-left: auto; margin-right: auto; }
+.voice-save-status { color: var(--muted); font-size: .875rem; line-height: 1.6; margin: 12px 0 0; }
+.voice-save-status:empty { display: none; }
+.voice-app .form-error { color: var(--red); background: var(--red-soft); font-size: .9375rem; line-height: 1.6; padding: 14px; border-radius: 10px; overflow-wrap: anywhere; }
+.voice-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-top: 20px; }
+.voice-app .primary-button { min-height: 48px; font-size: .9375rem; color: var(--on-green); padding: 12px 18px; }
+.voice-actions .primary-button { flex: 1 1 190px; }
+.voice-app .primary-button:disabled { color: var(--muted); }
+.voice-cancel { flex: 1 1 88px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink); font-size: .9375rem; }
+.voice-cancel:hover { background: var(--page); }
+.voice-confirmation-note { color: var(--muted); font-size: .875rem; line-height: 1.6; margin: 14px 0 0; }
+.voice-app .state-card { padding: 30px 24px; }
+.voice-app .state-card h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+.voice-app .state-card p { font-size: .9375rem; line-height: 1.65; }
 #voice-saved p { white-space: pre-line; }
+.voice-network { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; font-size: .9375rem; color: var(--ink); background: var(--note); margin: 0 0 16px; }
+.voice-app .preview-notice { font-size: .875rem; }
+.voice-navigation { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
+.voice-navigation a { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: .875rem; }
+.voice-navigation a:hover { color: var(--green); text-decoration: underline; }
+.voice-navigation a[aria-disabled="true"] { cursor: default; opacity: .7; }
+.voice-navigation-hint { color: var(--muted); font-size: .875rem; text-align: center; margin: 8px 0 0; }
 @media (max-width: 600px) {
-  .voice-hero { padding-top: 31px; padding-bottom: 23px; }
-  .voice-hero h1 { font-size: clamp(25px, 6.8vw, 31px); }
-  .voice-card { padding: 20px 17px; border-radius: 15px; }
-  .voice-field-heading label { font-size: 15px; }
-  #voice-text { min-height: 240px; padding: 13px; font-size: 16px; }
-  .voice-actions { gap: 10px; }
-  .voice-actions .primary-button { flex: 1; padding-left: 14px; padding-right: 14px; gap: 9px; }
-  .voice-cancel { padding-left: 13px; padding-right: 13px; }
-  .voice-field-footer { gap: 10px; }
+  .voice-shell { width: calc(100% - 32px); }
+  .voice-card { padding: 18px 16px; border-radius: 16px; }
+  .voice-heading { padding-top: 24px; }
+  #voice-text { padding: 12px; font-size: 1rem; }
+  .voice-app .state-card { padding: 28px 18px; }
 }

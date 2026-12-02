@@ -1,6 +1,6 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
-import { initializeMiniApp, initialFeedbackTab, revealMiniApp } from './mini-app-ui.mjs';
+import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
 
 initializeLocalization();
 const byId = id => document.getElementById(id);
@@ -23,6 +23,34 @@ const demoFeedback = {
   ],
 };
 
+function updateNavigation(index = initialFeedbackTab(window.location.search, currentFeedback)) {
+  const params = new URLSearchParams(window.location.search);
+  params.set('lang', getLanguage());
+  params.set('tab', index === 1 ? 'reply' : 'corrections');
+  params.set('return_to', 'reply');
+  const profileLink = buildMiniAppLink('profile.html', params.toString());
+  byId('feedback-profile-link').href = `${profileLink}#profile`;
+  byId('feedback-help-link').href = `${profileLink}#help`;
+  const demoParams = new URLSearchParams({ demo: '1', lang: getLanguage() });
+  byId('demo-link').href = `?${demoParams}`;
+}
+
+function syncTabHistory(index) {
+  const source = new URLSearchParams(window.location.search);
+  source.set('lang', getLanguage());
+  source.set('tab', index === 1 ? 'reply' : 'corrections');
+  const safe = new URLSearchParams(buildMiniAppLink('', source).split('?')[1]);
+  const demoStates = ['clean', 'advice', 'clarification', 'not_evaluated', 'superseded'];
+  if (safe.get('demo') === '1' && source.getAll('state').length === 1
+    && demoStates.includes(source.get('state'))) safe.set('state', source.get('state'));
+  try {
+    // Replace this entry without adding tab clicks to Back or changing native scroll restoration.
+    window.history?.replaceState(window.history.state, '', `?${safe}`);
+  } catch {
+    // A restricted WebView may deny history updates; the selected tab remains usable.
+  }
+}
+
 function activateTab(index, focus = false) {
   tabs.forEach((tab, position) => {
     const selected = index === position;
@@ -36,6 +64,8 @@ function activateTab(index, focus = false) {
     byId('page-description').textContent = t(heading.description);
     document.title = `${t(heading.title)} · Czech Voice Tutor`;
   }
+  syncTabHistory(index);
+  updateNavigation(index);
   if (focus) tabs[index].focus();
 }
 
@@ -45,11 +75,11 @@ function renderFeedback(feedback) {
   function renderCards(items, id, isAdvice) {
     const list = byId(id);
     list.replaceChildren();
-    items.forEach((correction, index) => {
+    items.forEach(correction => {
       const card = byId('correction-template').content.cloneNode(true);
       card.querySelector('.correction-card').classList.toggle('advice-card', isAdvice);
-      card.querySelector('.correction-number').textContent = String(index + 1).padStart(2, '0');
-      card.querySelector('.correction-heading span:nth-child(2)').textContent = t(isAdvice ? 'Совет · не ошибка' : 'Точнее будет так');
+      card.querySelector('.correction-heading').hidden = !isAdvice;
+      card.querySelector('.correction-heading').textContent = t('Совет · не ошибка');
       card.querySelector('.original .phrase-label').textContent = t('БЫЛО');
       card.querySelector('.corrected .phrase-label').textContent = t('ЛУЧШЕ');
       card.querySelector('.explanation-label').textContent = t('Почему так');
@@ -64,7 +94,8 @@ function renderFeedback(feedback) {
   renderCards(advice, 'advice-list', true);
   byId('advice-section').hidden = !advice.length;
   byId('corrections-count').textContent = errors.length;
-  byId('corrections-caption').textContent = errors.length ? t('БЫЛО → ЛУЧШЕ') : '';
+  byId('corrections-count').hidden = status !== 'evaluated';
+  byId('correction-summary').hidden = !errors.length;
   const emptyStates = {
     evaluated: ['Ошибок нет', advice.length ? 'Есть совет, как сказать естественнее.' : 'Продолжай разговор — практика помогает говорить свободнее.'],
     not_evaluated: ['Не оценивалось', 'В этом ответе нет оценки правильности твоей фразы.'],
@@ -78,6 +109,7 @@ function renderFeedback(feedback) {
   byId('empty-state').classList.toggle('unassessed', status !== 'evaluated');
   byId('empty-state').querySelector('.success-mark').hidden = status !== 'evaluated';
   byId('reply-text').textContent = feedback.reply_cs;
+  byId('reply-empty').hidden = Boolean(feedback.reply_cs.trim());
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
   byId('note-card').hidden = !showNote;
@@ -145,6 +177,7 @@ async function start() {
     pending = false;
     byId('loading-state').hidden = true;
     byId('main-content').setAttribute('aria-busy', 'false');
+    updateNavigation();
     revealMiniApp();
   }
 }

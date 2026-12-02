@@ -14,44 +14,37 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./voice.js"></script>
 </head>
-<body>
-  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 0 1 10.5 3.4a8.5 8.5 0 1 0 10 10.1Z"/></symbol>
-    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
-    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
-    <symbol id="icon-voice" viewBox="0 0 24 24"><path d="M4 10v4m4-7v10m4-13v16m4-13v10m4-7v4"/></symbol>
-  </svg>
+<body class="voice-app">
   <div class="page-shell voice-shell">
     <header class="topbar">
       <div class="brand" aria-label="Czech Voice Tutor">
-        <span class="brand-mark" aria-hidden="true">č<span></span></span>
+        <span class="brand-mark" aria-hidden="true">č</span>
         <span class="brand-name">Czech<span>voice tutor</span></span>
       </div>
       <div class="header-actions">
-        <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему"><svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg></button>
-        <button id="close-button" class="back-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg><span>В чат</span></button>
+        <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#moon"/></svg></button>
+        <button id="close-button" class="back-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-left"/></svg><span>В чат</span></button>
       </div>
     </header>
     <main id="main-content" aria-busy="true">
-      <section class="hero voice-hero" aria-labelledby="page-title">
-        <div>
-          <p class="eyebrow"><span class="status-dot"></span> ГОЛОС → ТЕКСТ</p>
-          <h1 id="page-title">Поправь пару слов<span class="title-dot">.</span></h1>
-          <p class="hero-description">Текст уже здесь. Исправь неточность и сохрани —<br class="mobile-break"> отправку ты подтвердишь в чате.</p>
-        </div>
-      </section>
+      <div class="voice-heading">
+        <p class="voice-context">Правка голосового</p>
+        <h1 id="page-title">Исправь распознавание</h1>
+        <p>Проверь, что бот услышал твои слова правильно. После сохранения подтверди отправку в чате.</p>
+      </div>
+      <p id="voice-network" class="voice-network" role="status" aria-live="polite" hidden>Нет соединения с интернетом. Текст остаётся здесь. Проверь сеть перед сохранением.</p>
       <section id="voice-loading" class="state-card" role="status" aria-live="polite">
         <div class="loading-indicator" aria-hidden="true"><span></span><span></span><span></span></div>
         <h2>Открываем твой текст</h2>
         <p>Скоро можно будет внести правку.</p>
       </section>
       <section id="voice-unavailable" class="state-card" hidden>
-        <span class="state-icon" aria-hidden="true"><svg class="icon"><use href="#icon-voice"/></svg></span>
+        <span class="state-icon" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#mic"/></svg></span>
         <h2>Открой редактор в Telegram</h2>
         <p>Вернись в чат с ботом и нажми кнопку правки под распознанным текстом.</p>
       </section>
       <section id="voice-load-error" class="state-card" role="alert" hidden>
-        <h2>Не удалось открыть текст</h2>
+        <h2 id="voice-load-error-title">Не удалось открыть текст</h2>
         <p id="voice-load-error-message"></p>
         <div class="state-actions"><button id="voice-retry" class="primary-button" type="button">Попробовать ещё раз</button></div>
       </section>
@@ -61,7 +54,7 @@
           <label for="voice-text">Распознанный текст</label>
           <span class="voice-language" lang="cs">Česky</span>
         </div>
-        <p id="voice-text-help" class="voice-field-help">Можно изменить только нужный фрагмент.</p>
+        <p id="voice-text-help" class="voice-field-help">Поправь только то, что было распознано неверно. Грамматику проверит бот.</p>
         <textarea id="voice-text" name="text" lang="cs" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" rows="8" aria-describedby="voice-text-help voice-count voice-limit" disabled></textarea>
         <div class="voice-field-footer">
           <p id="voice-limit" class="voice-limit" aria-live="polite"></p>
@@ -70,20 +63,24 @@
         <p id="voice-save-error" class="form-message form-error" role="alert" hidden></p>
         <p id="voice-save-status" class="voice-save-status" role="status" aria-live="polite"></p>
         <div class="voice-actions">
-          <button id="voice-save" class="primary-button" type="submit" disabled>Сохранить текст<svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></button>
-          <button id="voice-cancel" class="voice-cancel" type="button">Отмена</button>
+          <button id="voice-save" class="primary-button" type="submit" disabled>Сохранить текст<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg></button>
+          <button id="voice-cancel" class="voice-cancel" type="button">В чат</button>
         </div>
         <p class="voice-confirmation-note">Сохранение обновит эту же карточку в чате. Затем нажми «Отправить».</p>
       </form>
       <section id="voice-saved" class="state-card" role="status" aria-live="polite" tabindex="-1" hidden>
-        <span class="success-mark" aria-hidden="true"><svg class="icon"><use href="#icon-check"/></svg></span>
-        <h2>Текст сохранён. Подтверди отправку в чате</h2>
+        <span class="success-mark" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span>
+        <h2>Черновик сохранён</h2>
         <p id="voice-saved-message">Вернись в чат с ботом, чтобы продолжить.</p>
-        <div class="state-actions"><button id="voice-go-chat" class="primary-button" type="button">Вернуться в чат<svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg></button></div>
+        <div class="state-actions"><button id="voice-go-chat" class="primary-button" type="button">Вернуться в чат<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-left"/></svg></button></div>
       </section>
       <noscript><div class="state-card"><h2>Нужен JavaScript</h2><p>Для правки текста включи JavaScript и открой редактор из Telegram.</p></div></noscript>
     </main>
-    <footer class="footer"><span class="footer-line"></span><span>Твой голос. Твои слова. <span lang="cs">Česky.</span></span><span class="footer-line"></span></footer>
+    <nav class="voice-navigation" aria-label="Разделы приложения">
+      <a id="voice-settings" href="./profile.html#settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
+      <a id="voice-help" href="./profile.html#help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>
+    </nav>
+    <p id="voice-navigation-hint" class="voice-navigation-hint" hidden>Сначала сохрани изменения, чтобы вернуться к ним после перехода.</p>
   </div>
 </body>
 </html>

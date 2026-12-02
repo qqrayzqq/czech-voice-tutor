@@ -1,0 +1,72 @@
+.feedback-app .page-shell {
+  width: min(100% - 40px, 720px);
+  padding-top: max(20px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px));
+  padding-bottom: max(32px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+.feedback-app .topbar { flex-wrap: wrap; padding-bottom: 20px; }
+.feedback-app .brand { gap: 10px; min-width: 0; }
+.feedback-app .brand-mark { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; font-size: 30px; background: var(--green); color: var(--on-green); }
+.feedback-app .brand-name { font-size: 1rem; }
+.feedback-app .brand-name > span { font-size: .625rem; letter-spacing: .03em; margin-top: 3px; }
+.feedback-app .header-actions { flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.feedback-app .icon-button, .feedback-app .back-button { min-width: 44px; min-height: 44px; color: var(--ink); background: var(--surface); }
+.feedback-app .back-button { font-size: .8125rem; padding: 8px 12px; }
+.feedback-app .back-button span { display: inline; }
+.feedback-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: 8px; margin-top: 16px; }
+.feedback-nav-item { display: inline-flex; flex: 1 1 7rem; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 0; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.feedback-nav-item[aria-current] { background: var(--green-soft); color: var(--green); font-weight: 550; }
+.feedback-nav-item:hover { color: var(--green); background: var(--green-soft); }
+.feedback-nav-item .icon { width: 18px; height: 18px; }
+.feedback-heading { margin: 28px 0 24px; }
+.feedback-heading h1 { font-size: 2rem; line-height: 1.2; letter-spacing: -.045em; font-weight: 650; overflow-wrap: anywhere; }
+.feedback-heading > p:not(.demo-badge) { color: var(--muted); font-size: .9375rem; line-height: 1.6; margin: 8px 0 0; }
+.feedback-app .demo-badge { position: static; display: inline-block; font-size: .75rem; margin: 0 0 12px; padding: 5px 9px; border-radius: 7px; }
+.feedback-app .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: 100%; margin-bottom: 24px; background: transparent; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.feedback-app .tab { gap: 8px; flex-wrap: wrap; min-width: 0; min-height: 48px; padding: 10px; border-radius: 8px; font-size: .875rem; line-height: 1.5; white-space: normal; }
+.feedback-app .tab[aria-selected="true"] { background: var(--green-soft); color: var(--green); box-shadow: none; }
+.feedback-app .count { min-width: 1.25rem; height: auto; font-size: .75rem; background: var(--surface); }
+.feedback-app .section-heading { margin: 0 0 14px; }
+.feedback-app .section-heading h2 { font-size: 1rem; font-weight: 600; line-height: 1.5; letter-spacing: -.02em; }
+.feedback-app .correction-list { gap: 16px; }
+.feedback-app .correction-card { padding: 24px; border-radius: 16px; box-shadow: none; animation: none; }
+.feedback-app .correction-heading { margin: 0 0 16px; font-size: .75rem; color: var(--muted); }
+.feedback-app .comparison { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.feedback-app .phrase { min-width: 0; padding: 12px 14px; border-radius: 10px; }
+.feedback-app .phrase-label { font-size: .6875rem; line-height: 1.5; letter-spacing: .05em; opacity: 1; }
+.feedback-app .phrase p { font-size: 1.125rem; line-height: 1.6; margin-top: 6px; white-space: pre-wrap; }
+.feedback-app .original p { text-decoration: none; }
+.feedback-app .explanation { grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 16px; margin-top: 16px; }
+.feedback-app .explanation-label { font-size: .75rem; padding-top: 0; }
+.feedback-app .explanation p, .feedback-app .note-card p { font-size: .875rem; line-height: 1.75; }
+.feedback-app .advice-card { border-style: solid; background: var(--surface); }
+.feedback-app .advice-card .original { background: var(--page); }
+.feedback-app .explanation-language { font-size: .75rem; line-height: 1.6; }
+.feedback-app .note-card { padding: 20px; margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; gap: 12px; background: var(--note); }
+.feedback-app .note-card > .icon { color: var(--green); margin-top: 2px; }
+.feedback-app .note-card > div { min-width: 0; }
+.feedback-app .note-card h2 { font-size: .875rem; line-height: 1.5; }
+.feedback-app .review-note { font-size: .75rem; line-height: 1.7; margin: 20px 0 0; }
+.feedback-app .review-note .icon { width: 16px; height: 16px; }
+.feedback-app .reply-card { padding: 24px; border-radius: 16px; }
+.feedback-app .reply-card > p { font-size: 1.125rem; line-height: 1.85; margin: 0; letter-spacing: 0; }
+.feedback-app .reply-card .reply-empty { font-size: .875rem; color: var(--muted); }
+.feedback-app .state-card, .feedback-app .empty-card { padding: 28px 24px; border-radius: 16px; text-align: left; }
+.feedback-app .state-card h2, .feedback-app .empty-card h3 { font-size: 1.125rem; line-height: 1.5; font-weight: 600; letter-spacing: -.02em; margin: 16px 0 8px; }
+.feedback-app .empty-card.unassessed h3 { margin-top: 0; }
+.feedback-app .state-card p, .feedback-app .empty-card p { margin: 0; max-width: none; font-size: .875rem; line-height: 1.75; overflow-wrap: anywhere; }
+.feedback-app .state-icon, .feedback-app .success-mark { width: 40px; height: 40px; border-radius: 12px; }
+.feedback-app .state-icon .icon, .feedback-app .success-mark .icon { width: 21px; height: 21px; }
+.feedback-app .state-actions { justify-content: start; justify-items: start; margin-top: 20px; gap: 14px; }
+.feedback-app .primary-button { background: var(--green); color: var(--on-green); min-height: 48px; font-size: .875rem; border-radius: 10px; gap: 10px; }
+.feedback-app .secondary-link { min-height: 44px; font-size: .8125rem; line-height: 1.5; }
+.feedback-app .loading-indicator { justify-content: start; }
+.feedback-app .skeleton { margin-left: 0; }
+@media (min-width: 600px) {
+  .feedback-heading { margin-top: 36px; }
+  .feedback-heading h1 { font-size: 2.375rem; }
+  .feedback-app .comparison { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .feedback-app .page-shell { width: calc(100% - 28px); }
+  .feedback-app .correction-card, .feedback-app .reply-card, .feedback-app .state-card, .feedback-app .empty-card { padding: 18px; }
+}
