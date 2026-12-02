@@ -69,7 +69,7 @@ def create_dispatcher(
     if settings.memory_enabled and (usage_guard is None or access is None):
         raise ValueError("Conversation memory requires pilot access and budget accounting.")
     memory_service = MemoryService(
-        session_factory, client, settings.open_router_api_key, usage_guard, access.is_allowed,
+        session_factory, client, settings.openai_api_key, usage_guard, access.is_allowed,
     ) if settings.memory_enabled else None
 
     async def reset_context(user_id: int, username: str | None, chat_id: int, message_id: int):
@@ -90,7 +90,7 @@ def create_dispatcher(
         return await process_text_message(
             session_factory=session_factory,
             client=client,
-            api_key=settings.open_router_api_key,
+            api_key=settings.openai_api_key,
             telegram_user_id=telegram_user_id,
             username=username,
             telegram_chat_id=telegram_chat_id,
@@ -151,7 +151,7 @@ def create_dispatcher(
         return await confirm_voice_input(
             session_factory,
             client,
-            settings.open_router_api_key,
+            settings.openai_api_key,
             user_id,
             state.job_id,
             state.revision,
@@ -233,7 +233,7 @@ def create_dispatcher(
         return await confirm_voice_input(
             session_factory=session_factory,
             client=client,
-            openrouter_api_key=settings.open_router_api_key,
+            openai_api_key=settings.openai_api_key,
             telegram_user_id=telegram_user_id,
             job_id=job_id,
             revision=revision,
@@ -246,7 +246,7 @@ def create_dispatcher(
         return await confirm_voice_input(
             session_factory,
             client,
-            settings.open_router_api_key,
+            settings.openai_api_key,
             user_id,
             job_id,
             revision,

@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from czech_tutor.integrations.openrouter import generate_reply
+from czech_tutor.integrations.openai_chat import generate_reply
 from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.conversations import get_or_create_conversation
 from czech_tutor.persistence.history import get_latest_clarification, get_recent_turns
@@ -188,7 +188,7 @@ async def _claim_saved_reply_in_session(
 async def confirm_voice_input(
     session_factory: SessionFactory,
     client: httpx.AsyncClient,
-    openrouter_api_key: str,
+    openai_api_key: str,
     telegram_user_id: int,
     job_id: int,
     revision: int = 0,
@@ -320,7 +320,7 @@ async def confirm_voice_input(
                 telegram_user_id,
                 usage_key,
                 client=client,
-                api_key=openrouter_api_key,
+                api_key=openai_api_key,
                 user_text=final_text,
                 system_prompt=build_system_prompt(level, length, locale) + instructions,
                 history=history,

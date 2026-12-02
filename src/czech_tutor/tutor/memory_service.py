@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.integrations.compaction import CompactionValidationError, generate_compaction
-from czech_tutor.integrations.openrouter import PayloadLimitError
+from czech_tutor.integrations.openai_chat import PayloadLimitError
 from czech_tutor.persistence.memory import (
     complete_compaction,
     fail_compaction,

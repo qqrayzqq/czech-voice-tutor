@@ -1,17 +1,17 @@
-"""One bounded, metered OpenRouter call to summarize attributable conversation data."""
+"""One bounded, metered OpenAI call to summarize attributable conversation data."""
 
 import json
 from collections.abc import Awaitable, Callable
 
 import httpx
 
-from czech_tutor.integrations.openrouter import (
+from czech_tutor.integrations.openai_chat import (
     PayloadLimitError,
     build_request_payload,
     extract_reply,
     send_request,
 )
-from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_provider_receipt
+from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_openai_receipt
 from czech_tutor.tutor.errors import LLMError
 from czech_tutor.tutor.memory_schemas import ConversationMemory
 
@@ -41,7 +41,9 @@ characters. Drop less useful items if needed. No markdown or commentary."""
 
 def _strict_schema(value: object) -> None:
     if isinstance(value, dict):
-        value.pop("default", None)
+        # Pydantic also validates string lengths locally after generation.
+        for keyword in ("default", "minLength", "maxLength"):
+            value.pop(keyword, None)
         if value.get("type") == "object":
             value["required"] = list(value.get("properties", {}))
             value["additionalProperties"] = False
@@ -98,7 +100,7 @@ async def generate_compaction(
             "type": "json_schema",
             "json_schema": {"name": "conversation_memory", "strict": True, "schema": schema},
         }
-        payload["max_tokens"] = 900
+        payload["max_completion_tokens"] = 900
         if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 49_152:
             raise ValueError("Compaction request exceeds the 49152-byte payload limit")
     except (ValueError, TypeError, UnicodeError) as error:
@@ -114,7 +116,7 @@ async def generate_compaction(
             receipt_data = response.json()
         except (ValueError, UnicodeError):
             receipt_data = None
-        await on_receipt(extract_provider_receipt(receipt_data))
+        await on_receipt(extract_openai_receipt(receipt_data))
 
     try:
         memory = ConversationMemory.model_validate_json(extract_reply(response))

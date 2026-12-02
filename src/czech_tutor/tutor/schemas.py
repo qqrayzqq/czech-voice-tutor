@@ -44,7 +44,7 @@ class TutorReply(BaseModel):
 
     reply_cs is the Czech answer, note_ru is an optional Russian explanation
     represented by an empty string when absent, and corrections contains the
-    learner's edits. The OpenRouter adapter parses this contract from JSON.
+    learner's edits. The OpenAI adapter parses this contract from JSON.
     It has no message IDs because the reply has not yet been saved.
     """
 

@@ -5,7 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from czech_tutor.integrations.openrouter import PayloadLimitError
+from czech_tutor.integrations.openai_chat import PayloadLimitError
 from czech_tutor.integrations.usage_receipt import ProviderReceipt
 from czech_tutor.tutor.usage_policy import UsageLimitError, UsagePurpose
 from czech_tutor.tutor.usage_service import UsageGuard

@@ -12,6 +12,7 @@ from czech_tutor.integrations.usage_queries import (
     fetch_openrouter_receipt,
     fetch_soniox_receipts,
 )
+from czech_tutor.integrations.usage_receipt import OPENAI_RECEIPT_PREFIX
 from czech_tutor.persistence.models import AccessRequest, Conversation, Message
 from czech_tutor.persistence.models.usage import UsageOperation
 from czech_tutor.tutor.usage_service import PRAGUE, UsageGuard, utc
@@ -159,7 +160,10 @@ async def reconcile_day(
     settled = 0
     asr_keys = {}
     for operation in operations:
-        if operation.resource == "llm" and operation.external_id:
+        if (
+            operation.resource == "llm" and openrouter_api_key and operation.external_id
+            and not operation.external_id.startswith(OPENAI_RECEIPT_PREFIX)
+        ):
             receipt = await fetch_openrouter_receipt(
                 client, openrouter_api_key, operation.external_id
             )

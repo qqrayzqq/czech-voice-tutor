@@ -30,6 +30,7 @@ def _budget_micro(name: str, default: str) -> int:
 class Settings:
     bot_token: str = field(repr=False)
     allowed_user_ids: frozenset[int]
+    openai_api_key: str = field(kw_only=True, repr=False)
     open_router_api_key: str = field(repr=False)
     database_url: str = field(repr=False)
     mini_app_url: str | None = None
@@ -62,8 +63,9 @@ class Settings:
             raise ConfigurationError("ALLOWED_USER_IDS must contain only positive IDs.")
 
         open_router_api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
-        if not open_router_api_key:
-            raise ConfigurationError("Set OPENROUTER_API_KEY in .env or the environment.")
+        openai_api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        if not openai_api_key:
+            raise ConfigurationError("Set OPENAI_API_KEY in .env or the environment.")
 
         database_url = os.environ.get("DATABASE_URL", "").strip()
         if not database_url:
@@ -102,6 +104,8 @@ class Settings:
         tts_enabled = os.environ.get("TTS_ENABLED", "true").strip().lower()
         if tts_enabled not in {"true", "false"}:
             raise ConfigurationError("TTS_ENABLED must be true or false.")
+        if tts_enabled == "true" and not open_router_api_key:
+            raise ConfigurationError("Set OPENROUTER_API_KEY when TTS_ENABLED is true.")
         tts_voice = os.environ.get("TTS_VOICE", "nadine").strip()
         if tts_voice not in SPEECH_VOICES:
             raise ConfigurationError("TTS_VOICE must be a supported HeyGen voice.")
@@ -132,6 +136,7 @@ class Settings:
         return cls(
             bot_token=token,
             allowed_user_ids=user_ids,
+            openai_api_key=openai_api_key,
             open_router_api_key=open_router_api_key,
             database_url=database_url,
             mini_app_url=mini_app_url,

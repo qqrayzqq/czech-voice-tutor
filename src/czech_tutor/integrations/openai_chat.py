@@ -3,7 +3,11 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
-from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_provider_receipt
+from czech_tutor.integrations.usage_receipt import (
+    LUNA_MODEL,
+    ProviderReceipt,
+    extract_openai_receipt,
+)
 from czech_tutor.tutor.errors import LLMError
 from czech_tutor.tutor.schemas import TutorReply, clean_tutor_reply, parse_tutor_reply
 
@@ -84,14 +88,12 @@ def build_request_payload(
     if feedback_language not in {"ru", "uk"}:
         raise ValueError("Unsupported feedback language.")
     explanation_lang = "Russian" if feedback_language == "ru" else "Ukrainian"
-    res: dict[str, object] = {}
-    res["model"] = "openai/gpt-6-luna"
-    res["provider"] = {
-        "only": ["amazon-bedrock/global"],
-        "allow_fallbacks": False,
-        "require_parameters": True,
-        # USD per million base input/output tokens; cache pricing is separate.
-        "max_price": {"prompt": 0.10, "completion": 0.50},
+    res: dict[str, object] = {
+        "model": LUNA_MODEL,
+        "service_tier": "default",
+        "store": False,
+        "reasoning_effort": "low",
+        "max_completion_tokens": 5000,
     }
     # Ask the provider for the same contract that Pydantic validates locally.
     res["response_format"] = {
@@ -192,9 +194,6 @@ def build_request_payload(
             },
         },
     }
-    # Low reasoning effort was selected in the completed model evaluation.
-    res["reasoning"] = {"effort": "low"}
-    res["max_tokens"] = 5000
     messages: list[dict[str, str]] = [
         {
             "role": "system",
@@ -225,7 +224,7 @@ async def send_request(
         "Authorization": "Bearer " + api_key,
     }
     response = await client.post(
-        "https://openrouter.ai/api/v1/chat/completions",
+        "https://api.openai.com/v1/chat/completions",
         headers=headers,
         json=payload,
         timeout=30.0,
@@ -262,10 +261,9 @@ async def generate_reply(
         user_text, system_prompt, history, feedback_language,
         **({"memory_json": memory_json} if memory_json is not None else {}),
     )
-    if on_receipt is not None or memory_json is not None:
-        _fit_optional_evidence(payload, memory_json)
-        if _payload_bytes(payload) > 49_152:
-            raise PayloadLimitError("OpenRouter request exceeds the 49152-byte payload limit.")
+    _fit_optional_evidence(payload, memory_json)
+    if _payload_bytes(payload) > 49_152:
+        raise PayloadLimitError("OpenAI request exceeds the 49152-byte payload limit.")
 
     try:
         response = await send_request(client, api_key, payload)
@@ -279,7 +277,7 @@ async def generate_reply(
             receipt_data = None
         # Persist billing before interpreting the model's learning contract.
         # Callback failures must escape unchanged and prevent successful delivery.
-        await on_receipt(extract_provider_receipt(receipt_data))
+        await on_receipt(extract_openai_receipt(receipt_data))
 
     try:
         raw_text = extract_reply(response)
@@ -292,5 +290,5 @@ async def generate_reply(
         if any("kind" not in correction.model_fields_set for correction in tutor_reply.corrections):
             raise ValueError("Model response is missing correction kinds.")
         return clean_tutor_reply(tutor_reply, user_text)
-    except (httpx.HTTPError, ValueError) as error:
+    except (ValueError, KeyError, TypeError, IndexError) as error:
         raise LLMError("Failed to generate a tutor reply.") from error

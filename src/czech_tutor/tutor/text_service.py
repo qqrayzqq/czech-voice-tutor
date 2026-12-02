@@ -5,7 +5,7 @@ import httpx
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from czech_tutor.integrations.openrouter import generate_reply
+from czech_tutor.integrations.openai_chat import generate_reply
 from czech_tutor.persistence.access import was_deleted_input
 from czech_tutor.persistence.conversations import get_or_create_conversation
 from czech_tutor.persistence.history import get_latest_clarification, get_recent_turns
