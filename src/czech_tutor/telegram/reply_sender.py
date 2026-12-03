@@ -59,6 +59,7 @@ async def _send_notice(
                 mini_app_url,
                 answer.reply_id,
                 answer.corrections_count,
+                answer.has_note,
                 advice_count=answer.advice_count,
                 language=answer.interface_language,
             ),

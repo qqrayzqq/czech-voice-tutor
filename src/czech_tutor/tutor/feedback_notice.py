@@ -1,6 +1,6 @@
 """Stable Czech feedback copy and persisted at-most-once notice attempts."""
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -18,9 +18,12 @@ _ADVICE = (
     "V rozboru najdeš tip, jak to říct přirozeněji. 💡",
     "Mám pro tebe krátký tip k vyjádření. 💡",
 )
+_EXPLANATION = "Vysvětlení si můžeš přečíst tady. 📖"
 
 
 def notice_text(answer: ReplyToSend) -> str | None:
+    if answer.feedback_status == "not_evaluated":
+        return _EXPLANATION if answer.has_note else None
     if answer.feedback_status != "evaluated":
         return None
     turn = answer.reply_id // 2
@@ -28,7 +31,7 @@ def notice_text(answer: ReplyToSend) -> str | None:
         return _ERROR[turn % len(_ERROR)]
     if answer.advice_count:
         return _ADVICE[turn % len(_ADVICE)]
-    return None
+    return _EXPLANATION if answer.has_note else None
 
 
 async def claim_notice(
@@ -45,7 +48,13 @@ async def claim_notice(
                         select(Conversation.id).where(Conversation.telegram_user_id == user_id)
                     ),
                     Message.notice_state == "pending",
-                    Message.feedback_status == "evaluated",
+                    or_(
+                        Message.feedback_status == "evaluated",
+                        and_(
+                            Message.feedback_status == "not_evaluated",
+                            func.length(func.trim(Message.note_ru)) > 0,
+                        ),
+                    ),
                     Message.telegram_message_id.is_(None),
                 )
                 .values(notice_state="sending")
