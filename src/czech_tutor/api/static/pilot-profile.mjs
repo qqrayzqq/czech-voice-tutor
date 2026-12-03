@@ -1,170 +1,338 @@
+import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { pilotRequest } from './pilot-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
-export function initializePilotProfile({ telegram, demo = false }) {
+const GOALS = {
+  general: 'Будем менять темы и поддерживать обычный разговор на чешском.',
+  work: 'Предложим рабочие ситуации: договориться, уточнить задачу или обсудить условия.',
+  daily: 'Предложим бытовые ситуации: покупки, жильё и повседневные дела в Чехии.',
+  health: 'Потренируем, как описать самочувствие и задать вопрос врачу. Медицинских советов бот не даёт.',
+  confidence: 'Будем поддерживать спокойный разговор на знакомые темы и помогать с формулировками.',
+};
+
+export function recapState(summary = {}) {
+  const known = ['not_requested', 'generating', 'ready', 'unavailable', 'too_short'];
+  const status = known.includes(summary.recap_status) ? summary.recap_status : 'not_requested';
+  const content = [...(summary.recap_topics || []), ...(summary.recap_successes || []), ...(summary.recap_phrases || [])];
+  return status === 'ready' && !content.some(item => item.text?.trim() || item.phrase_cs?.trim())
+    ? 'unavailable' : status;
+}
+
+export function initializePilotProfile({ telegram, demo = false, onStartGoal } = {}) {
   const byId = id => document.getElementById(id);
   const request = (path, method, body) => pilotRequest(path, telegram?.initData, { method, body });
   const loaded = new Set();
   const busy = new Set();
-  let reminders;
-  let summary;
-  let finishId;
-  let ratingValue;
-  let renderedSessionId;
+  let reminders, summary, finishId, savedGoal, renderedSessionId;
+  let hourChoice, minuteChoice, zoneChoice;
+  let pollVersion = 0;
+  let pollTimer;
+  let resolvePoll;
+  const choices = () => [hourChoice, minuteChoice, zoneChoice].filter(Boolean);
   const setStatus = (section, message, error = false) => {
     const element = byId(`pilot-${section}-status`);
     element.textContent = t(message);
     element.classList.toggle('is-error', error);
   };
-  const failure = (section, error) => setStatus(section, error.code === 'unauthorized'
-    ? 'Открой мини-приложение заново из Telegram.'
-    : 'Не удалось подтвердить действие. Попробуй ещё раз.', true);
-  async function perform(section, action) {
+  function stopPolling() { pollVersion++; clearTimeout(pollTimer); resolvePoll?.(); resolvePoll = null; }
+  function failure(section, error) {
+    if (section === 'summary') {
+      setStatus(section, error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
+        : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
+      return;
+    }
+    setStatus(section, error.code === 'unauthorized'
+      ? 'Открой мини-приложение заново из Telegram. Твой выбор остался на экране.'
+      : 'Не удалось подтвердить действие. Твой выбор сохранён на экране — попробуй ещё раз.', true);
+  }
+  async function perform(section, action, message = 'Загружаем…') {
     if (busy.has(section)) return;
     busy.add(section);
+    choices().forEach(choice => choice.close());
     const controls = [...byId(`pilot-${section}`).querySelectorAll('button,input,select,textarea')];
     const previous = controls.map(control => control.disabled);
     controls.forEach(control => { control.disabled = true; });
-    setStatus(section, 'Загружаем…');
+    byId(`pilot-${section}`).setAttribute('aria-busy', 'true');
+    setStatus(section, message);
     try { await action(); }
     catch (error) { failure(section, error); }
     finally {
       busy.delete(section);
+      byId(`pilot-${section}`).removeAttribute('aria-busy');
       controls.forEach((control, index) => { control.disabled = previous[index]; });
       if (section === 'reminders') renderReminderAvailability();
+      if (section === 'goal') renderGoal();
     }
+  }
+  function renderGoal() {
+    if (savedGoal === undefined) return;
+    const selected = byId('pilot-goal-form').elements.goal.value || 'general';
+    byId('pilot-goal-explanation').textContent = t(GOALS[selected] || GOALS.general);
+    byId('pilot-goal-save').disabled = busy.has('goal') || selected === savedGoal;
+    const start = byId('pilot-goal-start');
+    start.hidden = typeof onStartGoal !== 'function';
+    start.disabled = busy.has('goal') || !savedGoal || selected !== savedGoal;
+  }
+  function timezoneOptions() {
+    const items = [{ value: 'Europe/Prague', label: t('Прага') }, { value: 'Europe/Kyiv', label: t('Киев') }];
+    if (reminders && !items.some(item => item.value === reminders.timezone)) items.push({ value: reminders.timezone, label: reminders.timezone });
+    return items;
+  }
+  function ensureChoices() {
+    if (hourChoice) return;
+    const time = byId('pilot-reminders-form').elements.time;
+    const updateTime = () => { time.value = `${hourChoice.value}:${minuteChoice.value}`; renderReminderAvailability(); };
+    hourChoice = initializeChoice(byId('pilot-hour-choice'), {
+      options: Array.from({ length: 13 }, (_, index) => { const value = String(index + 8).padStart(2, '0'); return { value, label: value }; }),
+      value: '19', onChange: hour => {
+        minuteChoice.setOptions(minuteOptions(hour, minuteChoice.value));
+        if (hour === '20' && minuteChoice.value > '30') minuteChoice.setValue('30');
+        updateTime();
+      },
+    });
+    minuteChoice = initializeChoice(byId('pilot-minute-choice'), { options: minuteOptions('19'), value: '00', onChange: updateTime });
+    zoneChoice = initializeChoice(byId('pilot-timezone-choice'), { options: timezoneOptions(), value: 'Europe/Prague', onChange: () => renderReminderAvailability() });
+  }
+  function reminderValue() {
+    const form = byId('pilot-reminders-form');
+    return { enabled: form.elements.enabled.checked,
+      days: [...form.querySelectorAll('input[name="day"]:checked')].map(input => Number(input.value)),
+      time: form.elements.time.value, timezone: form.elements.timezone.value };
+  }
+  function reminderPatch() {
+    return Object.fromEntries(Object.entries(reminderValue()).filter(([key, next]) => JSON.stringify(next) !== JSON.stringify(reminders?.[key])));
   }
   function renderReminderAvailability() {
     if (!reminders) return;
+    const form = byId('pilot-reminders-form');
     const available = reminders.available !== false;
     byId('pilot-reminders-unavailable').hidden = available;
-    for (const control of byId('pilot-reminders-form').elements) control.disabled = !available;
+    for (const control of form.elements) control.disabled = !available || busy.has('reminders');
+    byId('pilot-reminders-options').hidden = !form.elements.enabled.checked;
+    form.querySelector('button[type="submit"]').disabled = !available || busy.has('reminders') || !Object.keys(reminderPatch()).length;
     byId('pilot-reminders-pause').hidden = !reminders.enabled || !available;
-    byId('pilot-reminders-pause').disabled = !available;
+    byId('pilot-reminders-pause').disabled = !available || busy.has('reminders');
   }
   function renderReminders() {
+    ensureChoices();
     const form = byId('pilot-reminders-form');
     form.elements.enabled.checked = reminders.enabled;
     form.elements.time.value = reminders.time;
-    const zones = form.elements.timezone;
-    if (![...zones.options].some(option => option.value === reminders.timezone)) {
-      zones.add(new Option(reminders.timezone, reminders.timezone));
-    }
-    zones.value = reminders.timezone;
+    const [hour, minute] = reminders.time.split(':');
+    hourChoice.setValue(hour);
+    minuteChoice.setOptions(minuteOptions(hour, minute));
+    minuteChoice.setValue(minute);
+    zoneChoice.setOptions(timezoneOptions());
+    zoneChoice.setValue(reminders.timezone);
     for (const input of form.querySelectorAll('input[name="day"]')) input.checked = reminders.days.includes(Number(input.value));
     renderReminderAvailability();
-    if (reminders.snoozed_until) {
-      const date = new Intl.DateTimeFormat(document.documentElement.lang === 'uk' ? 'uk-UA' : 'ru-RU', {
-        dateStyle: 'medium', timeZone: reminders.timezone,
-      }).format(new Date(reminders.snoozed_until));
-      byId('pilot-reminders-status').textContent = t('Напоминания на паузе до {date}.', { date });
+  }
+  function pauseStatus() {
+    if (!reminders?.snoozed_until) return '';
+    const date = new Intl.DateTimeFormat(document.documentElement.lang === 'uk' ? 'uk-UA' : 'ru-RU', {
+      dateStyle: 'medium', timeZone: reminders.timezone,
+    }).format(new Date(reminders.snoozed_until));
+    return t('Напоминания на паузе до {date}.', { date });
+  }
+  function addText(parent, tag, text, className = '') {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  }
+  function renderRecapSections() {
+    const content = byId('pilot-summary-content');
+    content.replaceChildren();
+    const section = title => { const node = document.createElement('section'); node.className = 'recap-section'; addText(node, 'h3', t(title)); content.append(node); return node; };
+    if (summary.recap_topics?.length) {
+      const list = document.createElement('ul');
+      for (const item of summary.recap_topics.slice(0, 3)) addText(list, 'li', item.text);
+      section('О чём поговорили').append(list);
     }
+    if (summary.recap_successes?.length) {
+      const block = section('Что получилось');
+      for (const item of summary.recap_successes.slice(0, 3)) {
+        addText(block, 'p', item.text);
+        if (item.quote_cs) { const quote = addText(block, 'blockquote', item.quote_cs); quote.lang = 'cs'; }
+      }
+    }
+    if (summary.recap_phrases?.length) {
+      const block = section('Выражения из разговора');
+      for (const item of summary.recap_phrases.slice(0, 3)) {
+        const row = document.createElement('div'); row.className = 'recap-phrase';
+        addText(row, 'strong', item.phrase_cs).lang = 'cs';
+        if (item.meaning) addText(row, 'span', item.meaning);
+        block.append(row);
+      }
+    }
+    if (summary.recap_next_step) addText(section('В следующий раз'), 'p', summary.recap_next_step);
+  }
+  function renderPracticePoints() {
+    const parent = byId('pilot-summary-points');
+    parent.replaceChildren();
+    const points = summary.practice_points || [];
+    parent.hidden = !points.length;
+    if (!points.length) return;
+    const details = document.createElement('details');
+    addText(details, 'summary', t('Что можно повторить'));
+    for (const point of points.slice(0, 3)) {
+      const row = document.createElement('div'); row.className = 'recap-practice-point';
+      addText(row, 'p', point.original, 'recap-before').lang = 'cs';
+      addText(row, 'p', point.corrected, 'recap-after').lang = 'cs';
+      if (point.explanation) addText(row, 'p', point.explanation, 'pilot-note');
+      details.append(row);
+    }
+    parent.append(details);
   }
   function renderSummary() {
     if (!summary) return;
-    if (renderedSessionId !== summary.session_id) {
-      byId('pilot-rating-form').reset();
-      renderedSessionId = summary.session_id;
+    if (renderedSessionId !== summary.session_id) { byId('pilot-rating-form').reset(); renderedSessionId = summary.session_id; }
+    const state = recapState(summary);
+    byId('pilot-summary').querySelector('summary').textContent = t(summary.recap_partial
+      ? 'Итог последней части разговора' : 'Итоги разговора');
+    const empty = !summary.exchange_count;
+    const messages = {
+      not_requested: empty ? 'Начни разговор, а потом вернись за итогом: что обсудили, какие фразы пригодились и что повторить.'
+        : 'Разговор можно продолжить или подвести итоги сейчас. Итог появится только по твоему запросу.',
+      generating: 'Собираем итоги разговора… Можно остаться здесь или вернуться в чат.',
+      ready: '', unavailable: summary.practice_points?.length
+        ? 'Полный итог этого разговора недоступен. Ниже остались сохранённые исправления. Продолжи разговор — подведём итоги новых реплик.'
+        : 'Полный итог этого разговора недоступен. Продолжи разговор — подведём итоги новых реплик.',
+      too_short: 'Пока мало материала для подробного итога. Продолжи разговор — вернёмся к итогам после нескольких реплик.',
+    };
+    byId('pilot-summary-state').textContent = t(messages[state]);
+    byId('pilot-summary-state').classList.toggle('is-generating', state === 'generating');
+    byId('pilot-summary-content').hidden = state !== 'ready';
+    const savedLanguage = byId('pilot-recap-language');
+    savedLanguage.hidden = state !== 'ready' || !['ru', 'uk'].includes(summary.recap_language)
+      || summary.recap_language === document.documentElement.lang;
+    savedLanguage.textContent = t(summary.recap_language === 'uk'
+      ? 'Итог сохранён на украинском.' : 'Итог сохранён на русском.');
+    if (state === 'ready') renderRecapSections();
+    else {
+      const content = byId('pilot-summary-content');
+      content.replaceChildren();
+      if (['too_short', 'unavailable'].includes(state) && summary.recap_next_step?.trim()) {
+        content.hidden = false;
+        const section = document.createElement('section');
+        section.className = 'recap-section recap-fallback';
+        addText(section, 'h3', t('Следующий шаг'));
+        addText(section, 'p', summary.recap_next_step);
+        content.append(section);
+      }
     }
-    byId('pilot-summary-count').textContent = summary.exchange_count
-      ? t('Твоих реплик в занятии: {count}.', { count: summary.exchange_count })
-      : t('Пока нет доставленных ответов для итогов. Сначала немного пообщайся с ботом.');
-    const list = byId('pilot-summary-evidence');
-    list.replaceChildren();
-    for (const item of summary.repeated_phrases || []) {
-      const row = document.createElement('li');
-      row.textContent = t('После исправления использовано в более поздней реплике: «{phrase}».', { phrase: item.phrase });
-      list.append(row);
-    }
-    byId('pilot-summary-note').hidden = !summary.exchange_count;
-    byId('pilot-summary-note').textContent = t(summary.repeated_phrases?.length
-      ? 'В следующий раз попробуй использовать это выражение без подсказки.'
-      : 'В следующий раз можно продолжить эту тему или выбрать новую.');
-    const excerpt = byId('pilot-summary-excerpt');
-    excerpt.hidden = !summary.last_user_excerpt;
-    excerpt.textContent = summary.last_user_excerpt || '';
+    renderPracticePoints();
+    byId('pilot-summary-note').hidden = state !== 'ready';
+    byId('pilot-summary-note').textContent = t(summary.recap_partial
+      ? 'Этот итог охватывает последнюю часть разговора. Одного удачного употребления недостаточно, чтобы считать выражение выученным.'
+      : 'Итог опирается на этот разговор. Одного удачного употребления недостаточно, чтобы считать выражение выученным.');
     byId('pilot-resume').hidden = !summary.can_resume;
-    byId('pilot-finish').hidden = !summary.exchange_count || Boolean(summary.finished_at);
-    byId('pilot-rating').hidden = !summary.rating_requested || Boolean(summary.rating) || !summary.session_id;
+    byId('pilot-finish').hidden = empty || ['ready', 'generating', 'too_short', 'unavailable'].includes(state);
+    byId('pilot-finish').textContent = t('Подвести итоги');
+    byId('pilot-rating').hidden = !summary.rating_requested || Boolean(summary.rating) || !summary.session_id || state === 'generating';
+    byId('pilot-summary-retry').hidden = empty;
   }
   const samples = {
     goal: { goal: 'general' },
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
-    summary: { session_id: null, exchange_count: 4, repeated_phrases: [], last_user_excerpt: 'Chtěl bych si ujasnit podmínky nové práce.', can_resume: true, rating_requested: false },
+    summary: { session_id: null, exchange_count: 4, recap_status: 'not_requested', can_resume: true, rating_requested: false, practice_points: [] },
   };
   async function load(section) {
+    if (section === 'summary') stopPolling();
     await perform(section, async () => {
       const data = demo ? structuredClone(samples[section]) : await request(`/${section}`);
-      if (section === 'goal') byId('pilot-goal-select').value = data.goal;
+      if (section === 'goal') { savedGoal = data.goal; byId('pilot-goal-form').elements.goal.value = savedGoal; renderGoal(); }
       if (section === 'reminders') { reminders = data; renderReminders(); }
       if (section === 'summary') { summary = data; renderSummary(); }
       if (section !== 'summary') byId(`pilot-${section}-form`).hidden = false;
-      byId(`pilot-${section}-retry`).hidden = section !== 'summary'
-        && !(section === 'reminders' && reminders.available === false);
+      if (section !== 'summary') byId(`pilot-${section}-retry`).hidden = !(section === 'reminders' && reminders.available === false);
       loaded.add(section);
-      if (!reminders?.snoozed_until || section !== 'reminders') setStatus(section, '');
+      setStatus(section, section === 'reminders' ? pauseStatus() : '');
     });
   }
   for (const section of ['goal', 'reminders', 'summary']) {
     byId(`pilot-${section}`).addEventListener('toggle', () => {
       if (byId(`pilot-${section}`).open && !loaded.has(section)) void load(section);
+      if (section === 'summary' && !byId('pilot-summary').open) stopPolling();
+      if (section === 'reminders' && !byId('pilot-reminders').open) choices().forEach(choice => choice.close());
     });
     byId(`pilot-${section}-retry`).addEventListener('click', () => load(section));
+    if (byId(`pilot-${section}`).open) void load(section);
   }
+  byId('pilot-goal-form').addEventListener('change', () => { setStatus('goal', ''); renderGoal(); });
   byId('pilot-goal-form').addEventListener('submit', event => {
     event.preventDefault();
     void perform('goal', async () => {
-      const goal = byId('pilot-goal-select').value;
+      const goal = byId('pilot-goal-form').elements.goal.value;
       if (!demo) await request('/goal', 'PATCH', { goal });
+      savedGoal = goal;
       setStatus('goal', demo ? 'В демо настройки не сохраняются.' : 'Цель сохранена.');
-    });
+    }, 'Сохраняем…');
   });
+  byId('pilot-goal-start').addEventListener('click', () => {
+    if (!savedGoal || byId('pilot-goal-form').elements.goal.value !== savedGoal || !onStartGoal) return;
+    void perform('goal', async () => { await onStartGoal(savedGoal); setStatus('goal', demo ? 'В демо разговор не запускается.' : 'Разговор открыт в чате.'); }, 'Открываем разговор…');
+  });
+  byId('pilot-reminders-form').addEventListener('change', () => { setStatus('reminders', ''); renderReminderAvailability(); });
   byId('pilot-reminders-form').addEventListener('submit', event => {
     event.preventDefault();
     if (!reminders || reminders.available === false) return;
-    const form = event.currentTarget;
-    const value = {
-      enabled: form.elements.enabled.checked,
-      days: [...form.querySelectorAll('input[name="day"]:checked')].map(input => Number(input.value)),
-      time: form.elements.time.value, timezone: form.elements.timezone.value,
-    };
-    if (value.enabled && !value.days.length) { setStatus('reminders', 'Выбери хотя бы один день.', true); return; }
-    const patch = Object.fromEntries(Object.entries(value).filter(([key, next]) => JSON.stringify(next) !== JSON.stringify(reminders[key])));
-    if (!Object.keys(patch).length) { setStatus('reminders', 'Изменений нет.'); return; }
+    const value = reminderValue();
+    if (value.enabled && !value.days.length) { setStatus('reminders', 'Выбери хотя бы один день.', true); byId('pilot-reminders-form').querySelector('[name="day"]').focus(); return; }
+    const patch = reminderPatch();
+    if (!Object.keys(patch).length) return;
     void perform('reminders', async () => {
       reminders = demo ? { ...reminders, ...patch } : await request('/reminders', 'PATCH', patch);
       renderReminders();
       setStatus('reminders', demo ? 'В демо настройки не сохраняются.' : 'Настройки напоминаний сохранены.');
-    });
+    }, 'Сохраняем…');
   });
   byId('pilot-reminders-pause').addEventListener('click', () => {
     void perform('reminders', async () => {
       reminders = demo ? { ...reminders, snoozed_until: new Date(Date.now() + 7 * 86400000).toISOString() }
         : await request('/reminders/snooze', 'POST', { days: 7 });
-      renderReminders();
-    });
+      renderReminders(); setStatus('reminders', pauseStatus());
+    }, 'Сохраняем…');
   });
+  async function pollRecap(sessionId) {
+    const version = ++pollVersion;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await new Promise(resolve => { resolvePoll = resolve; pollTimer = setTimeout(resolve, 2000); });
+      if (version === pollVersion) resolvePoll = null;
+      if (version !== pollVersion || document.hidden || !byId('pilot-summary').open || summary?.session_id !== sessionId || busy.has('summary')) return;
+      await perform('summary', async () => {
+        const data = await request(`/summary?session_id=${sessionId}`);
+        if (version !== pollVersion || summary?.session_id !== sessionId) return;
+        summary = data; renderSummary(); setStatus('summary', '');
+      });
+      if (recapState(summary) !== 'generating') return;
+    }
+  }
   byId('pilot-finish').addEventListener('click', () => {
-    finishId ||= crypto.randomUUID();
+    if (busy.has('summary')) return;
+    stopPolling(); finishId ||= crypto.randomUUID();
     void perform('summary', async () => {
-      summary = demo ? { ...summary, session_id: 1, finished_at: new Date().toISOString(), rating_requested: true }
+      summary = demo ? { ...summary, session_id: 1, recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), rating_requested: true }
         : await request('/finish', 'POST', { request_id: finishId });
       finishId = null;
-      renderSummary(); setStatus('summary', demo ? 'В демо занятие не сохраняется.' : 'Итоги сохранены. Можно вернуться к разговору в любое время.');
-    });
+      renderSummary(); setStatus('summary', '');
+      if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
+    }, 'Подводим итоги…');
   });
   byId('pilot-rating-form').addEventListener('submit', event => {
     event.preventDefault();
     if (!summary?.session_id) return;
     const form = event.currentTarget;
-    ratingValue = { session_id: summary.session_id, value: form.elements.value.value, comment: form.elements.comment.value.trim() };
+    const value = { session_id: summary.session_id, value: form.elements.value.value, comment: form.elements.comment.value.trim() };
     void perform('summary', async () => {
-      if (!demo) await request('/rating', 'POST', ratingValue);
-      summary.rating = ratingValue.value;
-      renderSummary(); setStatus('summary', demo ? 'В демо отзыв не отправлен.' : 'Спасибо за обратную связь!');
-    });
+      if (!demo) await request('/rating', 'POST', value);
+      summary.rating = value.value; renderSummary();
+      setStatus('summary', demo ? 'В демо отзыв не отправлен.' : 'Спасибо за обратную связь!');
+    }, 'Отправляем…');
   });
   byId('pilot-resume').addEventListener('click', () => telegram?.close());
-  const stop = onLanguageChange(() => { renderSummary(); });
-  return () => stop();
+  window.addEventListener('pagehide', stopPolling);
+  const stop = onLanguageChange(() => { renderGoal(); if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
+  return () => { stop(); stopPolling(); choices().forEach(choice => choice.destroy()); window.removeEventListener('pagehide', stopPolling); };
 }

@@ -31,8 +31,8 @@ class UsageOperation(Base):
     __tablename__ = "usage_operations"
     __table_args__ = (
         CheckConstraint("resource IN ('asr', 'llm', 'tts')", name="ck_usage_resource"),
-        CheckConstraint("purpose IN ('reply', 'compaction')", name="ck_usage_purpose"),
-        CheckConstraint("purpose != 'compaction' OR resource = 'llm'",
+        CheckConstraint("purpose IN ('reply', 'compaction', 'recap')", name="ck_usage_purpose"),
+        CheckConstraint("purpose NOT IN ('compaction', 'recap') OR resource = 'llm'",
                         name="ck_usage_compaction_resource"),
         CheckConstraint(
             "state IN ('reserved', 'submitted', 'settled', 'unknown', 'failed', 'cancelled')",
@@ -45,7 +45,7 @@ class UsageOperation(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("usage_accounts.user_id"), index=True)
     resource: Mapped[str] = mapped_column(Text)
-    purpose: Mapped[Literal["reply", "compaction"]] = mapped_column(
+    purpose: Mapped[Literal["reply", "compaction", "recap"]] = mapped_column(
         Text, default="reply", server_default="reply"
     )
     units: Mapped[int] = mapped_column(Integer)

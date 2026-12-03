@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 _DESCRIPTIONS = {
     "profile": ("Профиль и настройки", "Профіль і налаштування"),
     "usage": ("Оставшиеся квоты и время пополнения", "Залишок квот і час поповнення"),
-    "finish": ("Итоги практики на сегодня", "Підсумки практики на сьогодні"),
+    "finish": ("Подвести итоги разговора", "Підбити підсумки розмови"),
+    "help": ("Как пользоваться ботом", "Як користуватися ботом"),
     "reset": ("Начать новый разговор", "Почати новий діалог"),
     "voice": ("Вернуться к последнему голосовому", "Повернутися до останнього голосового"),
     "delete_history": (
@@ -37,12 +38,16 @@ _DESCRIPTIONS = {
     "pilot_requests": ("Админ: заявки на доступ", "Адмін: заявки на доступ"),
     "admit": ("Админ: допустить пользователя по ID", "Адмін: допустити користувача за ID"),
     "revoke": ("Админ: отозвать доступ по ID", "Адмін: відкликати доступ за ID"),
+    "pilot_reports": (
+        "Админ: отзывы и сообщения о проблемах", "Адмін: відгуки й повідомлення про проблеми",
+    ),
+    "pilot_stats": ("Админ: статистика пилота", "Адмін: статистика пілоту"),
 }
 
 
 def command_list(
     language: str, *, is_admin: bool = False, mini_app_url: str | None = None,
-    pilot_enabled: bool = False, voice_enabled: bool = False,
+    pilot_enabled: bool = False, voice_enabled: bool = False, is_reviewer: bool = False,
 ) -> list[BotCommand]:
     names = []
     if mini_app_url:
@@ -55,9 +60,11 @@ def command_list(
         names.append("voice")
     if pilot_enabled:
         names.append("delete_history")
-    names.append("start")
+    names.extend(("help", "start"))
     if is_admin and pilot_enabled:
         names.extend(("pilot_budget", "pilot_requests", "admit", "revoke"))
+        if is_reviewer:
+            names.extend(("pilot_reports", "pilot_stats"))
     return [BotCommand(command=name, description=_DESCRIPTIONS[name][language == "uk"])
             for name in names]
 
@@ -93,11 +100,16 @@ async def set_command_menu(
 ) -> bool:
     if bot is None:
         return False
+    # Admission imports this module for links; defer the shared identity to avoid a cycle.
+    from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID
+
+    is_reviewer = is_admin and user_id == PILOT_REVIEWER_ID
     try:
         async with asyncio.timeout(5):
             await bot.set_my_commands(
                 commands=command_list(language, is_admin=is_admin, mini_app_url=mini_app_url,
-                                      pilot_enabled=pilot_enabled, voice_enabled=voice_enabled),
+                                      pilot_enabled=pilot_enabled, voice_enabled=voice_enabled,
+                                      is_reviewer=is_reviewer),
                 scope=BotCommandScopeChat(chat_id=user_id), language_code="",
             )
             await bot.set_chat_menu_button(

@@ -1,9 +1,9 @@
-"""Owner-checked optional practice preferences and deterministic recaps."""
+"""Owner-checked practice preferences and cached conversation recaps."""
 
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id
@@ -11,12 +11,14 @@ from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.practice_progress import (
     claim_rating_prompt,
     finish_practice,
+    load_finished_summary,
     load_goal,
     load_resume,
     load_summary,
     save_goal,
     save_rating,
 )
+from czech_tutor.tutor.practice_recap import attach_cached_recap
 from czech_tutor.tutor.practice_schemas import (
     FinishPractice,
     GoalPreference,
@@ -74,12 +76,21 @@ async def patch_goal(
 
 
 @router.get("/api/practice/summary")
-async def get_summary(request: Request, response: Response, user_id: Owner) -> PracticeSummary:
+async def get_summary(
+    request: Request, response: Response, user_id: Owner,
+    session_id: Annotated[int | None, Query(gt=0, le=2**63 - 1)] = None,
+) -> PracticeSummary:
     response.headers["Cache-Control"] = "no-store"
     try:
         async with request.app.state.session_factory.begin() as session:
             await _require_profile(session, user_id)
-            return await load_summary(session, user_id)
+            if session_id is not None:
+                result = await load_finished_summary(session, user_id, session_id)
+                if result.session_id is None:
+                    raise HTTPException(404, "Practice session not found.")
+            else:
+                result = await load_summary(session, user_id)
+            return await attach_cached_recap(session, user_id, result)
     except SQLAlchemyError:
         raise _unavailable() from None
 
@@ -108,6 +119,15 @@ async def finish(
         await best_effort_event(
             request.app.state.session_factory, user_id, "practice_finished", str(result.session_id)
         )
+        recap_service = getattr(request.app.state, "recap_service", None)
+        if recap_service is not None:
+            rating_requested = result.rating_requested
+            try:
+                result = await recap_service.generate(user_id, result.session_id)
+                result.rating_requested = rating_requested and result.session_id is not None
+            except Exception:
+                logger.warning("Failed to build optional practice recap")
+                result.recap_status = "unavailable"
     return result
 
 

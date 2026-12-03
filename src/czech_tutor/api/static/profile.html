@@ -114,13 +114,16 @@
               <div class="pilot-body">
                 <p class="pilot-note">Какие разговоры тебе сейчас нужнее? Цель можно поменять.</p>
                 <form id="pilot-goal-form" hidden>
-                  <label for="pilot-goal-select">Хочу потренировать</label>
-                  <select id="pilot-goal-select" name="goal">
-                    <option value="general">Разные темы</option><option value="work">Разговоры на работе</option>
-                    <option value="daily">Повседневные дела</option><option value="health">Общение с врачом</option>
-                    <option value="confidence">Уверенность в разговоре</option>
-                  </select>
-                  <div class="pilot-actions"><button type="submit">Сохранить цель</button></div>
+                  <fieldset class="pilot-goals" aria-describedby="pilot-goal-explanation">
+                    <legend>Хочу потренировать</legend>
+                    <label class="pilot-choice-card"><input type="radio" name="goal" value="general" checked><span>Разные темы</span></label>
+                    <label class="pilot-choice-card"><input type="radio" name="goal" value="work"><span>Разговоры на работе</span></label>
+                    <label class="pilot-choice-card"><input type="radio" name="goal" value="daily"><span>Повседневные дела</span></label>
+                    <label class="pilot-choice-card"><input type="radio" name="goal" value="health"><span>Общение с врачом</span></label>
+                    <label class="pilot-choice-card"><input type="radio" name="goal" value="confidence"><span>Уверенность в разговоре</span></label>
+                  </fieldset>
+                  <p id="pilot-goal-explanation" class="pilot-note"></p>
+                  <div class="pilot-actions"><button id="pilot-goal-save" type="submit">Сохранить цель</button><button id="pilot-goal-start" type="button" hidden>Потренировать эту тему</button></div>
                 </form>
                 <p id="pilot-goal-status" class="pilot-status" role="status" aria-live="polite"></p>
                 <div class="pilot-actions"><button id="pilot-goal-retry" type="button">Загрузить настройки</button></div>
@@ -132,26 +135,46 @@
                 <p class="pilot-note">Только по твоему желанию. Не больше одного в день; если уже позанимался, напоминание пропустим.</p>
                 <p id="pilot-reminders-unavailable" class="pilot-note" hidden>Напоминания пока недоступны. Можно вернуться к практике в любое время.</p>
                 <form id="pilot-reminders-form" hidden>
-                  <label class="pilot-toggle"><input name="enabled" type="checkbox" role="switch">Напоминать о практике</label>
-                  <fieldset><legend>Дни недели</legend><div class="pilot-days">
-                    <label class="pilot-day"><input name="day" type="checkbox" value="0">Пн</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="1">Вт</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="2">Ср</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="3">Чт</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="4">Пт</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="5">Сб</label>
-                    <label class="pilot-day"><input name="day" type="checkbox" value="6">Вс</label>
-                  </div></fieldset>
-                  <label>Примерно в это время<input name="time" type="time" min="08:00" max="20:30" required></label>
-                  <label>Часовой пояс<select name="timezone"><option value="Europe/Prague">Прага</option><option value="Europe/Kyiv">Киев</option></select></label>
-                  <p class="pilot-note">Может прийти немного позже выбранного времени. Ночью не пишем.</p>
+                  <label class="pilot-switch-row"><span>Напоминать о практике</span><input name="enabled" type="checkbox" role="switch"></label>
+                  <div id="pilot-reminders-options" hidden>
+                    <fieldset><legend>Дни недели</legend><div class="pilot-days">
+                      <label class="pilot-day"><input name="day" type="checkbox" value="0"><span>Пн</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="1"><span>Вт</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="2"><span>Ср</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="3"><span>Чт</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="4"><span>Пт</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="5"><span>Сб</span></label>
+                      <label class="pilot-day"><input name="day" type="checkbox" value="6"><span>Вс</span></label>
+                    </div></fieldset>
+                    <fieldset class="pilot-time"><legend>Примерно в это время</legend>
+                      <div class="pilot-time-grid">
+                        <div id="pilot-hour-choice" class="custom-choice">
+                          <span id="pilot-hour-label" class="pilot-field-label">Часы</span>
+                          <button type="button" role="combobox" aria-labelledby="pilot-hour-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="pilot-hour-options" data-choice-trigger><span data-choice-value>19</span><span class="choice-chevron" aria-hidden="true"></span></button>
+                          <div id="pilot-hour-options" class="choice-options" role="listbox" aria-labelledby="pilot-hour-label" hidden></div>
+                        </div>
+                        <div id="pilot-minute-choice" class="custom-choice">
+                          <span id="pilot-minute-label" class="pilot-field-label">Минуты</span>
+                          <button type="button" role="combobox" aria-labelledby="pilot-minute-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="pilot-minute-options" data-choice-trigger><span data-choice-value>00</span><span class="choice-chevron" aria-hidden="true"></span></button>
+                          <div id="pilot-minute-options" class="choice-options" role="listbox" aria-labelledby="pilot-minute-label" hidden></div>
+                        </div>
+                      </div><input name="time" type="hidden" value="19:00">
+                    </fieldset>
+                    <div id="pilot-timezone-choice" class="custom-choice">
+                      <span id="pilot-timezone-label" class="pilot-field-label">Часовой пояс</span>
+                      <button type="button" role="combobox" aria-labelledby="pilot-timezone-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="pilot-timezone-options" data-choice-trigger><span data-choice-value>Прага</span><span class="choice-chevron" aria-hidden="true"></span></button>
+                      <div id="pilot-timezone-options" class="choice-options" role="listbox" aria-labelledby="pilot-timezone-label" hidden></div>
+                      <input name="timezone" type="hidden" value="Europe/Prague">
+                    </div>
+                    <p class="pilot-note">Между 08:00 и 20:30 по выбранному часовому поясу. Может прийти немного позже.</p>
+                  </div>
                   <div class="pilot-actions"><button type="submit">Сохранить напоминания</button></div>
                 </form>
                 <div class="pilot-actions"><button id="pilot-reminders-pause" type="button" hidden>Пауза на неделю</button><button id="pilot-reminders-retry" type="button">Загрузить настройки</button></div>
                 <p id="pilot-reminders-status" class="pilot-status" role="status" aria-live="polite"></p>
               </div>
             </details>
-            <p id="profile-live-notice" class="settings-note" hidden>Изменения сохраняются автоматически.</p>
+            <p id="profile-live-notice" class="settings-note" hidden>Язык, длина и формат ответа сохраняются автоматически.</p>
             <section class="profile-card" aria-labelledby="interface-language-title">
           <fieldset id="locale-fieldset">
             <legend id="interface-language-title">Язык меню и объяснений</legend>
@@ -197,22 +220,28 @@
           </section>
           <section id="panel-practice" hidden>
             <details id="pilot-summary" class="pilot-details">
-              <summary>Моя практика</summary>
+              <summary>Итоги разговора</summary>
               <div class="pilot-body">
-                <p id="pilot-summary-count"></p>
-                <p id="pilot-summary-excerpt" class="pilot-excerpt" lang="cs" hidden></p>
-                <ul id="pilot-summary-evidence" class="pilot-evidence"></ul>
-                <p id="pilot-summary-note" class="pilot-note" hidden></p>
+                <p class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
+                <div id="pilot-summary-state" class="recap-state" role="status" aria-live="polite"></div>
+                <div id="pilot-summary-content" class="recap-content" hidden></div>
+                <p id="pilot-recap-language" class="pilot-note" hidden></p>
+                <div id="pilot-summary-points" class="recap-points" hidden></div>
+                <p id="pilot-summary-note" class="pilot-note" hidden>Итог опирается на этот разговор. Одного удачного употребления недостаточно, чтобы считать выражение выученным.</p>
                 <div class="pilot-actions">
+                  <button id="pilot-finish" class="pilot-primary" type="button" hidden>Подвести итоги</button>
                   <button id="pilot-resume" type="button" hidden>Продолжить в чате</button>
-                  <button id="pilot-finish" type="button" hidden>Закончить на сегодня</button>
                   <button id="pilot-summary-retry" type="button">Обновить итоги</button>
                 </div>
-                <div id="pilot-rating" hidden>
+                <div id="pilot-rating" class="pilot-rating" hidden>
                   <form id="pilot-rating-form">
-                    <label>Получилось потренировать то, что хотелось?
-                      <select name="value"><option value="yes">Да</option><option value="partly">Частично</option><option value="no">Нет</option></select>
-                    </label>
+                    <fieldset><legend>Получилось потренировать то, что хотелось?</legend>
+                      <div class="pilot-rating-options">
+                        <label class="pilot-choice-card"><input type="radio" name="value" value="yes" checked><span>Да</span></label>
+                        <label class="pilot-choice-card"><input type="radio" name="value" value="partly"><span>Частично</span></label>
+                        <label class="pilot-choice-card"><input type="radio" name="value" value="no"><span>Нет</span></label>
+                      </div>
+                    </fieldset>
                     <label>Что можно улучшить? Необязательно.<textarea name="comment" maxlength="500" rows="2"></textarea></label>
                     <div class="pilot-actions"><button type="submit">Отправить отзыв</button></div>
                   </form>
@@ -266,6 +295,7 @@
           <h2 id="help-guide-title">Как пользоваться ботом</h2>
           <details><summary>Как начать разговор?</summary><p>Напиши боту по-чешски или отправь голосовое до 1 минуты. Если не хватает слова, опиши его по-русски или по-украински.</p></details>
           <details><summary>Где посмотреть исправления?</summary><p>Нажми «Посмотреть разбор» под ответом в чате. Текст голосового ответа доступен по кнопке «Текст ответа».</p></details>
+          <details><summary>Что делает /finish?</summary><p>Команда подводит итоги текущего разговора: темы, удачные формулировки и что стоит повторить. Можно нажать «Подвести итоги» в разделе «Практика». История не очищается; это не оценка уровня языка.</p></details>
           <details><summary>Как начать новую тему?</summary><p>Отправь /reset в чате. Бот начнёт новый разговор. Настройки и прошлые разборы сохранятся.</p></details>
         </section>
       </section>

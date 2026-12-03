@@ -391,15 +391,26 @@ class UsageGuard:
             return token
 
     async def acquire_compaction_slot(
+        self, user_id: int, key: str, *, now: datetime | None = None,
+    ) -> str | None:
+        return await self._acquire_background_slot(user_id, key, "compaction", now=now)
+
+    async def acquire_recap_slot(
+        self, user_id: int, key: str, *, now: datetime | None = None,
+    ) -> str | None:
+        return await self._acquire_background_slot(user_id, key, "recap", now=now)
+
+    async def _acquire_background_slot(
         self,
         user_id: int,
         key: str,
+        namespace: str,
         *,
         now: datetime | None = None,
     ) -> str | None:
-        """Leave capacity for a foreground reply and admit one compactor globally."""
+        """Leave chat capacity and admit one recap or memory compactor globally."""
         now = utc(now)
-        request_key = "compaction:" + key
+        request_key = namespace + ":" + key
         async with self.session_factory.begin() as session:
             await lock_usage(session)
             await session.execute(delete(UsageSlot).where(UsageSlot.expires_at <= now))
@@ -412,7 +423,10 @@ class UsageGuard:
                 return None
             count, compactions = (await session.execute(select(
                 func.count(),
-                func.count().filter(UsageSlot.request_key.startswith("compaction:")),
+                func.count().filter(
+                    UsageSlot.request_key.startswith("compaction:")
+                    | UsageSlot.request_key.startswith("recap:")
+                ),
             ).select_from(UsageSlot))).one()
             if compactions or self.policy.concurrency - count < 2:
                 return None

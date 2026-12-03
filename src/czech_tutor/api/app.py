@@ -70,6 +70,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 dispatcher['access_service'] if settings.pilot_enabled else None
             )
             app.state.usage_guard = dispatcher['usage_guard'] if settings.pilot_enabled else None
+            app.state.recap_service = (
+                dispatcher['recap_service'] if settings.pilot_enabled else None
+            )
             yield
     finally:
         try:

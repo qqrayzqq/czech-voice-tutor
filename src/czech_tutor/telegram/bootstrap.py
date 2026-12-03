@@ -31,6 +31,7 @@ from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
 from czech_tutor.tutor.memory_service import MemoryService
 from czech_tutor.tutor.pilot_activity import track_quota_limit, track_reply_delivery
+from czech_tutor.tutor.practice_recap import RecapService
 from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.request_guard import acquire_request, release_request
 from czech_tutor.tutor.reset_service import reset_conversation_context
@@ -75,6 +76,9 @@ def create_dispatcher(
     memory_service = MemoryService(
         session_factory, client, settings.openai_api_key, usage_guard, access.is_allowed,
     ) if settings.memory_enabled else None
+    recap_service = RecapService(
+        session_factory, client, settings.openai_api_key, usage_guard, access.is_allowed,
+    ) if usage_guard is not None and access is not None else None
 
     async def reset_context(user_id: int, username: str | None, chat_id: int, message_id: int):
         result = await reset_conversation_context(
@@ -385,6 +389,7 @@ def create_dispatcher(
     )
     preferences = ChatPreferences(session_factory)
     dispatcher = Dispatcher()
+    dispatcher['recap_service'] = recap_service
     dispatcher.include_router(create_pilot_admin_router(
         session_factory, admin_user_ids=settings.admin_user_ids,
     ))
@@ -392,6 +397,7 @@ def create_dispatcher(
         session_factory, settings.allowed_user_ids,
         is_allowed=access.is_allowed if access is not None else None,
         load_language=load_language,
+        recap_service=recap_service,
     ))
     dispatcher.include_router(create_reminder_router(
         session_factory, settings.allowed_user_ids,

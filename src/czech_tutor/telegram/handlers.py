@@ -72,6 +72,18 @@ def create_router(
     async def language(user_id: int) -> str:
         return await load_language(user_id) if load_language else "ru"
 
+    def shortcuts(locale: str, *, welcome_only: bool = False) -> str:
+        commands = command_list(locale, mini_app_url=mini_app_url, pilot_enabled=pilot_enabled,
+                                voice_enabled=voice_actions is not None)
+        return "\n".join(
+            ui("finish_shortcut", locale) if command.command == "finish"
+            else f"/{command.command} — {command.description.lower()}"
+            for command in commands
+            if not welcome_only or command.command in {
+                "profile", "usage", "finish", "reset", "help",
+            }
+        )
+
     async def refresh_menu(message: Message, locale: str) -> None:
         await set_command_menu(
             message.bot, message.from_user.id, mini_app_url, locale,
@@ -95,10 +107,7 @@ def create_router(
                         "start_quota_voice" if voice_actions else "start_quota_text", locale,
                         voices=usage.asr_remaining, replies=usage.llm_remaining,
                     ))
-        commands = command_list(locale, mini_app_url=mini_app_url, pilot_enabled=pilot_enabled)
-        shortcuts = [f"/{c.command} — {c.description.lower()}" for c in commands
-                     if c.command in {"profile", "usage", "reset"}]
-        return "\n\n".join([*parts, "\n".join(shortcuts)])
+        return "\n\n".join([*parts, shortcuts(locale, welcome_only=True)])
 
     @router.message(CommandStart(), flags={"concurrency_exempt": True})
     async def start(message: Message) -> None:
@@ -149,6 +158,11 @@ def create_router(
             reply_markup=profile_keyboard(mini_app_url, locale) if mini_app_url else None,
             parse_mode=None,
         )
+
+    @router.message(Command("help"), flags={"concurrency_exempt": True})
+    async def help_message(message: Message) -> None:
+        locale = await language(message.from_user.id)
+        await message.answer(ui("help_intro", locale) + "\n\n" + shortcuts(locale), parse_mode=None)
 
     @router.message(Command("reset"), flags={"concurrency_exempt": True})
     async def reset(message: Message) -> None:

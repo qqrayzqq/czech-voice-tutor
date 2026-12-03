@@ -17,6 +17,7 @@ from czech_tutor.persistence.models.practice import (
     PracticePreference,
     PracticeSession,
 )
+from czech_tutor.persistence.models.practice_recap import PracticeRecap
 from czech_tutor.persistence.models.reminder import ReminderDelivery, ReminderPreference
 from czech_tutor.persistence.models.reply_audio import ReplyAudio
 from czech_tutor.persistence.models.translation import (
@@ -40,6 +41,7 @@ __all__ = [
     "PracticeFinishRequest",
     "PracticePreference",
     "PracticeSession",
+    "PracticeRecap",
     "ReminderDelivery",
     "ReminderPreference",
     "AccessMutex",

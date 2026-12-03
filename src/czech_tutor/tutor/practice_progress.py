@@ -16,6 +16,7 @@ from czech_tutor.persistence.models.practice import (
 )
 from czech_tutor.tutor.practice_schemas import (
     GoalPreference,
+    PracticePoint,
     PracticeResume,
     PracticeSummary,
     RepeatedPhrase,
@@ -105,7 +106,10 @@ async def _conversation(session: AsyncSession, user_id: int) -> Conversation | N
 
 
 async def _turns(
-    session: AsyncSession, conversation: Conversation
+    session: AsyncSession,
+    conversation: Conversation,
+    *,
+    source_ids: list[int] | None = None,
 ) -> list[tuple[Message, Message]]:
     reply = aliased(Message)
     rows = (
@@ -124,6 +128,7 @@ async def _turns(
                 reply.feedback_status != "superseded",
                 reply.telegram_chat_id == conversation.telegram_user_id,
                 reply.telegram_message_id.is_not(None),
+                Message.id.in_(source_ids) if source_ids is not None else True,
             )
             .order_by(Message.id.desc())
             .limit(200)
@@ -200,14 +205,102 @@ async def _evidence(
     return result
 
 
+async def _practice_points(
+    session: AsyncSession,
+    pairs: list[tuple[Message, Message]],
+) -> list[PracticePoint]:
+    if not pairs:
+        return []
+    by_id = {source.id: (source, reply) for source, reply in pairs}
+    voice = set(
+        (
+            await session.execute(
+                select(VoiceJob.source_message_id).where(VoiceJob.source_message_id.in_(by_id))
+            )
+        ).scalars()
+    )
+    rows = (
+        await session.execute(
+            select(MessageCorrection)
+            .where(MessageCorrection.message_id.in_(by_id), MessageCorrection.kind == "error")
+            .order_by(MessageCorrection.id.desc())
+            .limit(30)
+        )
+    ).scalars()
+    result, seen = [], set()
+    for row in rows:
+        source, reply = by_id[row.message_id]
+        if (
+            row.message_id in voice
+            or source.feedback_status != "evaluated"
+            or reply.feedback_status != "evaluated"
+            or row.original not in source.text
+            or not row.original.strip()
+            or not row.corrected.strip()
+            or len(row.original) > 160
+            or len(row.corrected) > 160
+            or _normalized(row.corrected) in seen
+            or _unaccented(row.original) == _unaccented(row.corrected)
+        ):
+            continue
+        result.append(
+            PracticePoint(
+                original=row.original,
+                corrected=row.corrected,
+                explanation=row.explanation_ru[:400],
+                source_message_id=source.id,
+            )
+        )
+        seen.add(_normalized(row.corrected))
+        if len(result) == 3:
+            break
+    return result
+
+
 async def _summary(session: AsyncSession, pairs: list[tuple[Message, Message]]) -> PracticeSummary:
     if not pairs:
         return PracticeSummary()
+    points = await _practice_points(session, pairs)
+    language = (
+        await session.execute(
+            select(User.interface_language).where(
+                User.telegram_user_id == pairs[-1][0].telegram_chat_id
+            )
+        )
+    ).scalar_one_or_none()
+    if points:
+        next_step = (
+            "Склади нову фразу з виразом"
+            if language == "uk"
+            else "Составь новую фразу с выражением"
+        ) + f" «{points[0].corrected}»."
+    else:
+        questions = [
+            question.strip()
+            for question in re.findall(r"[^.!?]*\?", pairs[-1][1].text)
+            if 3 <= len(question.strip()) <= 160
+        ]
+        if questions:
+            next_step = (
+                "Продовж розмову: дай відповідь на запитання"
+                if language == "uk"
+                else "Продолжи разговор: ответь на вопрос"
+            )
+            next_step += f" «{questions[-1]}»"
+        else:
+            next_step = (
+                "Продовж цю тему: додай одну подробицю або постав уточнювальне запитання."
+                if language == "uk"
+                else "Продолжи эту тему: добавь одну подробность или задай уточняющий вопрос."
+            )
     return PracticeSummary(
         exchange_count=len(pairs),
         started_at=_utc(pairs[0][0].created_at),
         source_message_ids=[source.id for source, _ in pairs],
         repeated_phrases=await _evidence(session, pairs),
+        practice_points=points,
+        recap_status="too_short" if len(pairs) < 3 else "not_requested",
+        recap_next_step=next_step,
         last_user_excerpt=" ".join(pairs[-1][0].text.split())[:180],
         can_resume=True,
     )
@@ -223,7 +316,9 @@ async def _cached(
         return PracticeSummary()
     selected = [pair for pair in pairs if pair[0].id in saved.source_message_ids]
     if [pair[0].id for pair in selected] != saved.source_message_ids:
-        return PracticeSummary()
+        selected = await _turns(session, conversation, source_ids=saved.source_message_ids)
+        if [pair[0].id for pair in selected] != saved.source_message_ids:
+            return PracticeSummary()
     # Validate persisted proof again: changed ASR/feedback must not retain old achievements.
     result = await _summary(session, selected)
     return result.model_copy(
@@ -235,6 +330,29 @@ async def _cached(
             and saved.rating is None,
         }
     )
+
+
+async def load_finished_summary(
+    session: AsyncSession,
+    user_id: int,
+    session_id: int,
+) -> PracticeSummary:
+    conversation = await _conversation(session, user_id)
+    if conversation is None:
+        return PracticeSummary()
+    saved = (
+        await session.execute(
+            select(PracticeSession).where(
+                PracticeSession.id == session_id,
+                PracticeSession.telegram_user_id == user_id,
+                PracticeSession.conversation_id == conversation.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if saved is None:
+        return PracticeSummary()
+    pairs = await _turns(session, conversation, source_ids=saved.source_message_ids)
+    return await _cached(session, conversation, saved, pairs)
 
 
 async def load_summary(session: AsyncSession, user_id: int) -> PracticeSummary:

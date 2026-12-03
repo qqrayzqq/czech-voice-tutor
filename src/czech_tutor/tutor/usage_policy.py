@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Literal
 
 Resource = Literal["asr", "llm", "tts"]
-UsagePurpose = Literal["reply", "compaction"]
+UsagePurpose = Literal["reply", "compaction", "recap"]
 
 
 @dataclass(frozen=True)
@@ -49,8 +49,8 @@ class UsageRequest:
     def __post_init__(self):
         if not self.key or self.kind not in ("asr", "llm", "tts"):
             raise ValueError("Invalid usage request")
-        if self.purpose not in ("reply", "compaction") or (
-            self.purpose == "compaction" and self.kind != "llm"
+        if self.purpose not in ("reply", "compaction", "recap") or (
+            self.purpose in ("compaction", "recap") and self.kind != "llm"
         ):
             raise ValueError("Invalid usage purpose")
         if self.kind == "asr":

@@ -3,11 +3,12 @@ export class PilotError extends Error {
 }
 
 export async function pilotRequest(path, initData, {
-  method = 'GET', body, fetchImpl = globalThis.fetch, timeout = 12000,
+  method = 'GET', body, fetchImpl = globalThis.fetch, timeout = path === '/finish' ? 30000 : 12000,
 } = {}) {
   if (!initData) throw new PilotError('unauthorized');
   if (!/^\/(goal|reminders(?:\/snooze)?|summary|finish|rating|resume)$/.test(path)
-    && !/^\/api\/replies\/[1-9]\d*\/report$/.test(path) && path !== '/api/events') {
+    && !/^\/api\/replies\/[1-9]\d*\/report$/.test(path)
+    && !/^\/summary\?session_id=[1-9]\d*$/.test(path) && path !== '/api/events') {
     throw new PilotError('invalid-request');
   }
   const controller = new AbortController();

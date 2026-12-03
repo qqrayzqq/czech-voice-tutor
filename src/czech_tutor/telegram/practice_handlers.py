@@ -1,4 +1,4 @@
-"""Optional recap commands; no model calls, quota use, or context resets."""
+"""Optional conversation recaps, generated only after durable finish and notice claims."""
 
 import logging
 from collections.abc import Awaitable, Callable
@@ -25,7 +25,21 @@ logger = logging.getLogger(__name__)
 _COPY = {
     "ru": {
         "title": "Итоги практики",
+        "partial_title": "Итоги последней части разговора",
+        "saved_ru": "Сохранённый итог на русском языке.",
+        "saved_uk": "Сохранённый итог на украинском языке.",
         "count": "Обменов репликами: {count}.",
+        "topics": "Обсудили",
+        "successes": "Получилось",
+        "phrases": "Выражения из разговора",
+        "points": "Что разобрали",
+        "next": "Дальше",
+        "short": "Разговор пока короткий: подробные выводы делать рано.",
+        "recap_unavailable": "Подробный итог сейчас недоступен. Вот опора для следующей практики.",
+        "next_phrase": "Попробуй составить свою фразу с «{phrase}».",
+        "next_hint": (
+            "Опиши по-чешски одну ситуацию: что произошло, что ты сделал и чем всё закончилось."
+        ),
         "reuse": "В более поздней реплике ты использовал исправленное выражение: «{phrase}».",
         "empty": "Пока нет завершённых обменов для итога. Начни разговор и вернись к /finish.",
         "rating": "Удалось потренировать то, что хотелось? Можно не отвечать.",
@@ -42,7 +56,21 @@ _COPY = {
     },
     "uk": {
         "title": "Підсумки практики",
+        "partial_title": "Підсумки останньої частини розмови",
+        "saved_ru": "Збережений підсумок російською мовою.",
+        "saved_uk": "Збережений підсумок українською мовою.",
         "count": "Обмінів репліками: {count}.",
+        "topics": "Обговорили",
+        "successes": "Вдалося",
+        "phrases": "Вирази з розмови",
+        "points": "Що розібрали",
+        "next": "Далі",
+        "short": "Розмова поки коротка: докладні висновки робити рано.",
+        "recap_unavailable": (
+            "Докладний підсумок зараз недоступний. Ось опора для наступної практики."
+        ),
+        "next_phrase": "Спробуй скласти свою фразу з «{phrase}».",
+        "next_hint": "Опиши чеською одну ситуацію: що сталося, що ти зробив і чим усе закінчилося.",
         "reuse": "У пізнішій репліці ти використав виправлений вираз: «{phrase}».",
         "empty": "Ще немає завершених обмінів для підсумку. Почни розмову й повернись до /finish.",
         "rating": "Вдалося потренувати те, що хотілося? Можна не відповідати.",
@@ -60,13 +88,56 @@ _COPY = {
 }
 
 
+def _fragment(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
 def summary_text(summary: PracticeSummary, language: str) -> str:
     copy = _COPY.get(language, _COPY["ru"])
     if not summary.exchange_count:
-        return copy["empty"]
-    lines = [copy["title"], copy["count"].format(count=summary.exchange_count)]
-    lines.extend(copy["reuse"].format(phrase=item.phrase) for item in summary.repeated_phrases)
-    return "\n".join(lines)
+        return copy["unavailable"] if summary.recap_status == "unavailable" else copy["empty"]
+    sections = [copy["partial_title"] if summary.recap_partial else copy["title"]]
+    ready = summary.recap_status == "ready"
+    if ready:
+        if summary.recap_language in {"ru", "uk"} and summary.recap_language != language:
+            sections.append(copy[f"saved_{summary.recap_language}"])
+        if summary.recap_topics:
+            sections.append(copy["topics"] + "\n" + "\n".join(
+                f"• {_fragment(item.text, 160)}" for item in summary.recap_topics[:3]
+            ))
+        if summary.recap_successes:
+            sections.append(copy["successes"] + "\n" + "\n".join(
+                f"• {_fragment(item.text, 160)}: «{_fragment(item.quote_cs, 400)}»"
+                for item in summary.recap_successes[:3]
+            ))
+        if summary.recap_phrases:
+            sections.append(copy["phrases"] + "\n" + "\n".join(
+                f"• {_fragment(item.phrase_cs, 100)} — {_fragment(item.meaning, 160)}"
+                for item in summary.recap_phrases[:3]
+            ))
+    else:
+        sections.append(copy["short"] if summary.exchange_count < 3 else
+                        copy["recap_unavailable"] if summary.recap_status == "unavailable" else
+                        copy["count"].format(count=summary.exchange_count))
+        if summary.practice_points:
+            sections.append(copy["points"] + "\n" + "\n".join(
+                f"• {_fragment(point.original, 160)} → {_fragment(point.corrected, 160)}"
+                + (f"\n{_fragment(point.explanation, 240)}" if point.explanation else "")
+                for point in summary.practice_points[:3]
+            ))
+        sections.extend(copy["reuse"].format(phrase=_fragment(item.phrase, 160))
+                        for item in summary.repeated_phrases[:3])
+    next_step = summary.recap_next_step
+    if not next_step:
+        phrase = (summary.practice_points[0].corrected if summary.practice_points else
+                  summary.repeated_phrases[0].phrase if summary.repeated_phrases else "")
+        next_step = copy["next_phrase"].format(phrase=_fragment(phrase, 100)) if phrase else (
+            copy["next_hint"]
+        )
+    tail = copy["next"] + "\n" + _fragment(next_step, 240)
+    body = "\n\n".join(sections)
+    return body[:3800 - len(tail) - 2].rstrip() + "\n\n" + tail
 
 
 def _keyboard(summary: PracticeSummary, language: str) -> InlineKeyboardMarkup:
@@ -91,6 +162,7 @@ def create_practice_router(
     *,
     is_allowed: Callable[[int], Awaitable[bool]] | None = None,
     load_language: Callable[[int], Awaitable[str]] | None = None,
+    recap_service=None,
 ) -> Router:
     router = Router(name="practice_progress")
     router.message.filter(F.chat.type == "private")
@@ -131,6 +203,7 @@ def create_practice_router(
         locale: str,
         *,
         send_empty: bool = True,
+        acknowledge: Callable[[], Awaitable[None]] | None = None,
     ) -> str | None:
         copy = _COPY.get(locale, _COPY["ru"])
         request_id = str(uuid5(NAMESPACE_URL, f"finish:{message.chat.id}:{message.message_id}"))
@@ -149,9 +222,23 @@ def create_practice_router(
                 await best_effort_event(
                     session_factory, user_id, "practice_finished", str(result.session_id)
                 )
-            text = summary_text(result, locale)
             if not result.exchange_count and not send_empty:
-                return text
+                return summary_text(result, locale)
+            if acknowledge is not None:
+                await acknowledge()
+            if result.session_id is not None and recap_service is not None:
+                rating_requested = result.rating_requested
+                try:
+                    generated = await recap_service.generate(user_id, result.session_id)
+                except Exception:
+                    logger.warning("Failed to generate native practice recap")
+                    result = result.model_copy(update={"recap_status": "unavailable"})
+                else:
+                    result = generated.model_copy(update={
+                        "rating_requested": rating_requested and bool(generated.exchange_count)
+                        and generated.session_id == result.session_id,
+                    })
+            text = summary_text(result, locale)
             if result.rating_requested:
                 text += "\n\n" + copy["rating"]
             await message.answer(
@@ -174,10 +261,22 @@ def create_practice_router(
     @router.callback_query(F.data == "practice:finish", allowed)
     async def finish_button(query: CallbackQuery) -> None:
         user_id = query.from_user.id
+        acknowledged = False
+
+        async def acknowledge() -> None:
+            nonlocal acknowledged
+            acknowledged = True
+            try:
+                await query.answer()
+            except Exception:
+                logger.warning("Failed to acknowledge practice recap callback")
+
         note = await finish_message(
-            query.message, user_id, await language(user_id), send_empty=False
+            query.message, user_id, await language(user_id), send_empty=False,
+            acknowledge=acknowledge,
         )
-        await query.answer(note, show_alert=bool(note))
+        if not acknowledged:
+            await query.answer(note, show_alert=bool(note))
 
     @router.message(Command("continue"), allowed)
     async def resume(message: Message) -> None:
