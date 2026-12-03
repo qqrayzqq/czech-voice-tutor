@@ -7,11 +7,22 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from czech_tutor.integrations.deepl import TranslationLimit, TranslationUnavailable
-from czech_tutor.persistence.models import ReplyTranslation, TranslationBudget
+from czech_tutor.persistence.models import FeedbackTranslation, ReplyTranslation, TranslationBudget
 
 # Pilot allocations. Short selections also consume one share of a learner's request budget.
 GLOBAL_MONTHLY_CHARACTERS = 100_000
 USER_DAILY_UNITS = 5_000
+
+
+def _cache_target(
+    key: dict,
+) -> tuple[type[ReplyTranslation] | type[FeedbackTranslation], dict]:
+    """Keep existing reply cache keys compatible while separating review fields."""
+    key = dict(key)
+    if key.get("source_key", "reply") == "reply":
+        key.pop("source_key", None)
+        return ReplyTranslation, key
+    return FeedbackTranslation, key
 
 
 async def reserve_units(session: AsyncSession, bucket: str, units: int, limit: int) -> None:
@@ -30,15 +41,16 @@ async def reserve_units(session: AsyncSession, bucket: str, units: int, limit: i
 async def claim_translation(
     session: AsyncSession, key: dict, user_id: int, token: str, now: datetime,
 ) -> str | None:
+    cache, key = _cache_target(key)
     until = now + timedelta(minutes=1)
-    statement = insert(ReplyTranslation).values(**key, token=token, lease_until=until)
+    statement = insert(cache).values(**key, token=token, lease_until=until)
     claimed = await session.execute(statement.on_conflict_do_update(
-        index_elements=list(ReplyTranslation.__table__.primary_key),
+        index_elements=list(cache.__table__.primary_key),
         set_={"token": token, "lease_until": until},
-        where=and_(ReplyTranslation.translation.is_(None), ReplyTranslation.lease_until <= now),
-    ).returning(ReplyTranslation.token))
+        where=and_(cache.translation.is_(None), cache.lease_until <= now),
+    ).returning(cache.token))
     if claimed.scalar_one_or_none() is None:
-        existing = await session.execute(select(ReplyTranslation.translation).filter_by(**key))
+        existing = await session.execute(select(cache.translation).filter_by(**key))
         cached = existing.scalar_one_or_none()
         if cached is None:
             raise TranslationUnavailable
@@ -50,8 +62,9 @@ async def claim_translation(
 
 
 async def save_translation(session: AsyncSession, key: dict, token: str, text: str) -> bool:
+    cache, key = _cache_target(key)
     saved = await session.execute(
-        update(ReplyTranslation).filter_by(**key, token=token).values(translation=text)
-        .returning(ReplyTranslation.token)
+        update(cache).filter_by(**key, token=token).values(translation=text)
+        .returning(cache.token)
     )
     return saved.scalar_one_or_none() is not None

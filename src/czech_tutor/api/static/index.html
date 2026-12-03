@@ -71,6 +71,10 @@
           </button>
         </div>
 
+        <div id="translation-help" class="translation-help" hidden>
+          <p id="translation-hint">Нажми на чешское слово в ответе, исправлении или подсказке, чтобы увидеть перевод. Зажми слово и протяни до последнего, чтобы выделить фразу.</p>
+          <p id="translation-keys">Стрелки выбирают слово, Shift со стрелками выделяет фразу, Enter открывает перевод.</p>
+        </div>
         <section id="corrections-panel" role="tabpanel" aria-labelledby="corrections-tab" tabindex="0">
           <div id="correction-summary" class="section-heading"><h2>Как сказать точнее</h2></div>
           <p id="explanation-language" class="explanation-language" hidden></p>
@@ -87,22 +91,20 @@
         <section id="reply-panel" role="tabpanel" aria-labelledby="reply-tab" tabindex="0" hidden>
           <article class="reply-card"><p id="reply-text" lang="cs"></p><p id="reply-empty" class="reply-empty" hidden>В этом ответе нет сохранённого текста.</p></article>
           <div id="reply-translation" class="reply-translation" hidden>
-            <p id="translation-hint">Нажми на слово для перевода. Чтобы выделить фразу, зажми первое слово и протяни до последнего.</p>
-            <p id="translation-keys">Стрелки выбирают слово, Shift со стрелками выделяет фразу, Enter открывает перевод.</p>
             <button id="translate-reply" type="button">Перевести весь ответ</button>
           </div>
-          <div class="translation-rail">
-            <aside id="translation-sheet" class="translation-sheet" aria-label="Перевод" hidden>
-              <button id="translation-handle" type="button" aria-label="Поднять перевод" title="Поднять перевод"></button>
-              <div class="translation-sheet-copy">
-                <p id="translation-source" lang="cs"></p>
-                <p id="translation-status" role="status"></p>
-                <p id="translation-result" aria-live="polite" hidden></p>
-              </div>
-              <button id="translation-close" type="button" aria-label="Закрыть перевод"><span aria-hidden="true">×</span></button>
-            </aside>
-          </div>
         </section>
+        <div class="translation-rail">
+          <aside id="translation-sheet" class="translation-sheet" aria-label="Перевод" hidden>
+            <button id="translation-handle" type="button" aria-label="Поднять перевод" title="Поднять перевод"></button>
+            <div class="translation-sheet-copy">
+              <p id="translation-source" lang="cs"></p>
+              <p id="translation-status" role="status"></p>
+              <p id="translation-result" aria-live="polite" hidden></p>
+            </div>
+            <button id="translation-close" type="button" aria-label="Закрыть перевод"><span aria-hidden="true">×</span></button>
+          </aside>
+        </div>
 
       </section>
 

@@ -16,6 +16,10 @@ class SentenceRange(BaseModel):
 
 class TranslationSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    source: str = Field(
+        default="reply", max_length=64,
+        pattern=r"^(reply|note|correction\.\d+\.(original|corrected|explanation))$",
+    )
     start: int | None = Field(default=None, ge=0)
     end: int | None = Field(default=None, gt=0)
 

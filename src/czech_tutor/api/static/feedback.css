@@ -88,8 +88,9 @@
   font-size: .875rem;
   line-height: 1.55;
 }
-#translation-keys, #reply-panel:has(.translation-word:focus-visible) #translation-hint { display: none; }
-#reply-panel:has(.translation-word:focus-visible) #translation-keys { display: block; }
+.translation-help { margin: 14px 0 20px; }
+#translation-keys, #feedback:has(.translation-word:focus-visible) #translation-hint { display: none; }
+#feedback:has(.translation-word:focus-visible) #translation-keys { display: block; }
 .translation-word:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 #translate-reply, #translation-close {
   border: 1px solid var(--line);
@@ -105,7 +106,7 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-#reply-text.translation-enabled {
+.translation-enabled {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -124,11 +125,11 @@
   #translate-reply:hover, #translation-close:hover { background-color: var(--green-soft); }
 }
 
-#reply-panel {
+#feedback {
   --sheet-max-height: 48vh;
   --sheet-max-height: min(48dvh, 24rem);
 }
-#reply-panel:has(#translation-sheet:not([hidden])) {
+#feedback:has(#translation-sheet:not([hidden])) > [role="tabpanel"]:not([hidden]) {
   padding-bottom: var(--translation-sheet-height, var(--sheet-max-height));
 }
 .translation-rail {

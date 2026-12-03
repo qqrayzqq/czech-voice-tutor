@@ -54,7 +54,7 @@ function syncTabHistory(index) {
 }
 
 function activateTab(index, focus = false) {
-  if (index !== 1) closeTranslation?.();
+  closeTranslation?.();
   tabs.forEach((tab, position) => {
     const selected = index === position;
     tab.setAttribute('aria-selected', String(selected));
@@ -75,6 +75,7 @@ function activateTab(index, focus = false) {
 function renderFeedback(feedback) {
   currentFeedback = feedback;
   const { status, errors, advice, showNote } = feedbackPresentation(feedback);
+  const translationElements = [];
   function renderCards(items, id, isAdvice) {
     const list = byId(id);
     list.replaceChildren();
@@ -86,9 +87,16 @@ function renderFeedback(feedback) {
       card.querySelector('.original .phrase-label').textContent = t('БЫЛО');
       card.querySelector('.corrected .phrase-label').textContent = t('ЛУЧШЕ');
       card.querySelector('.explanation-label').textContent = t('Почему так');
-      card.querySelector('.original p').textContent = correction.original;
-      card.querySelector('.corrected p').textContent = correction.corrected;
-      card.querySelector('.explanation p').textContent = correction.explanation_ru;
+      const index = feedback.corrections.indexOf(correction);
+      for (const [field, text] of [
+        ['original', correction.original], ['corrected', correction.corrected],
+        ['explanation', correction.explanation_ru],
+      ]) {
+        const element = card.querySelector(`.${field} p`);
+        element.textContent = text;
+        translationElements.push({ element, text, source: `correction.${index}.${field}`,
+          latinOnly: field === 'explanation' });
+      }
       card.querySelector('.explanation p').lang = feedback.feedback_language || 'ru';
       list.append(card);
     });
@@ -112,12 +120,15 @@ function renderFeedback(feedback) {
   }
   byId('reply-text').textContent = feedback.reply_cs;
   byId('reply-empty').hidden = Boolean(feedback.reply_cs.trim());
-  if (feedback.reply_cs.trim() && (demo || feedback.translation_available)) {
-    closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo });
-  }
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
   byId('note-card').hidden = !showNote;
+  if (showNote) translationElements.push({ element: byId('note-text'), text: feedback.note_ru,
+    source: 'note', latinOnly: true });
+  if (demo || feedback.translation_available) {
+    closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo,
+      elements: translationElements });
+  }
   const explanationLanguage = feedback.feedback_language || 'ru';
   byId('explanation-language').textContent = t(explanationLanguage === 'uk'
     ? 'Язык сохранённого объяснения: украинский' : 'Язык сохранённого объяснения: русский');

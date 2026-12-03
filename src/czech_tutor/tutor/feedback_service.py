@@ -7,6 +7,17 @@ from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.schemas import Correction, ReplyFeedback
 
 
+def translation_texts(feedback: ReplyFeedback) -> dict[str, str]:
+    """Resolve source identifiers against the saved, owner-checked feedback."""
+    texts = {"reply": feedback.reply_cs, "note": feedback.note_ru}
+    for index, correction in enumerate(feedback.corrections):
+        prefix = f"correction.{index}."
+        texts[prefix + "original"] = correction.original
+        texts[prefix + "corrected"] = correction.corrected
+        texts[prefix + "explanation"] = correction.explanation_ru
+    return texts
+
+
 async def load_reply_feedback(
     session: AsyncSession,
     reply_id: int,

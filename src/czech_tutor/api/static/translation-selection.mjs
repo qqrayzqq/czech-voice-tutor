@@ -2,7 +2,7 @@ const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:[’'‐‑-][\p{L}\p{N}][\p{L}\p
 const HOLD_MS = 340;
 const SCROLL_SLOP = 8;
 
-function renderWords(original, text, sentences) {
+function renderWords(original, text, sentences, latinOnly) {
   const doc = original.ownerDocument;
   const chars = [...text];
   const fragment = doc.createDocumentFragment();
@@ -15,19 +15,29 @@ function renderWords(original, text, sentences) {
     const line = chars.slice(sentence.start, sentence.end).join('');
     let offset = sentence.start;
     let last = 0;
+    let region = sentence;
     for (const match of line.matchAll(WORD)) {
       const gap = line.slice(last, match.index);
       fragment.append(gap);
       offset += [...gap].length;
+      const end = offset + [...match[0]].length;
+      if (latinOnly && !/\p{Script=Latin}/u.test(match[0])) {
+        fragment.append(match[0]);
+        offset = end;
+        last = match.index + match[0].length;
+        // A phrase drag must not cross native-language explanation words.
+        region = { ...sentence };
+        continue;
+      }
       const element = doc.createElement('span');
+      if (latinOnly) element.lang = 'cs';
       element.className = 'translation-word';
       element.dataset.word = String(words.length);
       element.tabIndex = -1;
       element.setAttribute('role', 'button');
       element.textContent = match[0];
       fragment.append(element);
-      const end = offset + [...match[0]].length;
-      words.push({ element, start: offset, end, sentence });
+      words.push({ element, start: offset, end, sentence: region });
       offset = end;
       last = match.index + match[0].length;
     }
@@ -39,9 +49,9 @@ function renderWords(original, text, sentences) {
   return words;
 }
 
-export function bindTranslationSelection(original, text, sentences, onSelect) {
+export function bindTranslationSelection(original, text, sentences, onSelect, { latinOnly = false } = {}) {
   const doc = original.ownerDocument;
-  const words = renderWords(original, text, sentences);
+  const words = renderWords(original, text, sentences, latinOnly);
   if (!words.length) return { clear() {}, cancel() {}, focus() {} };
   original.classList.add('translation-enabled');
   original.setAttribute('role', 'group');

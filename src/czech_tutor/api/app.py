@@ -24,7 +24,7 @@ from czech_tutor.persistence.connection import (
 from czech_tutor.telegram.bootstrap import create_dispatcher
 from czech_tutor.telegram.menu import set_command_menu
 from czech_tutor.tutor.errors import StorageError
-from czech_tutor.tutor.feedback_service import load_reply_feedback
+from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
 from czech_tutor.tutor.profile_service import (
     load_profile,
     load_profile_usage,
@@ -107,10 +107,13 @@ def create_app() -> FastAPI:
         if feedback is None:
             raise HTTPException(404, detail="Reply not found.")
         settings = getattr(request.app.state, "settings", None)
-        if getattr(settings, "deepl_api_key", None) and feedback.reply_cs.strip():
+        if getattr(settings, "deepl_api_key", None):
             return feedback.model_copy(update={
                 "translation_available": True,
                 "translation_sentences": sentence_ranges(feedback.reply_cs),
+                "translation_sources": {key: sentence_ranges(text)
+                                        for key, text in translation_texts(feedback).items()
+                                        if text.strip()},
             })
         return feedback
 

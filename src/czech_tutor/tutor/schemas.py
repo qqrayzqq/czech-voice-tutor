@@ -113,6 +113,7 @@ class ReplyFeedback(BaseModel):
     interface_language: Literal["ru", "uk"] = "ru"
     translation_available: bool = False
     translation_sentences: list[SentenceRange] = Field(default_factory=list)
+    translation_sources: dict[str, list[SentenceRange]] = Field(default_factory=dict)
 
 
 class ProfileUsage(BaseModel):
