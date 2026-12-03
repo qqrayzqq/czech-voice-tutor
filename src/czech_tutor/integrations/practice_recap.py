@@ -16,7 +16,7 @@ from czech_tutor.integrations.openai_chat import (
 )
 from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_openai_receipt
 from czech_tutor.tutor.errors import LLMError
-from czech_tutor.tutor.practice_schemas import PracticeRecapContent
+from czech_tutor.tutor.practice_schemas import PracticeRecapContent, RecapPhrase
 
 MAX_RECAP_PAYLOAD_BYTES = 32768
 logger = logging.getLogger(__name__)
@@ -178,12 +178,26 @@ def _validate_source_ids(recap: PracticeRecapContent, supplied: set[int]) -> Non
             raise RecapSourceValidationError("unsupplied_source")
 
 
+def _phrase_has_exact_source(phrase: RecapPhrase, supplied: dict[int, dict]) -> bool:
+    return any(
+        phrase.phrase_cs in text
+        for source_id in phrase.source_ids
+        for turn in (supplied[source_id],)
+        for text in (
+            turn["user_text"],
+            turn["assistant_text"],
+            *(str(item.get("corrected", "")) for item in turn.get("corrections", [])),
+        )
+    )
+
+
 def validate_recap_sources(recap: PracticeRecapContent, turns: list[dict]) -> None:
     supplied = {turn["source_message_id"]: turn for turn in turns}
     _validate_source_ids(recap, set(supplied))
     for text in [
         *(item.text for item in recap.topics),
         *(item.text for item in recap.successes),
+        *(item.meaning for item in recap.phrases),
         recap.next_step,
     ]:
         if _OVERCLAIM.search(text) or _GENERIC_PRAISE.search(text):
@@ -200,17 +214,7 @@ def validate_recap_sources(recap: PracticeRecapContent, turns: list[dict]) -> No
         if not any(_clean_learner_quote(success.quote_cs, turn, turns) for turn in sources):
             raise RecapSourceValidationError("disputed_or_copied_quote")
     for phrase in recap.phrases:
-        sources = [supplied[source_id] for source_id in phrase.source_ids]
-        texts = [
-            text
-            for turn in sources
-            for text in (
-                turn["user_text"],
-                turn["assistant_text"],
-                *(str(item.get("corrected", "")) for item in turn.get("corrections", [])),
-            )
-        ]
-        if not any(phrase.phrase_cs in text for text in texts):
+        if not _phrase_has_exact_source(phrase, supplied):
             raise RecapSourceValidationError("inexact_phrase")
 
 
@@ -284,19 +288,36 @@ async def generate_practice_recap(
         if set(PracticeRecapContent.model_fields) - recap.model_fields_set:
             raise ValueError("Recap response omits required fields")
         stage, reason = "sources", "invalid_sources"
+        supplied = {turn["source_message_id"]: turn for turn in turns}
+        _validate_source_ids(recap, set(supplied))
         discarded = 0
         if recap.successes and not any(
             turn["evaluated"] and not turn["voice_input"] for turn in turns
         ):
-            _validate_source_ids(recap, {turn["source_message_id"] for turn in turns})
             discarded = len(recap.successes)
             recap = recap.model_copy(update={"successes": []})
-        validate_recap_sources(recap, turns)
+        discarded_phrases = 0
+        try:
+            validate_recap_sources(recap, turns)
+        except RecapSourceValidationError as error:
+            if error.reason != "inexact_phrase":
+                raise
+            phrases = [
+                phrase for phrase in recap.phrases if _phrase_has_exact_source(phrase, supplied)
+            ]
+            discarded_phrases = len(recap.phrases) - len(phrases)
+            recap = recap.model_copy(update={"phrases": phrases})
+            validate_recap_sources(recap, turns)
         if discarded:
             logger.warning(
                 "Practice recap degraded stage=sources reason=no_typed_achievements "
                 "discarded_successes=%s",
                 discarded,
+            )
+        if discarded_phrases:
+            logger.warning(
+                "Practice recap degraded stage=sources reason=inexact_phrase discarded_phrases=%s",
+                discarded_phrases,
             )
         return recap
     except (ValueError, KeyError, TypeError, IndexError, UnicodeError) as error:

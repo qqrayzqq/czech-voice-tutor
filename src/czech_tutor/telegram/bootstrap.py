@@ -1,4 +1,5 @@
 import logging
+import re
 
 import httpx
 from aiogram import Dispatcher
@@ -6,7 +7,7 @@ from aiogram.filters import ExceptionTypeFilter
 from aiogram.types import ErrorEvent
 from aiogram.types import Message as TelegramMessage
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.config import Settings
@@ -54,6 +55,30 @@ from czech_tutor.tutor.voice_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _log_storage_error(error: BaseException) -> None:
+    cause = error
+    visited: set[int] = set()
+    invalidated: bool | str = "unknown"
+    while id(cause) not in visited:
+        visited.add(id(cause))
+        if isinstance(cause, DBAPIError):
+            invalidated = cause.connection_invalidated
+            cause = cause.orig
+            break
+        nested = cause.__cause__ or cause.__context__
+        if nested is None or id(nested) in visited:
+            break
+        cause = nested
+    sqlstate = getattr(cause, "sqlstate", None)
+    if not isinstance(sqlstate, str) or re.fullmatch(r"[A-Z0-9]{5}", sqlstate) is None:
+        sqlstate = "unknown"
+    logger.warning(
+        "Pilot storage is unavailable stage=dispatcher error_class=%s cause_class=%s "
+        "sqlstate=%s connection_invalidated=%s",
+        type(error).__name__, type(cause).__name__, sqlstate, invalidated,
+    )
 
 
 def create_dispatcher(
@@ -415,7 +440,7 @@ def create_dispatcher(
 
         @dispatcher.errors(ExceptionTypeFilter(SQLAlchemyError, StorageError))
         async def pilot_storage_error(event: ErrorEvent) -> bool:
-            logger.warning('Pilot storage is unavailable')
+            _log_storage_error(event.exception)
             message = event.update.message
             if message is None and event.update.callback_query is not None:
                 message = event.update.callback_query.message

@@ -27,6 +27,7 @@ def create_database_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(
         url,
         connect_args={"connect_timeout": 10},
+        pool_pre_ping=True,
     )
 
 
