@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 _DESCRIPTIONS = {
     "profile": ("Профиль и настройки", "Профіль і налаштування"),
     "usage": ("Оставшиеся квоты и время пополнения", "Залишок квот і час поповнення"),
+    "finish": ("Итоги практики на сегодня", "Підсумки практики на сьогодні"),
     "reset": ("Начать новый разговор", "Почати новий діалог"),
     "voice": ("Вернуться к последнему голосовому", "Повернутися до останнього голосового"),
     "delete_history": (
@@ -48,6 +49,7 @@ def command_list(
         names.append("profile")
     if pilot_enabled:
         names.append("usage")
+        names.append("finish")
     names.append("reset")
     if voice_enabled:
         names.append("voice")

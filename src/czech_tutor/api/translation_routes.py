@@ -11,6 +11,7 @@ from czech_tutor.integrations.deepl import TranslationLimit, TranslationUnavaila
 from czech_tutor.persistence.translations import claim_translation, save_translation
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
+from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.translation import TranslatedReply, TranslationSelection, resolve_selection
 
 router = APIRouter()
@@ -53,6 +54,11 @@ async def translate_reply(
             async with state.session_factory.begin() as session:
                 if not await save_translation(session, key, token, cached):
                     raise TranslationUnavailable
+        await best_effort_event(
+            state.session_factory, user_id, "translation_requested",
+            f"reply:{reply_id}:{selection.source}:{datetime.now(UTC).date().isoformat()}",
+            reply_id=reply_id,
+        )
         return TranslatedReply(translation=cached, language=language)
     except TranslationLimit:
         raise HTTPException(429, detail="Translation limit reached.") from None

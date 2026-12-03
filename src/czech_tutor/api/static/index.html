@@ -11,6 +11,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./feedback.css">
+  <link rel="stylesheet" href="./pilot.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./app.js"></script>
 </head>
@@ -95,6 +96,22 @@
             <button id="translate-reply" type="button">Перевести весь ответ</button>
           </div>
         </section>
+        <details id="pilot-report" class="pilot-details" hidden>
+          <summary>Сообщить о проблеме</summary>
+          <div class="pilot-body">
+            <form id="pilot-report-form">
+              <label>Что пошло не так?<select name="kind">
+                <option value="correction">Спорное исправление</option><option value="hint">Непонятная подсказка</option>
+                <option value="translation">Проблема с переводом</option><option value="voice">Проблема с голосом</option>
+                <option value="interface">Неудобство интерфейса</option>
+              </select></label>
+              <label>Комментарий. Необязательно.<textarea name="comment" maxlength="1000" rows="3"></textarea></label>
+              <p class="pilot-note">Нужный ответ прикрепится автоматически. Обращение увидит автор проекта.</p>
+              <div class="pilot-actions"><button type="submit">Отправить сообщение</button></div>
+              <p id="pilot-report-status" class="pilot-status" role="status" aria-live="polite"></p>
+            </form>
+          </div>
+        </details>
         <div class="translation-rail">
           <aside id="translation-sheet" class="translation-sheet" aria-label="Перевод" hidden>
             <button id="translation-handle" type="button" aria-label="Поднять перевод" title="Потяни панель или нажми, чтобы переместить"><span>Поднять</span></button>

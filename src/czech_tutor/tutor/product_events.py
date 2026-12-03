@@ -1,0 +1,168 @@
+"""Small, deduplicated pilot counters; never store conversation text here."""
+
+import re
+from datetime import UTC, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from czech_tutor.persistence.models import Conversation, Message, User
+from czech_tutor.persistence.models.engagement import ProductEvent
+
+EventName = Literal[
+    "reply_delivered",
+    "practice_started",
+    "practice_finished",
+    "feedback_opened",
+    "translation_requested",
+    "quota_reached",
+    "report_submitted",
+    "reminder_sent",
+    "reminder_opened",
+]
+EVENT_NAMES = frozenset(EventName.__args__)
+_KEY = re.compile(r"[a-zA-Z0-9:_.-]{1,128}\Z")
+
+
+class ClientEventCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: Literal["feedback_opened", "translation_requested", "reminder_opened"]
+    reply_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
+    source: str = Field(
+        default="reply",
+        max_length=80,
+        pattern=r"^(reply|note|correction\.\d+\.(original|corrected|explanation))$",
+    )
+    reminder_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{24}$")
+
+    @model_validator(mode="after")
+    def validate_context(self):
+        if self.name == "reminder_opened":
+            if self.reminder_token is None or self.reply_id is not None or self.source != "reply":
+                raise ValueError("Reminder events require only a delivery token.")
+        elif self.reply_id is None or self.reminder_token is not None:
+            raise ValueError("Reply events require a reply identifier.")
+        if self.name == "feedback_opened" and self.source != "reply":
+            raise ValueError("Feedback events do not accept a translation source.")
+        return self
+
+
+async def owned_delivered_reply(session: AsyncSession, user_id: int, reply_id: int) -> bool:
+    statement = (
+        select(Message.id)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(
+            Conversation.telegram_user_id == user_id,
+            Message.id == reply_id,
+            Message.role == "assistant",
+            Message.telegram_chat_id == user_id,
+            Message.telegram_message_id.is_not(None),
+        )
+    )
+    return (await session.execute(statement)).scalar_one_or_none() is not None
+
+
+async def record_product_event(
+    session: AsyncSession,
+    user_id: int,
+    name: EventName,
+    key: str,
+    *,
+    reply_id: int | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """Record one fact in the caller's short transaction; safe to replay."""
+    if name not in EVENT_NAMES or not _KEY.fullmatch(key):
+        raise ValueError("Invalid product event identity.")
+    # Acquire the FK parent before a deduplication index row. Native controls may
+    # already hold this learner FOR UPDATE; inserting first would invert that order.
+    owner = (
+        await session.execute(
+            select(User.telegram_user_id)
+            .where(User.telegram_user_id == user_id)
+            .with_for_update(read=True, key_share=True)
+        )
+    ).scalar_one_or_none()
+    if owner is None:
+        return False
+    if reply_id is not None and not await owned_delivered_reply(session, user_id, reply_id):
+        return False
+    result = await session.execute(
+        insert(ProductEvent)
+        .values(
+            user_id=user_id,
+            name=name,
+            key=key,
+            reply_id=reply_id,
+            created_at=now or datetime.now(UTC),
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "name", "key"])
+        .returning(ProductEvent.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
+async def record_client_event(
+    session: AsyncSession,
+    user_id: int,
+    command: ClientEventCommand,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Resolve client references and derive bounded identities on the server."""
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    if command.name == "reminder_opened":
+        from czech_tutor.persistence.models.reminder import ReminderDelivery
+
+        delivery = (
+            await session.execute(
+                select(ReminderDelivery).where(
+                    ReminderDelivery.user_id == user_id,
+                    ReminderDelivery.token == command.reminder_token,
+                    ReminderDelivery.state == "sent",
+                )
+            )
+        ).scalar_one_or_none()
+        if delivery is None:
+            return False
+        return await record_product_event(
+            session, user_id, command.name, command.reminder_token, now=now
+        )
+    if not await owned_delivered_reply(session, user_id, command.reply_id):
+        return False
+    if command.name == "translation_requested":
+        from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
+
+        feedback = await load_reply_feedback(session, command.reply_id, user_id)
+        if feedback is None or not translation_texts(feedback).get(command.source, "").strip():
+            return False
+    key = f"reply:{command.reply_id}:{command.source}:{now.date().isoformat()}"
+    return await record_product_event(
+        session, user_id, command.name, key, reply_id=command.reply_id, now=now
+    )
+
+
+async def event_totals(
+    session: AsyncSession,
+    start: datetime,
+    end: datetime,
+    *,
+    excluded_user_ids: frozenset[int] = frozenset(),
+) -> dict[str, dict[str, int]]:
+    """Private admin helper: counts only, without identities or lesson content."""
+    statement = (
+        select(ProductEvent.name, func.count(), func.count(func.distinct(ProductEvent.user_id)))
+        .where(
+            ProductEvent.created_at >= start,
+            ProductEvent.created_at < end,
+            ProductEvent.user_id.not_in(excluded_user_ids),
+        )
+        .group_by(ProductEvent.name)
+    )
+    return {
+        name: {"events": events, "users": users}
+        for name, events, users in (await session.execute(statement)).all()
+    }

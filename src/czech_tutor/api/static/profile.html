@@ -11,6 +11,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./profile.css">
+  <link rel="stylesheet" href="./pilot.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./profile.js"></script>
 </head>
@@ -108,6 +109,48 @@
         </section>
           </section>
           <section id="panel-settings" hidden>
+            <details id="pilot-goal" class="pilot-details">
+              <summary>Цель практики</summary>
+              <div class="pilot-body">
+                <p class="pilot-note">Какие разговоры тебе сейчас нужнее? Цель можно поменять.</p>
+                <form id="pilot-goal-form" hidden>
+                  <label for="pilot-goal-select">Хочу потренировать</label>
+                  <select id="pilot-goal-select" name="goal">
+                    <option value="general">Разные темы</option><option value="work">Разговоры на работе</option>
+                    <option value="daily">Повседневные дела</option><option value="health">Общение с врачом</option>
+                    <option value="confidence">Уверенность в разговоре</option>
+                  </select>
+                  <div class="pilot-actions"><button type="submit">Сохранить цель</button></div>
+                </form>
+                <p id="pilot-goal-status" class="pilot-status" role="status" aria-live="polite"></p>
+                <div class="pilot-actions"><button id="pilot-goal-retry" type="button">Загрузить настройки</button></div>
+              </div>
+            </details>
+            <details id="pilot-reminders" class="pilot-details">
+              <summary>Напоминания о практике</summary>
+              <div class="pilot-body">
+                <p class="pilot-note">Только по твоему желанию. Не больше одного в день; если уже позанимался, напоминание пропустим.</p>
+                <p id="pilot-reminders-unavailable" class="pilot-note" hidden>Напоминания пока недоступны. Можно вернуться к практике в любое время.</p>
+                <form id="pilot-reminders-form" hidden>
+                  <label class="pilot-toggle"><input name="enabled" type="checkbox" role="switch">Напоминать о практике</label>
+                  <fieldset><legend>Дни недели</legend><div class="pilot-days">
+                    <label class="pilot-day"><input name="day" type="checkbox" value="0">Пн</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="1">Вт</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="2">Ср</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="3">Чт</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="4">Пт</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="5">Сб</label>
+                    <label class="pilot-day"><input name="day" type="checkbox" value="6">Вс</label>
+                  </div></fieldset>
+                  <label>Примерно в это время<input name="time" type="time" min="08:00" max="20:30" required></label>
+                  <label>Часовой пояс<select name="timezone"><option value="Europe/Prague">Прага</option><option value="Europe/Kyiv">Киев</option></select></label>
+                  <p class="pilot-note">Может прийти немного позже выбранного времени. Ночью не пишем.</p>
+                  <div class="pilot-actions"><button type="submit">Сохранить напоминания</button></div>
+                </form>
+                <div class="pilot-actions"><button id="pilot-reminders-pause" type="button" hidden>Пауза на неделю</button><button id="pilot-reminders-retry" type="button">Загрузить настройки</button></div>
+                <p id="pilot-reminders-status" class="pilot-status" role="status" aria-live="polite"></p>
+              </div>
+            </details>
             <p id="profile-live-notice" class="settings-note" hidden>Изменения сохраняются автоматически.</p>
             <section class="profile-card" aria-labelledby="interface-language-title">
           <fieldset id="locale-fieldset">
@@ -153,6 +196,30 @@
         </section>
           </section>
           <section id="panel-practice" hidden>
+            <details id="pilot-summary" class="pilot-details">
+              <summary>Моя практика</summary>
+              <div class="pilot-body">
+                <p id="pilot-summary-count"></p>
+                <p id="pilot-summary-excerpt" class="pilot-excerpt" lang="cs" hidden></p>
+                <ul id="pilot-summary-evidence" class="pilot-evidence"></ul>
+                <p id="pilot-summary-note" class="pilot-note" hidden></p>
+                <div class="pilot-actions">
+                  <button id="pilot-resume" type="button" hidden>Продолжить в чате</button>
+                  <button id="pilot-finish" type="button" hidden>Закончить на сегодня</button>
+                  <button id="pilot-summary-retry" type="button">Обновить итоги</button>
+                </div>
+                <div id="pilot-rating" hidden>
+                  <form id="pilot-rating-form">
+                    <label>Получилось потренировать то, что хотелось?
+                      <select name="value"><option value="yes">Да</option><option value="partly">Частично</option><option value="no">Нет</option></select>
+                    </label>
+                    <label>Что можно улучшить? Необязательно.<textarea name="comment" maxlength="500" rows="2"></textarea></label>
+                    <div class="pilot-actions"><button type="submit">Отправить отзыв</button></div>
+                  </form>
+                </div>
+                <p id="pilot-summary-status" class="pilot-status" role="status" aria-live="polite"></p>
+              </div>
+            </details>
             <article class="conversation-card" aria-labelledby="practice-title">
               <h2 id="practice-title">С чего начнём?</h2>
               <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>

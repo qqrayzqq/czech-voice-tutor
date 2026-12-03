@@ -22,6 +22,7 @@ from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
+from czech_tutor.tutor.practice_progress import load_goal, practice_goal_instruction
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
@@ -103,6 +104,8 @@ async def process_text_message(
                 text,
             )
             if message_id is not None:
+                goal = await load_goal(session, telegram_user_id)
+                practice_instruction = practice_goal_instruction(goal.goal if goal else 'general')
                 clarification = await get_latest_clarification(session, conversation.id, message_id)
                 conversation_id = conversation.id
                 await abandon_clarification_draft(session, telegram_user_id)
@@ -144,6 +147,7 @@ async def process_text_message(
     if not history:
         replacement_target_id = 0
     system_prompt = build_system_prompt(language_level, answer_length, interface_language)
+    system_prompt += practice_instruction
     if clarification is not None:
         system_prompt += (
             "\nPrevious clarification context is the final history pair. Its user text "

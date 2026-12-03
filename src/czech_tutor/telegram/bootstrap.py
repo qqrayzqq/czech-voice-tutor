@@ -17,6 +17,9 @@ from czech_tutor.telegram.access_handlers import create_access_router
 from czech_tutor.telegram.handlers import create_router
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
+from czech_tutor.telegram.pilot_admin_handlers import create_pilot_admin_router
+from czech_tutor.telegram.practice_handlers import create_practice_router
+from czech_tutor.telegram.reminder_handlers import create_reminder_router
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions
 from czech_tutor.telegram.request_guard import RequestGuardActions
 from czech_tutor.telegram.usage_handlers import create_usage_router
@@ -27,6 +30,7 @@ from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
 from czech_tutor.tutor.memory_service import MemoryService
+from czech_tutor.tutor.pilot_activity import track_quota_limit, track_reply_delivery
 from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.request_guard import acquire_request, release_request
 from czech_tutor.tutor.reset_service import reset_conversation_context
@@ -111,6 +115,7 @@ def create_dispatcher(
             telegram_chat_id=telegram_chat_id,
             telegram_message_id=telegram_message_id,
         )
+        await track_reply_delivery(session_factory, reply_id)
         if usage_guard is not None:
             async with session_factory.begin() as session:
                 owner = (await session.execute(select(Conversation.telegram_user_id)
@@ -380,6 +385,18 @@ def create_dispatcher(
     )
     preferences = ChatPreferences(session_factory)
     dispatcher = Dispatcher()
+    dispatcher.include_router(create_pilot_admin_router(
+        session_factory, admin_user_ids=settings.admin_user_ids,
+    ))
+    dispatcher.include_router(create_practice_router(
+        session_factory, settings.allowed_user_ids,
+        is_allowed=access.is_allowed if access is not None else None,
+        load_language=load_language,
+    ))
+    dispatcher.include_router(create_reminder_router(
+        session_factory, settings.allowed_user_ids,
+        access_service=access, usage_guard=usage_guard,
+    ))
     if usage_guard is not None and access is not None:
         dispatcher['usage_guard'] = usage_guard
         dispatcher['access_service'] = access
@@ -446,6 +463,10 @@ def create_dispatcher(
             reset_context=reset_context,
             request_guard=RequestGuardActions(
                 acquire_processing, release_processing,
+                on_limit=lambda user_id, reason: track_quota_limit(
+                    session_factory, user_id, reason,
+                ),
+                mini_app_url=settings.mini_app_url,
                 read_language=preferences.language,
                 after_release=memory_service.compact if memory_service is not None else None,
                 **({'budget_warnings': usage_guard.take_budget_warnings,

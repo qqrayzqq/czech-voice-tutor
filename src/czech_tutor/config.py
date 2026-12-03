@@ -45,6 +45,7 @@ class Settings:
     pilot_monthly_budget_micro: int = 12_000_000
     memory_enabled: bool = False
     deepl_api_key: str | None = field(default=None, repr=False)
+    reminder_cron_secret: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -132,6 +133,9 @@ class Settings:
             raise ConfigurationError("MEMORY_ENABLED must be true or false.")
         if memory_enabled == "true" and pilot_enabled != "true":
             raise ConfigurationError("MEMORY_ENABLED requires PILOT_ENABLED and budget accounting.")
+        reminder_secret = os.environ.get("CRON_SECRET", "").strip() or None
+        if reminder_secret is not None and not 16 <= len(reminder_secret) <= 256:
+            raise ConfigurationError("CRON_SECRET must contain 16-256 characters.")
 
         return cls(
             bot_token=token,
@@ -139,6 +143,7 @@ class Settings:
             openai_api_key=openai_api_key,
             open_router_api_key=open_router_api_key,
             database_url=database_url,
+            reminder_cron_secret=reminder_secret,
             mini_app_url=mini_app_url,
             webhook_secret=webhook_secret,
             soniox_api_key=soniox_api_key,

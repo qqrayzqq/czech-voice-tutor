@@ -1,0 +1,25 @@
+.pilot-details { margin: 18px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.pilot-details > summary { min-height: 48px; padding: 14px 16px; cursor: pointer; color: var(--ink); font-weight: 600; }
+.pilot-details > summary::marker { color: var(--green); }
+.pilot-details > summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 12px; }
+.pilot-body { padding: 0 16px 16px; }
+.pilot-body p { margin: 10px 0; }
+.pilot-body .pilot-note { color: var(--muted); font-size: 13px; }
+.pilot-body label:not(.pilot-day) { display: block; margin-top: 12px; }
+.pilot-body :is(select, input[type="time"], textarea) { display: block; width: 100%; max-width: 100%; min-height: 44px; margin: 6px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font: inherit; }
+.pilot-body textarea { resize: vertical; }
+.pilot-body :is(input, select, textarea):focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.pilot-body input[type="checkbox"] { accent-color: var(--green); width: 18px; height: 18px; flex: 0 0 auto; }
+.pilot-body fieldset { border: 0; margin: 12px 0; padding: 0; min-width: 0; }
+.pilot-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.pilot-day { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 8px; }
+.pilot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pilot-actions :is(button,a), .pilot-body > button { min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 9px; color: var(--green); background: var(--surface); text-decoration: none; font-weight: 600; }
+.pilot-actions button[type="submit"], .pilot-body > button[type="submit"] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.pilot-body button:disabled { opacity: .6; cursor: default; }
+.pilot-status { min-height: 1.6em; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.pilot-status.is-error { color: var(--red); }
+.pilot-evidence { margin: 12px 0; padding-left: 20px; overflow-wrap: anywhere; }
+.pilot-excerpt { border-left: 2px solid var(--line); padding-left: 12px; overflow-wrap: anywhere; color: var(--muted); }
+.pilot-body .pilot-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+@media (max-width: 360px) { .pilot-body { padding-inline: 12px; } .pilot-actions > * { flex: 1 1 auto; text-align: center; } }

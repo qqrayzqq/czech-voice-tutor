@@ -6,9 +6,10 @@ from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from czech_tutor.telegram.localization import ui
+from czech_tutor.telegram.menu import mini_app_page
 from czech_tutor.tutor.usage_policy import UsageLimitError, UsageSnapshot
 from czech_tutor.tutor.usage_service import UsageGuard
 
@@ -64,6 +65,26 @@ def limit_text(error: UsageLimitError, language: str) -> str:
     if error.retry_at is not None:
         text += '\n' + copy['reset'].format(time=_time(error.retry_at))
     return text
+
+
+def limit_keyboard(
+    error: UsageLimitError, language: str, mini_app_url: str | None = None,
+) -> InlineKeyboardMarkup | None:
+    if error.reason != 'llm_quota':
+        return None
+    ukrainian = language == 'uk'
+    rows = [[InlineKeyboardButton(
+        text='Підсумки практики' if ukrainian else 'Итоги практики',
+        callback_data='practice:finish',
+    )]]
+    if mini_app_url:
+        url = mini_app_page(mini_app_url, 'profile.html')
+        url += ('?lang=uk' if ukrainian else '') + '#settings'
+        rows.append([InlineKeyboardButton(
+            text='Нагадування' if ukrainian else 'Напоминания',
+            web_app=WebAppInfo(url=url),
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def snapshot_text(snapshot: UsageSnapshot, language: str) -> str:

@@ -1,0 +1,28 @@
+export class PilotError extends Error {
+  constructor(code) { super(code); this.name = 'PilotError'; this.code = code; }
+}
+
+export async function pilotRequest(path, initData, {
+  method = 'GET', body, fetchImpl = globalThis.fetch, timeout = 12000,
+} = {}) {
+  if (!initData) throw new PilotError('unauthorized');
+  if (!/^\/(goal|reminders(?:\/snooze)?|summary|finish|rating|resume)$/.test(path)
+    && !/^\/api\/replies\/[1-9]\d*\/report$/.test(path) && path !== '/api/events') {
+    throw new PilotError('invalid-request');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetchImpl(path.startsWith('/api/') ? path : `/api/practice${path}`, {
+      method, headers: { 'X-Telegram-Init-Data': initData, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}), signal: controller.signal,
+      cache: 'no-store', credentials: 'omit', redirect: 'error',
+    });
+    if (!response.ok) throw new PilotError({ 401: 'unauthorized', 403: 'unauthorized', 404: 'not-found', 409: 'conflict', 422: 'invalid-request', 429: 'limit' }[response.status] || 'unavailable');
+    try { return await response.json(); }
+    catch { throw new PilotError('invalid-response'); }
+  } catch (error) {
+    if (error instanceof PilotError) throw error;
+    throw new PilotError(controller.signal.aborted ? 'timeout' : 'network');
+  } finally { clearTimeout(timer); }
+}

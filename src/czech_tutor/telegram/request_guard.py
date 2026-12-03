@@ -13,13 +13,14 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
-from czech_tutor.telegram.usage_handlers import limit_text
+from czech_tutor.telegram.usage_handlers import limit_keyboard, limit_text
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.request_guard import REQUEST_TIMEOUT_SECONDS, RequestClaim
 from czech_tutor.tutor.usage_policy import BudgetWarning, UsageLimitError
 
 logger = logging.getLogger(__name__)
 BUDGET_WARNING_SECONDS = 3
+LIMIT_EVENT_SECONDS = 1
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,8 @@ class RequestGuardActions:
     admin_user_ids: frozenset[int] = frozenset()
     after_release: Callable[[int], Awaitable[object]] | None = None
     read_language: Callable[[int, str], Awaitable[str]] | None = None
+    on_limit: Callable[[int, str], Awaitable[object]] | None = None
+    mini_app_url: str | None = None
 
     async def language(self, user_id: int, code: str | None = None) -> str:
         fallback = telegram_language(code)
@@ -46,7 +49,10 @@ async def _notify(event: Message | CallbackQuery, key: str, language: str) -> No
         logger.warning("Failed to send request guard notification")
 
 
-async def _notify_limit(event: Message | CallbackQuery, error: UsageLimitError, language: str):
+async def _notify_limit(
+    event: Message | CallbackQuery, error: UsageLimitError, language: str,
+    mini_app_url: str | None = None,
+):
     if isinstance(event, CallbackQuery):
         try:
             await event.answer()
@@ -57,9 +63,20 @@ async def _notify_limit(event: Message | CallbackQuery, error: UsageLimitError, 
         message = event
     try:
         if isinstance(message, Message):
-            await message.answer(limit_text(error, language), parse_mode=None)
+            await message.answer(limit_text(error, language), parse_mode=None,
+                                 reply_markup=limit_keyboard(error, language, mini_app_url))
     except Exception:
         logger.warning('Failed to send usage limit notification')
+
+
+async def _record_limit(actions: RequestGuardActions, user_id: int, reason: str) -> None:
+    if actions.on_limit is None:
+        return
+    try:
+        async with asyncio.timeout(LIMIT_EVENT_SECONDS):
+            await actions.on_limit(user_id, reason)
+    except Exception:
+        logger.warning('Failed to record usage limit event')
 
 
 async def _release(actions: RequestGuardActions, user_id: int, token: str) -> bool:
@@ -151,7 +168,8 @@ class RequestGuardMiddleware(BaseMiddleware):
             claim = await self.actions.acquire(user.id, user.username, request_key)
         except UsageLimitError as error:
             locale = await self.actions.language(user.id, user.language_code)
-            await _notify_limit(event, error, locale)
+            await _notify_limit(event, error, locale, self.actions.mini_app_url)
+            await _record_limit(self.actions, user.id, error.reason)
             return None
         except (StorageError, SQLAlchemyError):
             locale = await self.actions.language(user.id, user.language_code)
@@ -173,7 +191,9 @@ class RequestGuardMiddleware(BaseMiddleware):
                 async with deadline:
                     return await handler(event, data)
             except UsageLimitError as error:
-                await _notify_limit(event, error, claim.interface_language)
+                await _notify_limit(event, error, claim.interface_language,
+                                    self.actions.mini_app_url)
+                await _record_limit(self.actions, user.id, error.reason)
                 return None
             except SQLAlchemyError:
                 logger.warning('Usage storage is unavailable')

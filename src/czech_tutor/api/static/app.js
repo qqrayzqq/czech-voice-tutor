@@ -1,5 +1,6 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
+import { initializePilotReport } from './pilot-report.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
 import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
 
@@ -74,6 +75,7 @@ function activateTab(index, focus = false) {
 
 function renderFeedback(feedback) {
   currentFeedback = feedback;
+  initializePilotReport({ replyId: feedback.reply_id, initData: telegram?.initData, demo });
   const { status, errors, advice, showNote } = feedbackPresentation(feedback);
   const translationElements = [];
   function renderCards(items, id, isAdvice) {

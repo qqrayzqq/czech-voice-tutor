@@ -1,6 +1,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path as FilePath
 from typing import Annotated
 
@@ -13,7 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id, verify_telegram_webhook
+from czech_tutor.api.engagement_routes import router as engagement_router
 from czech_tutor.api.practice_routes import router as practice_router
+from czech_tutor.api.progress_routes import router as progress_router
+from czech_tutor.api.reminder_routes import router as reminder_router
 from czech_tutor.api.translation_routes import router as translation_router
 from czech_tutor.api.voice_routes import router as voice_router
 from czech_tutor.config import Settings
@@ -25,6 +29,7 @@ from czech_tutor.telegram.bootstrap import create_dispatcher
 from czech_tutor.telegram.menu import set_command_menu
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
+from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.profile_service import (
     load_profile,
     load_profile_usage,
@@ -78,6 +83,9 @@ def create_app() -> FastAPI:
     app.include_router(voice_router)
     app.include_router(practice_router)
     app.include_router(translation_router)
+    app.include_router(engagement_router)
+    app.include_router(progress_router)
+    app.include_router(reminder_router)
     app.mount(
         "/mini-app",
         StaticFiles(directory=FilePath(__file__).resolve().parent / "static", html=True),
@@ -106,6 +114,10 @@ def create_app() -> FastAPI:
             )
         if feedback is None:
             raise HTTPException(404, detail="Reply not found.")
+        await best_effort_event(
+            session_factory, telegram_user_id, "feedback_opened",
+            f"reply:{reply_id}:reply:{datetime.now(UTC).date().isoformat()}", reply_id=reply_id,
+        )
         settings = getattr(request.app.state, "settings", None)
         if getattr(settings, "deepl_api_key", None):
             return feedback.model_copy(update={
