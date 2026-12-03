@@ -23,6 +23,8 @@ _COPY = {
     "ru": {
         "request": "Новая заявка в пилот от {name} (ID {id}).",
         "admit": "Допустить",
+        "start_hint": "Чтобы начать, отправь /start или нажми кнопку ниже.",
+        "start_button": "Выбрать язык",
         "welcome": (
             "🇨🇿 Доступ к тестированию Czech Voice Tutor открыт!\n\n"
             "Спасибо, что помогаешь мне проверить проект. Здесь можно говорить по-чешски "
@@ -54,6 +56,8 @@ _COPY = {
     "uk": {
         "request": "Нова заявка на участь у пілоті від {name} (ID {id}).",
         "admit": "Надати доступ",
+        "start_hint": "Щоб почати, надішли /start або натисни кнопку нижче.",
+        "start_button": "Обрати мову",
         "welcome": (
             "🇨🇿 Доступ до тестування Czech Voice Tutor відкрито!\n\n"
             "Дякую, що допомагаєш мені випробувати цей проєкт. Тут можна розповісти "
@@ -179,6 +183,12 @@ def create_access_router(
             reply_markup=choice_keyboard(LANGUAGES, 2), parse_mode=None,
         )
 
+    @router.callback_query(F.data == "pilot_start")
+    async def open_start(callback: CallbackQuery) -> None:
+        await callback.answer()
+        if isinstance(callback.message, Message):
+            await start(callback.message)
+
     @router.message(F.text.in_(set(LANGUAGES)), denied)
     async def request(message: Message) -> None:
         user = message.from_user
@@ -282,5 +292,21 @@ def create_access_router(
             status = await service.revoke(message.from_user.id, target)
         statuses = _ADMIN_STATUS_UK if await language(message) == "uk" else _ADMIN_STATUS
         await message.answer(statuses[status], parse_mode=None)
+
+    @router.message(denied)
+    async def suggest_start(message: Message) -> None:
+        locale = await read_language(message.from_user.id, "") if read_language else ""
+        if locale in _COPY:
+            text = _COPY[locale]["start_hint"]
+            label = _COPY[locale]["start_button"]
+        else:
+            text = _COPY["uk"]["start_hint"] + "\n\n" + _COPY["ru"]["start_hint"]
+            label = "Обрати мову / Выбрать язык"
+        await message.answer(
+            text, parse_mode=None,
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text=label, callback_data="pilot_start"),
+            ]]),
+        )
 
     return router
