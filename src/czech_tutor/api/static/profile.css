@@ -68,13 +68,12 @@
 .settings-note { margin: 0 0 18px; color: var(--muted); font-size: 0.8125rem; }
 .account-app .primary-button { display: inline-flex; gap: 10px; justify-content: center; align-items: center; min-height: 48px; border-radius: 10px; border: 1px solid var(--green); background: var(--green); color: var(--button-text); padding: 12px 18px; font-size: 0.875rem; font-weight: 550; text-decoration: none; box-shadow: none; }
 .account-app .primary-button:disabled { opacity: .6; cursor: default; }
-.conversation-card { padding: 22px; border-radius: 16px; background: var(--green-soft); border: 1px solid var(--line); }
-.conversation-icon, .contact-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: var(--surface); color: var(--green); margin-bottom: 18px; }
-.conversation-icon .icon, .contact-icon .icon { width: 24px; height: 24px; }
-.conversation-card h2 { margin: 0 0 12px; font-size: 1.6875rem; font-weight: 600; letter-spacing: -.045em; line-height: 1.25; max-width: 16ch; }
-.conversation-card > p { margin: 0 0 24px; font-size: 0.9375rem; color: var(--muted); max-width: 48ch; }
+.conversation-card { padding: 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.contact-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: var(--surface); color: var(--green); margin-bottom: 18px; }
+.contact-icon .icon { width: 24px; height: 24px; }
+.conversation-card h2 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.4; }
+.conversation-card > p { margin: 0 0 16px; font-size: 0.875rem; color: var(--muted); max-width: 48ch; line-height: 1.6; }
 .conversation-card .primary-button { width: 100%; }
-.conversation-card .practice-hint { font-size: 0.75rem; margin: 12px 0 0; }
 .section-title { margin: 28px 0 14px; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
 .upcoming-features, .help-links { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .upcoming-feature, .help-row { display: flex; align-items: center; gap: 12px; min-height: 92px; padding: 16px 18px; }
@@ -120,17 +119,20 @@
 .app-nav-item[aria-current="page"] { color: var(--green); background: var(--green-soft); }
 .account-app a:active, .account-app button:active, .level-option:active .level-option-body { opacity: .75; }
 .context-return { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 12px; color: var(--green); font-size: 0.8125rem; text-decoration: none; }
-.practice-starters { min-width: 0; border: 0; padding: 0; margin: 0 0 16px; }
-.practice-starters legend { padding: 0; font-size: 1rem; font-weight: 600; }
-.practice-starters > p { font-size: 0.8125rem; color: var(--muted); margin: 6px 0 12px; line-height: 1.6; }
+.practice-starters { min-width: 0; }
 .starter-options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .starter-option, .starter-copy { min-height: 44px; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; color: var(--ink); background: var(--surface); font-size: 0.8125rem; cursor: pointer; }
+.starter-option { padding-inline: 10px; }
 .starter-option[aria-pressed="true"] { color: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
-.starter-label { display: block; color: var(--muted); font-size: 0.75rem; margin-bottom: 6px; }
-.starter-phrase { display: block; box-sizing: border-box; width: 100%; min-height: 5.5em; resize: vertical; border: 1px solid var(--line); border-radius: 9px; padding: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.875rem; line-height: 1.6; }
-.starter-copy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 8px; color: var(--green); }
+.starter-preview { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
+.starter-preview summary { min-height: 44px; padding-block: 10px; color: var(--muted); font-size: 0.8125rem; line-height: 1.6; cursor: pointer; border-radius: 6px; }
+.starter-preview summary::marker { color: var(--green); }
+.starter-preview summary:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.starter-phrase { display: block; box-sizing: border-box; width: 100%; min-height: 4.75em; resize: vertical; border: 1px solid var(--line); border-radius: 9px; padding: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 1rem; line-height: 1.6; }
+.starter-copy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; color: var(--green); }
 .starter-copy:disabled { opacity: .6; cursor: default; }
 .practice-starters .starter-status { min-height: 1.6em; margin: 8px 0 0; font-size: 0.75rem; }
+.practice-starters .starter-status:empty { min-height: 0; margin: 0; }
 .account-app :is(.level-option-body, .usage-resource, .starter-option, .app-nav-item, .primary-button, .help-row) { overflow-wrap: anywhere; }
 .account-app :is(.starter-option, .starter-copy, .primary-button, .context-return):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .account-app .primary-button > .icon, .context-return > .icon { flex-shrink: 0; }
@@ -143,7 +145,7 @@
   .account-app .level-option-body { min-height: 145px; }
   .account-app .language-options .level-option-body { min-height: 52px; }
   .account-app .length-option-body { min-height: 100px; }
-  .conversation-card { padding: 36px; }
+  .conversation-card { padding: 24px; }
   .app-nav-item { font-size: 0.75rem; flex-direction: row; gap: 10px; }
 }
 @media (max-width: 360px) {

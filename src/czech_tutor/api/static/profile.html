@@ -153,27 +153,24 @@
         </section>
           </section>
           <section id="panel-practice" hidden>
-            <article class="conversation-card">
-              <span class="conversation-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#mic"/></svg></span>
-              <h2>Поговорим по-чешски?</h2>
-              <p>Расскажи о своём дне или разыграй ситуацию из жизни. Бот поддержит разговор и поможет с ошибками.</p>
-              <fieldset class="practice-starters" aria-describedby="starter-help">
-                <legend>С чего начнём?</legend>
-                <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>
+            <article class="conversation-card" aria-labelledby="practice-title">
+              <h2 id="practice-title">С чего начнём?</h2>
+              <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>
+              <div class="practice-starters">
                 <div class="starter-options" role="group" aria-label="Тема разговора">
                   <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
                   <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
-                  <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">Бытовая ситуация</button>
+                  <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">В кафе</button>
                 </div>
-                <label class="starter-label" for="starter-phrase">Стартовая реплика</label>
-                <textarea id="starter-phrase" class="starter-phrase" lang="cs" readonly rows="3" spellcheck="false"></textarea>
-                <button id="starter-start" class="primary-button" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
+                <button id="starter-start" class="primary-button" type="button" aria-describedby="starter-help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
                 <p id="starter-start-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
-                <button id="starter-copy" class="starter-copy" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать реплику</button>
-                <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
-              </fieldset>
-              <button id="practice-chat" class="primary-button" type="button"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg>Продолжить в Telegram<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></button>
-              <p id="practice-browser-hint" class="practice-hint" hidden>Разговор проходит в чате с ботом. Открой мини-приложение в Telegram, чтобы продолжить.</p>
+                <details class="starter-preview">
+                  <summary id="starter-preview-title">Фраза для чата</summary>
+                  <textarea id="starter-phrase" class="starter-phrase" lang="cs" aria-labelledby="starter-preview-title" readonly rows="3" spellcheck="false"></textarea>
+                  <button id="starter-copy" class="starter-copy" type="button" aria-label="Скопировать фразу"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать</button>
+                  <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                </details>
+              </div>
             </article>
             <h2 class="section-title">Другие способы практики</h2>
             <div class="upcoming-features">

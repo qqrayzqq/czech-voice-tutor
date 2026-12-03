@@ -62,6 +62,7 @@ export function initializePracticeStarters({
   const requestIds = new Map();
   const sentTopics = new Set();
   let startMessage = '';
+  let startFailed = false;
 
   function render() {
     for (const key of Object.keys(practiceStarters)) {
@@ -71,7 +72,8 @@ export function initializePracticeStarters({
     phrase.value = practiceStarters[selected];
     copy.disabled = copying || starting;
     start.disabled = starting || sent || (!startPractice && !demo);
-    byId('starter-start-label').textContent = t(starting ? 'Начинаем…' : 'Начать разговор');
+    byId('starter-start-label').textContent = t(starting ? 'Начинаем…' : sent ? 'Разговор начат'
+      : startFailed ? 'Попробовать ещё раз' : 'Начать разговор');
     startStatus.textContent = t(startMessage);
     const messages = {
       copying: 'Копируем…',
@@ -90,6 +92,7 @@ export function initializePracticeStarters({
       sent = sentTopics.has(key);
       requestId = requestIds.get(key) ?? null;
       startMessage = '';
+      startFailed = false;
       render();
     });
   }
@@ -118,7 +121,9 @@ export function initializePracticeStarters({
       return;
     }
     starting = true;
-    startMessage = 'Готовим первый вопрос. Он появится в чате.';
+    result = '';
+    startFailed = false;
+    startMessage = 'Бот готовит первый ответ…';
     render();
     try {
       requestId ||= makeRequestId();
@@ -128,6 +133,7 @@ export function initializePracticeStarters({
       sentTopics.add(selected);
       startMessage = 'Разговор начат. Вернись в чат с ботом.';
     } catch (error) {
+      startFailed = true;
       startMessage = error.code === 'unauthorized'
         ? 'Открой профиль заново из чата с ботом.'
         : 'Проверь чат с ботом. Если ответа нет, попробуй ещё раз.';

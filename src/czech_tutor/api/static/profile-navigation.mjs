@@ -93,13 +93,6 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
   };
   if (telegram?.initData) telegram.BackButton?.onClick(back);
 
-  const chat = byId('practice-chat');
-  const canOpenChat = Boolean(telegram?.initData && typeof telegram.close === 'function');
-  chat.disabled = !canOpenChat;
-  byId('practice-browser-hint').hidden = canOpenChat;
-  chat.addEventListener('click', () => {
-    if (canOpenChat) telegram.close();
-  });
   const unsubscribe = onLanguageChange(render);
   window.addEventListener('pagehide', event => {
     remember();
