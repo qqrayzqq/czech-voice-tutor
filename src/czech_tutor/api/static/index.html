@@ -11,6 +11,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./feedback.css">
+  <link rel="stylesheet" href="./feedback-transcript.css">
   <link rel="stylesheet" href="./pilot.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./app.js"></script>
@@ -78,6 +79,7 @@
           <p id="translation-keys">Стрелки выбирают слово, Shift со стрелками выделяет фразу, Enter открывает перевод.</p>
         </div>
         <section id="corrections-panel" role="tabpanel" aria-labelledby="corrections-tab" tabindex="0">
+          <section id="source-transcript" hidden></section>
           <div id="correction-summary" class="section-heading"><h2>Как сказать точнее</h2></div>
           <p id="explanation-language" class="explanation-language" hidden></p>
           <div id="correction-list" class="correction-list"></div>

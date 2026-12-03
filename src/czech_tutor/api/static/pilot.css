@@ -48,6 +48,14 @@
 .pilot-status { min-height: 1.6em; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .pilot-status:empty { min-height: 0; margin-block: 0; }
 .pilot-status.is-error { color: var(--red); }
+#pilot-report .pilot-report-success { display: grid; grid-template-columns: 40px minmax(0,1fr); align-items: start; gap: 12px; padding: 14px; border: 1px solid var(--green); border-radius: 10px; background: var(--green-soft); color: var(--ink); }
+#pilot-report .pilot-report-success[hidden] { display: none; }
+#pilot-report .pilot-report-check { box-sizing: border-box; width: 40px; height: 40px; padding: 8px; border-radius: 50%; background: var(--surface); color: var(--green); stroke-width: 2; }
+#pilot-report .pilot-report-success-copy { min-width: 0; }
+#pilot-report .pilot-report-success-copy strong { display: block; color: var(--green); font-size: 16px; font-weight: 600; }
+#pilot-report .pilot-report-success-copy p { margin: 4px 0 0; font-size: 14px; line-height: 1.6; }
+#pilot-report .pilot-report-again { grid-column: 1/-1; justify-self: start; min-height: 44px; max-width: 100%; padding: 10px 13px; border: 1px solid var(--green); border-radius: 8px; background: var(--surface); color: var(--green); font: inherit; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+@media (hover: hover) { #pilot-report .pilot-report-again:hover { background: var(--page); } }
 .recap-state { padding: 4px 0 8px; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .recap-state:empty { display: none; }
 .recap-state.is-generating { color: var(--green); }

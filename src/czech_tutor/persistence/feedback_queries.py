@@ -1,7 +1,34 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from czech_tutor.persistence.models import Conversation, Message, MessageCorrection
+from czech_tutor.persistence.models import Conversation, Message, MessageCorrection, VoiceJob
+
+
+async def get_feedback_source(
+    session: AsyncSession, reply_id: int, telegram_user_id: int,
+) -> tuple[str, bool] | None:
+    """Return only the owned input actually assessed for this reply."""
+    source = aliased(Message)
+    voice = select(VoiceJob.id).where(
+        VoiceJob.source_message_id == source.id,
+        VoiceJob.telegram_user_id == telegram_user_id,
+    ).exists()
+    result = await session.execute(
+        select(source.text, voice)
+        .select_from(Message)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .join(source, source.id == Message.reply_to_message_id)
+        .where(
+            Message.id == reply_id,
+            Message.role == "assistant",
+            Conversation.telegram_user_id == telegram_user_id,
+            source.conversation_id == Message.conversation_id,
+            source.role == "user",
+        )
+    )
+    row = result.one_or_none()
+    return (row[0], bool(row[1])) if row is not None else None
 
 
 async def get_reply_for_user(

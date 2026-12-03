@@ -102,6 +102,8 @@ class ReplyFeedback(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     reply_id: int
+    source_text: str = ""
+    source_type: Literal["text", "voice"] | None = None
     reply_cs: str
     note_ru: str
     corrections: list[Correction]

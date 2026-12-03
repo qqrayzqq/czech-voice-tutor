@@ -1,6 +1,7 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
 import { initializePilotReport } from './pilot-report.mjs';
+import { renderSourceTranscript } from './feedback-transcript.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
 import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
 
@@ -14,15 +15,18 @@ const panels = [byId('corrections-panel'), byId('reply-panel')];
 let pending = false;
 let currentFeedback = null;
 let closeTranslation;
+let reportController;
 
 const demoFeedback = {
   reply_id: 1,
+  source_type: 'voice',
+  source_text: 'Včera jsem šel do obchodě s můj kamarád. Koupil jsem tři jablko.',
   reply_cs: demoTranslation.reply,
   note_ru: 'Предлог do отвечает на вопрос «куда?» и требует родительного падежа. После s в значении «вместе с» нужен творительный.',
   corrections: [
-    { original: 'do obchodě', corrected: 'do obchodu', explanation_ru: 'После предлога do нужен родительный падеж: do obchodu. Форма obchodě — местный падеж: v obchodě («в магазине»).' },
-    { original: 's můj kamarád', corrected: 's mým kamarádem', explanation_ru: '«С кем?» — творительный падеж. Меняются оба слова: můj → mým, kamarád → kamarádem.' },
-    { original: 'tři jablko', corrected: 'tři jablka', explanation_ru: 'После tři здесь нужна форма множественного числа: jablka. В сочетании koupil jsem tři jablka это винительный падеж, совпадающий по форме с именительным.' },
+    { kind: 'error', original: 'do obchodě', corrected: 'do obchodu', explanation_ru: 'После предлога do нужен родительный падеж: do obchodu. Форма obchodě — местный падеж: v obchodě («в магазине»).' },
+    { kind: 'error', original: 's můj kamarád', corrected: 's mým kamarádem', explanation_ru: '«С кем?» — творительный падеж. Меняются оба слова: můj → mým, kamarád → kamarádem.' },
+    { kind: 'error', original: 'tři jablko', corrected: 'tři jablka', explanation_ru: 'После tři здесь нужна форма множественного числа: jablka. В сочетании koupil jsem tři jablka это винительный падеж, совпадающий по форме с именительным.' },
   ],
 };
 
@@ -56,6 +60,7 @@ function syncTabHistory(index) {
 
 function activateTab(index, focus = false) {
   closeTranslation?.();
+  reportController?.setView(index === 0 ? 'corrections' : 'reply');
   tabs.forEach((tab, position) => {
     const selected = index === position;
     tab.setAttribute('aria-selected', String(selected));
@@ -75,7 +80,8 @@ function activateTab(index, focus = false) {
 
 function renderFeedback(feedback) {
   currentFeedback = feedback;
-  initializePilotReport({ replyId: feedback.reply_id, initData: telegram?.initData, demo });
+  reportController = initializePilotReport({ replyId: feedback.reply_id, initData: telegram?.initData, demo });
+  renderSourceTranscript(byId('source-transcript'), feedback);
   const { status, errors, advice, showNote } = feedbackPresentation(feedback);
   const translationElements = [];
   function renderCards(items, id, isAdvice) {

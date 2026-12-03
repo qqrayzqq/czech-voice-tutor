@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.integrations.openai_chat import PayloadLimitError
 from czech_tutor.integrations.practice_recap import (
+    RecapValidationError,
     build_recap_payload,
     generate_practice_recap,
     validate_recap_sources,
@@ -364,23 +365,29 @@ class RecapService:
 
     async def generate(self, user_id: int, session_id: int) -> PracticeSummary:
         slot = generation_token = None
+        stage = "access"
         try:
             async with asyncio.timeout(self.timeout_seconds):
                 if not await self.has_access(user_id):
                     return PracticeSummary()
+                stage = "cache_read"
                 existing = await self._read(user_id, session_id)
                 if existing.session_id is None or existing.recap_status != "not_requested":
                     return existing
                 if self.guard is None or not self.api_key:
                     return existing.model_copy(update={"recap_status": "unavailable"})
+                stage = "slot"
                 slot = await self.guard.acquire_recap_slot(user_id, f"session:{session_id}")
                 if slot is None:
                     return existing.model_copy(update={"recap_status": "unavailable"})
+                stage = "claim"
                 snapshot, generation_token = await self._claim(user_id, session_id)
+                stage = "submit"
                 if snapshot is None or not await self._submitted(snapshot, generation_token):
                     return await self._read(user_id, session_id)
                 # The submitted boundary commits before budget admission/provider I/O. Any
                 # ambiguous outcome remains non-retryable, including process cancellation.
+                stage = "provider"
                 result = await generate_metered_reply(
                     generate_practice_recap,
                     self.guard,
@@ -394,17 +401,33 @@ class RecapService:
                     usage_purpose="recap",
                     usage_failure_timeout_seconds=2,
                 )
+                stage = "access"
                 if not await self.has_access(user_id):
                     await self._failed(user_id, session_id, generation_token)
                     return PracticeSummary()
+                stage = "complete"
                 await self._complete(snapshot, generation_token, result)
+                stage = "cache_read"
                 return await self._read(user_id, session_id)
         except asyncio.CancelledError:
             if generation_token is not None:
                 await self._failed(user_id, session_id, generation_token)
             raise
-        except Exception:
-            logger.warning("Practice recap generation failed")
+        except Exception as error:
+            reason = "deadline_exceeded" if isinstance(error, TimeoutError) else "unexpected_error"
+            error_class = type(error).__name__
+            schema_issues = "-"
+            if isinstance(error, RecapValidationError):
+                stage, reason, error_class = error.stage, error.reason, error.error_class
+                schema_issues = ",".join(error.schema_issues) or "-"
+            logger.warning(
+                "Practice recap generation failed stage=%s error_class=%s reason=%s "
+                "schema_issues=%s",
+                stage,
+                error_class,
+                reason,
+                schema_issues,
+            )
             if generation_token is not None:
                 await self._failed(user_id, session_id, generation_token)
             try:

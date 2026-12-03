@@ -19,6 +19,8 @@ export function parseReplyId(search) {
 function validateFeedback(data, replyId) {
   if (!data || data.reply_id !== replyId || typeof data.reply_cs !== 'string'
     || typeof data.note_ru !== 'string' || !Array.isArray(data.corrections)
+    || (data.source_text !== undefined && typeof data.source_text !== 'string')
+    || (data.source_type !== undefined && data.source_type !== null && !['text', 'voice'].includes(data.source_type))
     || (data.feedback_status !== undefined && !['evaluated', 'not_evaluated', 'clarification', 'superseded'].includes(data.feedback_status))
     || (data.feedback_language !== undefined && !['ru', 'uk'].includes(data.feedback_language))
     || (data.interface_language !== undefined && !['ru', 'uk'].includes(data.interface_language))
