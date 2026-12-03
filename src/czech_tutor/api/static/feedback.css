@@ -84,20 +84,21 @@
 #translation-hint, #translation-keys {
   flex: 1 1 16rem;
   margin: 0;
-  color: var(--muted);
+  color: var(--ink);
   font-size: .875rem;
   line-height: 1.55;
 }
-.translation-help { margin: 14px 0 20px; }
+.translation-help { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 20px; padding: 12px; border-radius: 10px; background: var(--green-soft); }
+.translation-help > .icon { width: 18px; height: 18px; margin-top: 2px; color: var(--green); }
 #translation-keys, #feedback:has(.translation-word:focus-visible) #translation-hint { display: none; }
 #feedback:has(.translation-word:focus-visible) #translation-keys { display: block; }
 .translation-word:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-#translate-reply, #translation-close {
+#translate-reply, #translation-close, #translation-retry {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--green);
 }
-#translate-reply {
+#translate-reply, #translation-retry {
   min-height: 44px;
   max-width: 100%;
   padding: 8px 14px;
@@ -106,6 +107,7 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+#translation-retry { margin-top: 12px; }
 .translation-enabled {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -122,7 +124,7 @@
 .translation-word.is-selected { color: var(--on-green); background-color: var(--green); }
 @media (hover: hover) {
   .translation-word:hover { text-decoration: underline; text-underline-offset: .15em; }
-  #translate-reply:hover, #translation-close:hover { background-color: var(--green-soft); }
+  #translate-reply:hover, #translation-close:hover, #translation-retry:hover { background-color: var(--green-soft); }
 }
 
 #feedback {
@@ -163,9 +165,13 @@
   grid-area: 1 / 1 / 2 / -1;
   justify-self: center;
   align-self: stretch;
-  width: min(45%, 140px);
-  display: grid;
-  place-items: center;
+  width: min(55%, 160px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -176,7 +182,8 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-#translation-handle::before { content: ''; width: 40px; height: 5px; background: currentColor; border-radius: 6px; }
+#translation-handle::before { content: ''; width: 32px; height: 3px; background: currentColor; border-radius: 6px; }
+#translation-handle span { font-size: .75rem; line-height: 1.3; }
 #translation-handle:active { cursor: grabbing; color: var(--green); }
 .translation-sheet-copy {
   grid-area: 2 / 1 / 3 / -1;

@@ -17,7 +17,9 @@ export function bindSheetPosition(sheet, handle) {
   function label() {
     const action = t(position < .5 ? 'Поднять перевод' : 'Опустить перевод');
     handle.setAttribute('aria-label', action);
-    handle.title = action;
+    handle.title = t('Потяни панель или нажми, чтобы переместить');
+    const caption = handle.querySelector?.('span');
+    if (caption) caption.textContent = t(position < .5 ? 'Поднять' : 'Опустить');
   }
 
   function finish() {
@@ -84,5 +86,6 @@ export function bindSheetPosition(sheet, handle) {
     }
     suppressClick = false;
   });
+  label();
   return cancel;
 }

@@ -9,7 +9,7 @@
   --line: #dce2d9;
   --green: #296046;
   --green-soft: #e7eee2;
-  --red: #a65d56;
+  --red: #a05a53;
   --red-soft: #fcf1ed;
   --note: #f0f2e8;
   --shadow: 0 6px 28px #233f2c04;
@@ -215,7 +215,7 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .response-mode-help { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .preference-status { min-height: 20px; margin: 14px 0 0; color: var(--muted); font-size: 11px; }
 .preference-status.is-confirmed { color: var(--green); }
-.inline-retry { color: inherit; background: transparent; border: 0; padding: 10px 0 3px; min-height: 36px; text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
+.inline-retry { color: inherit; background: transparent; border: 0; padding: 10px 0; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
 .profile-footnote { color: var(--muted); font-size: 12px; line-height: 1.8; text-align: center; margin: 20px 12px 0; }
 .form-message { display: flex; align-items: flex-start; gap: 9px; border-radius: 10px; padding: 13px 15px; margin-top: 15px; }
 .form-message .icon { width: 17px; height: 17px; margin-top: 1px; }

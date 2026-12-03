@@ -70,18 +70,39 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
   const source = byId('translation-source');
   const status = byId('translation-status');
   const result = byId('translation-result');
+  const retry = byId('translation-retry');
   const targets = [{ element: original, text: feedback.reply_cs, source: 'reply' }, ...elements];
   const selections = [];
   let activeTarget = null;
+  let activeRange = null;
   // The promise also covers a second tap before the first request finishes.
   const translations = new Map();
   let revision = 0;
   let wholeReply = false;
 
+  function revealWord(word) {
+    if (sheet.hidden || !word?.getBoundingClientRect) return;
+    const bounds = word.getBoundingClientRect();
+    const overlay = sheet.getBoundingClientRect();
+    if (bounds.bottom <= overlay.top - 12 || bounds.top >= overlay.bottom + 12) return;
+    const view = doc.defaultView;
+    const above = overlay.top;
+    const below = view.innerHeight - overlay.bottom;
+    view.scrollBy({ top: above >= below ? bounds.bottom - overlay.top + 12
+      : bounds.top - overlay.bottom - 12, behavior: 'instant' });
+  }
+
+  function updateSheetSpace() {
+    if (sheet.hidden) return;
+    byId('feedback').style.setProperty('--translation-sheet-height', sheet.offsetHeight + 'px');
+    if (!wholeReply) revealWord(activeTarget?.element.querySelector('.translation-word.is-selected[tabindex="0"]'));
+  }
+
   async function show(target, range) {
     const current = ++revision;
     for (const other of targets) if (other !== target) other.selection?.clear();
     activeTarget = target;
+    activeRange = range;
     const text = target.text;
     const chars = [...text];
     const excerpt = range ? chars.slice(range.start, range.end).join('') : text;
@@ -92,8 +113,10 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     status.textContent = t('Переводим…');
     result.textContent = '';
     result.hidden = true;
+    retry.hidden = true;
     sheet.hidden = false;
     sheet.querySelector('.translation-sheet-copy').scrollTop = 0;
+    updateSheetSpace();
     try {
       if (!translations.has(key)) {
         const pending = demo ? Promise.resolve(translateDemo(excerpt))
@@ -110,6 +133,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
       result.textContent = translated.translation;
       result.hidden = false;
       status.textContent = '';
+      updateSheetSpace();
     } catch (error) {
       if (current !== revision) return;
       const reasons = {
@@ -118,7 +142,10 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
         '422': 'Выдели фразу в пределах одного предложения.',
         '429': 'Лимит переводов исчерпан. Попробуй позже.',
       };
-      status.textContent = t(reasons[error.message] || 'Перевод пока недоступен. Попробуй позже.');
+      const reason = reasons[error.message];
+      status.textContent = t(reason || 'Не удалось загрузить перевод. Попробуй ещё раз.');
+      retry.hidden = Boolean(reason) || demo;
+      updateSheetSpace();
     }
   }
 
@@ -136,6 +163,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     sheet.hidden = true;
     result.textContent = '';
     status.textContent = '';
+    retry.hidden = true;
     selections.forEach(selection => selection.clear());
   }
   function dismiss() {
@@ -143,21 +171,25 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     if (wholeReply) whole.focus({ preventScroll: true });
     else activeTarget?.selection.focus();
   }
-  whole.addEventListener('click', () => {
+  whole.addEventListener('click', event => {
     selections.forEach(selection => selection.clear());
-    return show(targets[0], null);
+    const pending = show(targets[0], null);
+    if (event.detail === 0) byId('translation-handle').focus({ preventScroll: true });
+    return pending;
   });
   closeButton.addEventListener('click', dismiss);
+  retry.addEventListener('click', () => show(activeTarget, activeRange));
   doc.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !sheet.hidden) {
       event.preventDefault();
       dismiss();
     }
   });
+  doc.addEventListener('focusin', event => {
+    if (event.target.matches?.('.translation-word')) revealWord(event.target);
+  });
   if (doc.defaultView?.ResizeObserver) {
-    const observer = new doc.defaultView.ResizeObserver(() => {
-      if (!sheet.hidden) byId('feedback').style.setProperty('--translation-sheet-height', sheet.offsetHeight + 'px');
-    });
+    const observer = new doc.defaultView.ResizeObserver(updateSheetSpace);
     observer.observe(sheet);
   }
   byId('translation-help').hidden = false;
