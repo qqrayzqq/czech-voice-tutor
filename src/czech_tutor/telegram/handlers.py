@@ -135,6 +135,7 @@ def create_router(
             locale = await preferences.choose_level(
                 user.id, user.username, telegram_language(user.language_code), level,
             )
+            await refresh_menu(message, locale)
             await message.answer(
                 ui("setup_done", locale, level=level) + "\n\n" + await welcome(user.id, locale),
                 reply_markup=ReplyKeyboardRemove(), parse_mode=None,

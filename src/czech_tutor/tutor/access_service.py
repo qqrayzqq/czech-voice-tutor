@@ -39,12 +39,15 @@ class AccessService:
         return "pending" if status == "created" else status
 
     async def register_request(
-        self, user_id: int, username: str | None, *, language: str = "ru"
+        self, user_id: int, username: str | None, *, language: str = "ru",
+        update_language: bool = False,
     ) -> str:
         if user_id in self.allowed_user_ids or user_id in self.admin_user_ids:
             return "approved"
         async with self.session_factory.begin() as session:
-            await upsert_user(session, user_id, username, initial_language=language)
+            user = await upsert_user(session, user_id, username, initial_language=language)
+            if update_language:
+                user.interface_language = language
             inserted = await session.execute(
                 insert(AccessRequest)
                 .values(user_id=user_id)

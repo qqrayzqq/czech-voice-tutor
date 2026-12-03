@@ -11,7 +11,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import mini_app_page
-from czech_tutor.telegram.onboarding import LANGUAGES, choice_keyboard, telegram_language
+from czech_tutor.telegram.onboarding import LANGUAGES, LEVELS, choice_keyboard, telegram_language
 from czech_tutor.tutor.access_service import AccessService
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ _COPY = {
         ),
         "pending": (
             "Заявка отправлена. Когда администратор откроет доступ, я пришлю "
-            "кнопки выбора языка. Проверить статус можно через /start."
+            "приветствие и выбор уровня. Заново выбрать язык можно через /start."
         ),
         "revoked": (
             "Пробный доступ закрыт. /delete_history — удалить учебную историю."
@@ -64,7 +64,7 @@ _COPY = {
         ),
         "pending": (
             "Заявку надіслано. Коли адміністратор відкриє доступ, я надішлю "
-            "кнопки вибору мови. Перевірити статус можна через /start."
+            "привітання та вибір рівня. Знову вибрати мову можна через /start."
         ),
         "revoked": (
             "Пробний доступ закрито. /delete_history — видалити "
@@ -164,8 +164,8 @@ def create_access_router(
         locale = await read_language(target, "ru") if read_language else "ru"
         try:
             await bot.send_message(
-                target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_language", locale),
-                reply_markup=choice_keyboard(LANGUAGES, 2), parse_mode=None,
+                target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_level", locale),
+                reply_markup=choice_keyboard(LEVELS, 3), parse_mode=None,
             )
         except TelegramAPIError:
             logger.warning("Failed to deliver pilot approval")
@@ -173,12 +173,19 @@ def create_access_router(
         return status
 
     @router.message(CommandStart(), denied)
+    async def start(message: Message) -> None:
+        await message.answer(
+            "Обери мову інтерфейсу та пояснень.\nВыбери язык интерфейса и объяснений.",
+            reply_markup=choice_keyboard(LANGUAGES, 2), parse_mode=None,
+        )
+
+    @router.message(F.text.in_(set(LANGUAGES)), denied)
     async def request(message: Message) -> None:
         user = message.from_user
+        locale = LANGUAGES[message.text]
         status = await service.register_request(
-            user.id, user.username, language=telegram_language(user.language_code),
+            user.id, user.username, language=locale, update_language=True,
         )
-        locale = await language(message)
         text = _COPY[locale]["pending" if status == "created" else status]
         keyboard = None
         if mini_app_url:
