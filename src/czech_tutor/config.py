@@ -27,6 +27,62 @@ def _budget_micro(name: str, default: str) -> int:
 
 
 @dataclass(frozen=True)
+class MenuSettings:
+    """Only the configuration needed to register Telegram commands."""
+
+    bot_token: str = field(repr=False)
+    database_url: str = field(repr=False)
+    allowed_user_ids: frozenset[int] = frozenset()
+    admin_user_ids: frozenset[int] = frozenset()
+    mini_app_url: str | None = None
+    pilot_enabled: bool = False
+    soniox_api_key: str | None = field(default=None, repr=False)
+
+    @classmethod
+    def from_env(cls) -> "MenuSettings":
+        token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        if not token:
+            raise ConfigurationError("Set TELEGRAM_BOT_TOKEN in .env or the environment.")
+        database_url = os.environ.get("DATABASE_URL", "").strip()
+        if not database_url:
+            raise ConfigurationError("Set DATABASE_URL in .env or the environment.")
+
+        def ids(name: str) -> frozenset[int]:
+            raw = os.environ.get(name, "").strip()
+            try:
+                result = (
+                    frozenset(int(part.strip()) for part in raw.split(','))
+                    if raw else frozenset()
+                )
+                if any(value <= 0 for value in result):
+                    raise ValueError
+            except ValueError:
+                raise ConfigurationError(
+                    f"{name} must contain comma-separated positive integer IDs."
+                ) from None
+            return result
+
+        allowed, admins = ids("ALLOWED_USER_IDS"), ids("ADMIN_USER_IDS")
+        pilot = os.environ.get("PILOT_ENABLED", "false").strip().lower()
+        if pilot not in {"true", "false"}:
+            raise ConfigurationError("PILOT_ENABLED must be true or false.")
+        if pilot == "true" and not admins:
+            raise ConfigurationError("Set ADMIN_USER_IDS before enabling the pilot.")
+        mini_app_url = os.environ.get("MINI_APP_URL", "").strip() or None
+        if mini_app_url:
+            parsed = urlsplit(mini_app_url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.query or parsed.fragment:
+                raise ConfigurationError(
+                    "MINI_APP_URL must be an HTTPS URL without query parameters or a fragment."
+                )
+        return cls(
+            bot_token=token, database_url=database_url, allowed_user_ids=allowed,
+            admin_user_ids=admins, mini_app_url=mini_app_url, pilot_enabled=pilot == "true",
+            soniox_api_key=os.environ.get("SONIOX_API_KEY", "").strip() or None,
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     bot_token: str = field(repr=False)
     allowed_user_ids: frozenset[int]

@@ -17,7 +17,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from czech_tutor.config import Settings
+from czech_tutor.config import MenuSettings, Settings
 from czech_tutor.telegram.localization import ui
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ async def set_command_menu(
 
 
 async def configure_commands(
-    bot: Bot, settings: Settings, load_language: Callable[[int], Awaitable[str]],
+    bot: Bot, settings: Settings | MenuSettings, load_language: Callable[[int], Awaitable[str]],
 ) -> int:
     """One-off setup, never called on every serverless startup or tutor reply."""
     for locale in ("", "ru", "uk"):
