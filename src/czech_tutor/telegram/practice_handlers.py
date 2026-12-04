@@ -24,6 +24,7 @@ from czech_tutor.tutor.practice_progress import (
 )
 from czech_tutor.tutor.practice_schemas import PracticeSummary
 from czech_tutor.tutor.profile_service import ChatPreferences
+from czech_tutor.tutor.recap_offer import can_finish_from_message
 
 logger = logging.getLogger(__name__)
 _COPY = {
@@ -62,6 +63,7 @@ _COPY = {
         "resume_question": "Последний вопрос бота: «{excerpt}»\nМожно ответить на него в чате.",
         "resume_hint": "Напиши следующую реплику в чат — контекст разговора сохранён.",
         "missing": "Этот итог уже недоступен.",
+        "stale_offer": "Разговор уже изменился. Для нового итога отправь /finish.",
         "unavailable": "Не удалось открыть итоги. Попробуй немного позже.",
     },
     "uk": {
@@ -99,6 +101,7 @@ _COPY = {
         "resume_question": "Останнє запитання бота: «{excerpt}»\nМожна відповісти на нього в чаті.",
         "resume_hint": "Напиши наступну репліку в чат — контекст розмови збережено.",
         "missing": "Цей підсумок уже недоступний.",
+        "stale_offer": "Розмова вже змінилася. Для нового підсумку надішли /finish.",
         "unavailable": "Не вдалося відкрити підсумки. Спробуй трохи пізніше.",
     },
 }
@@ -229,12 +232,17 @@ def create_practice_router(
         locale: str,
         *,
         send_empty: bool = True,
+        check_offer: bool = False,
         acknowledge: Callable[[], Awaitable[None]] | None = None,
     ) -> str | None:
         copy = _COPY.get(locale, _COPY["ru"])
         request_id = str(uuid5(NAMESPACE_URL, f"finish:{message.chat.id}:{message.message_id}"))
         try:
             async with session_factory.begin() as session:
+                if check_offer and not await can_finish_from_message(
+                    session, user_id, message.chat.id, message.message_id,
+                ):
+                    return copy["stale_offer"]
                 result = await finish_practice(session, user_id, request_id)
                 if result.session_id is not None:
                     if not await claim_finish_notice(session, user_id, request_id):
@@ -296,7 +304,7 @@ def create_practice_router(
                 logger.warning("Failed to acknowledge practice recap callback")
 
         note = await finish_message(
-            query.message, user_id, await language(user_id), send_empty=False,
+            query.message, user_id, await language(user_id), send_empty=False, check_offer=True,
             acknowledge=acknowledge,
         )
         if not acknowledged:

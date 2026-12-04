@@ -99,5 +99,5 @@
 .recap-review + .recap-review { margin-top: 5px; border-top: 1px solid var(--line); padding-top: 9px; }
 .recap-review-pair { overflow-wrap: anywhere; }
 .recap-review-pair del { color: var(--muted); text-decoration-color: var(--muted); }
-.recap-content .recap-topic { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap-content .recap-topic { overflow-wrap: anywhere; }
 .recap-points summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 4px; }

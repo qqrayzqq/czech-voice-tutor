@@ -18,6 +18,7 @@ from czech_tutor.integrations.practice_recap import (
     RecapValidationError,
     build_recap_payload,
     generate_practice_recap,
+    sanitize_recap_successes,
     validate_recap_sources,
 )
 from czech_tutor.persistence.models import Conversation, MessageCorrection, User, VoiceJob
@@ -26,6 +27,7 @@ from czech_tutor.persistence.models.practice_recap import PracticeRecap
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.practice_progress import _turns, load_finished_summary
 from czech_tutor.tutor.practice_schemas import PracticeRecapContent, PracticeSummary
+from czech_tutor.tutor.practice_voice_evidence import voice_evidence
 from czech_tutor.tutor.usage_service import UsageGuard
 
 logger = logging.getLogger(__name__)
@@ -88,13 +90,17 @@ async def _snapshot(
     if [source.id for source, _ in pairs] != finished.source_message_ids:
         return None
     ids = list(finished.source_message_ids)
-    voice = set(
+    voice_jobs = (
         (
             await session.execute(
-                select(VoiceJob.source_message_id).where(VoiceJob.source_message_id.in_(ids))
+                select(VoiceJob)
+                .where(VoiceJob.source_message_id.in_(ids))
+                .order_by(VoiceJob.id)
+                .execution_options(populate_existing=True)
             )
-        ).scalars()
+        ).scalars().all()
     )
+    voice = {job.source_message_id: job for job in voice_jobs}
     correction_rows = (
         (
             await session.execute(
@@ -125,13 +131,43 @@ async def _snapshot(
             "reply_status": reply.feedback_status,
             "evaluated": source.feedback_status == reply.feedback_status == "evaluated",
             "voice_input": source.id in voice,
+            "voice_evidence": (
+                voice_evidence(source.text, voice[source.id])
+                if source.id in voice
+                and voice[source.id].telegram_user_id == user_id
+                and voice[source.id].telegram_chat_id == source.telegram_chat_id == user_id
+                and voice[source.id].telegram_message_id == source.telegram_message_id
+                and voice[source.id].status == "confirmed"
+                else ({"aligned": False, "uncertain_spans": []} if source.id in voice else {})
+            ),
             "corrections": corrections.get(source.id, []),
         }
         for source, reply in pairs
     ]
     fingerprint = hashlib.sha256(
         json.dumps(
-            all_turns,
+            {
+                "turns": all_turns,
+                # CAS includes current ASR facts without sending provider IDs or metadata.
+                "voice_versions": [
+                    {
+                        "id": job.id,
+                        "source_message_id": job.source_message_id,
+                        "owner": job.telegram_user_id,
+                        "chat": job.telegram_chat_id,
+                        "message": job.telegram_message_id,
+                        "status": job.status,
+                        "revision": job.revision,
+                        "transcript": job.transcript,
+                        "confirmed_text": job.confirmed_text,
+                        "asr_metadata": job.asr_metadata,
+                    }
+                    for job in voice_jobs
+                ],
+            } if voice_jobs else [
+                {key: value for key, value in turn.items() if key != "voice_evidence"}
+                for turn in all_turns
+            ],
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -209,7 +245,8 @@ def _apply(
     if row.state == "ready" and row.result is not None:
         try:
             content = PracticeRecapContent.model_validate(row.result)
-            validate_recap_sources(content, list(snapshot.turns))
+            content = sanitize_recap_successes(content, list(snapshot.turns))
+            validate_recap_sources(content, list(snapshot.turns), language=row.interface_language)
         except (ValueError, KeyError, TypeError):
             return summary.model_copy(update={"recap_status": "unavailable"})
         return summary.model_copy(
@@ -219,7 +256,11 @@ def _apply(
                 "recap_topics": content.topics,
                 "recap_successes": content.successes,
                 "recap_phrases": content.phrases,
-                "recap_next_step": content.next_step,
+                "recap_next_step": (
+                    summary.recap_next_step
+                    if summary.review_focus or summary.practice_points
+                    else content.next_step
+                ),
                 "recap_partial": snapshot.partial,
                 "recap_source_message_ids": list(snapshot.source_ids),
             }
@@ -346,7 +387,7 @@ class RecapService:
                 or not _matches(row, current)
             ):
                 return False
-            validate_recap_sources(result, list(current.turns))
+            validate_recap_sources(result, list(current.turns), language=current.language)
             row.state, row.result = "ready", result.model_dump(mode="json")
             return True
 

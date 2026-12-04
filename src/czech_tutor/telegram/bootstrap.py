@@ -2,7 +2,7 @@ import logging
 import re
 
 import httpx
-from aiogram import Dispatcher
+from aiogram import Bot, Dispatcher
 from aiogram.filters import ExceptionTypeFilter
 from aiogram.types import ErrorEvent
 from aiogram.types import Message as TelegramMessage
@@ -21,6 +21,7 @@ from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.pilot_admin_handlers import create_pilot_admin_router
 from czech_tutor.telegram.practice_handlers import create_practice_router
+from czech_tutor.telegram.recap_offer import send_recap_offer
 from czech_tutor.telegram.reminder_handlers import create_reminder_router
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions
 from czech_tutor.telegram.request_guard import RequestGuardActions
@@ -86,6 +87,8 @@ def create_dispatcher(
     settings: Settings,
     session_factory: async_sessionmaker[AsyncSession],
     client: httpx.AsyncClient,
+    *,
+    bot: Bot | None = None,
 ) -> Dispatcher:
     usage_guard = UsageGuard(session_factory, UsagePolicy(
         daily_budget_micro=settings.pilot_daily_budget_micro,
@@ -134,6 +137,10 @@ def create_dispatcher(
             **context_kwargs,
         )
 
+    async def recap_allowed(user_id: int) -> bool:
+        return (await access.is_allowed(user_id) if access is not None
+                else user_id in settings.allowed_user_ids)
+
     async def confirm_reply_sent(
         reply_id: int,
         telegram_chat_id: int,
@@ -152,6 +159,9 @@ def create_dispatcher(
                     .join(Message, Message.conversation_id == Conversation.id)
                     .where(Message.id == reply_id, Message.role == 'assistant'))).scalar_one()
             await usage_guard.delivered(owner)
+        await send_recap_offer(
+            session_factory, bot, telegram_chat_id, reply_id, is_allowed=recap_allowed,
+        )
 
     async def process_voice(
         telegram_user_id: int,

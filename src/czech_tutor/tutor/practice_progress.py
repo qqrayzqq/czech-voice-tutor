@@ -24,6 +24,11 @@ from czech_tutor.tutor.practice_schemas import (
     RepeatedPhrase,
     ReviewFocus,
 )
+from czech_tutor.tutor.practice_voice_evidence import (
+    clear_voice_edit,
+    clear_voice_fragment,
+    voice_evidence,
+)
 
 _PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž]+(?: [a-záčďéěíňóřšťúůýž]+){0,3}", re.I)
 _INSTRUCTION = re.compile(
@@ -248,15 +253,31 @@ class _Correction:
     key: tuple[str, str]
 
 
+async def _voice_evidence(
+    session: AsyncSession, pairs: list[tuple[Message, Message]],
+) -> dict[int, dict]:
+    sources = {source.id: source for source, _ in pairs}
+    jobs = (await session.execute(select(VoiceJob).where(
+        VoiceJob.source_message_id.in_(sources)
+    ).execution_options(populate_existing=True))).scalars()
+    return {
+        job.source_message_id: (
+            voice_evidence(sources[job.source_message_id].text, job)
+            if job.telegram_user_id == job.telegram_chat_id
+            == sources[job.source_message_id].telegram_chat_id
+            and job.telegram_message_id == sources[job.source_message_id].telegram_message_id
+            else {"aligned": False, "uncertain_spans": []}
+        ) for job in jobs
+    }
+
+
 async def _corrections(
     session: AsyncSession, pairs: list[tuple[Message, Message]],
-) -> tuple[list[_Correction], set[int], list[MessageCorrection]]:
+) -> tuple[list[_Correction], dict[int, dict], list[MessageCorrection]]:
     if not pairs:
-        return [], set(), []
+        return [], {}, []
     by_id = {source.id: (index, source, reply) for index, (source, reply) in enumerate(pairs)}
-    voice = set((await session.execute(select(VoiceJob.source_message_id).where(
-        VoiceJob.source_message_id.in_(by_id)
-    ))).scalars())
+    voice = await _voice_evidence(session, pairs)
     rows = (await session.execute(select(MessageCorrection).where(
         MessageCorrection.message_id.in_(by_id), MessageCorrection.kind == "error",
     ).order_by(MessageCorrection.id))).scalars().all()
@@ -264,7 +285,9 @@ async def _corrections(
     for row in rows:
         index, source, reply = by_id[row.message_id]
         if (
-            source.id in voice
+            (source.id in voice and not clear_voice_edit(
+                source.text, row.original, row.corrected, voice[source.id]
+            ))
             or source.feedback_status != "evaluated"
             or reply.feedback_status != "evaluated"
             or not row.original.strip()
@@ -276,13 +299,15 @@ async def _corrections(
         ):
             continue
         original, corrected = _compact_correction(row.original, row.corrected)
+        if max(len(original), len(corrected)) > 160:
+            continue
         result.append(_Correction(row, index, source, original, corrected,
                                   _correction_key(row.original, row.corrected)))
     return result, voice, rows
 
 
 def _evidence(
-    pairs: list[tuple[Message, Message]], corrections: list[_Correction], voice: set[int],
+    pairs: list[tuple[Message, Message]], corrections: list[_Correction], voice: dict[int, dict],
     *, reuse_ids: set[int], error_rows: list[MessageCorrection],
 ) -> list[tuple[RepeatedPhrase, _Correction]]:
     if len(pairs) < 3:
@@ -304,7 +329,9 @@ def _evidence(
             if (
                 later.id not in reuse_ids
                 or later.id in reused
-                or later.id in voice
+                or (later.id in voice and not clear_voice_fragment(
+                    later.text, phrase, voice[later.id], exact=False,
+                ))
                 or later.feedback_status != "evaluated"
                 or later_reply.feedback_status != "evaluated"
                 or not _contains(later.text, phrase)
@@ -339,6 +366,7 @@ def _review_focus(
     current_groups = [items for items in groups.values()
                       if any(item.source.id in current_ids for item in items)]
     current_groups.sort(key=lambda items: (
+        reuse_indices.get(items[0].key, -1) > max(item.index for item in items),
         -len({item.source.id for item in items}), -max(item.index for item in items),
     ))
     result = []
@@ -354,53 +382,23 @@ def _review_focus(
     return result
 
 
-async def _practice_points(
-    session: AsyncSession,
-    pairs: list[tuple[Message, Message]],
+def _practice_points(
+    corrections: list[_Correction], current_ids: set[int],
 ) -> list[PracticePoint]:
-    if not pairs:
-        return []
-    by_id = {source.id: (source, reply) for source, reply in pairs}
-    voice = set(
-        (
-            await session.execute(
-                select(VoiceJob.source_message_id).where(VoiceJob.source_message_id.in_(by_id))
-            )
-        ).scalars()
-    )
-    rows = (
-        await session.execute(
-            select(MessageCorrection)
-            .where(MessageCorrection.message_id.in_(by_id), MessageCorrection.kind == "error")
-            .order_by(MessageCorrection.id.desc())
-            .limit(30)
-        )
-    ).scalars()
     result, seen = [], set()
-    for row in rows:
-        source, reply = by_id[row.message_id]
-        if (
-            row.message_id in voice
-            or source.feedback_status != "evaluated"
-            or reply.feedback_status != "evaluated"
-            or row.original not in source.text
-            or not row.original.strip()
-            or not row.corrected.strip()
-            or len(row.original) > 160
-            or len(row.corrected) > 160
-            or _normalized(row.corrected) in seen
-            or _unaccented(row.original) == _unaccented(row.corrected)
-        ):
+    for item in reversed(corrections):
+        if item.source.id not in current_ids:
             continue
-        result.append(
-            PracticePoint(
-                original=row.original,
-                corrected=row.corrected,
-                explanation=row.explanation_ru[:400],
-                source_message_id=source.id,
-            )
-        )
-        seen.add(_normalized(row.corrected))
+        original, corrected = item.row.original, item.row.corrected
+        if max(len(original), len(corrected)) > 160:
+            original, corrected = item.original, item.corrected
+        if _normalized(corrected) in seen:
+            continue
+        result.append(PracticePoint(
+            original=original, corrected=corrected,
+            explanation=item.row.explanation_ru[:400], source_message_id=item.source.id,
+        ))
+        seen.add(_normalized(corrected))
         if len(result) == 3:
             break
     return result
@@ -412,7 +410,10 @@ async def _summary(
 ) -> PracticeSummary:
     if not pairs:
         return PracticeSummary()
-    points = await _practice_points(session, pairs)
+    history = evidence_pairs if evidence_pairs is not None else pairs
+    current_ids = {source.id for source, _ in pairs}
+    corrections, voice, error_rows = await _corrections(session, history)
+    points = _practice_points(corrections, current_ids)
     language = (
         await session.execute(
             select(User.interface_language).where(
@@ -441,15 +442,21 @@ async def _summary(
                 if language == "uk"
                 else "Продолжи эту тему: добавь одну подробность или задай уточняющий вопрос."
             )
-    history = evidence_pairs if evidence_pairs is not None else pairs
-    current_ids = {source.id for source, _ in pairs}
-    corrections, voice, error_rows = await _corrections(session, history)
     evidence = _evidence(history, corrections, voice, reuse_ids=current_ids, error_rows=error_rows)
     repeated = [item for item, _ in evidence]
     indices = {source.id: index for index, (source, _) in enumerate(history)}
     review_focus = _review_focus(corrections, current_ids, {
         correction.key: indices[item.reuse_message_id] for item, correction in evidence
     })
+    focus = next((item for item in review_focus if not item.used_later), None)
+    if focus is None and review_focus:
+        focus = review_focus[0]
+    if focus is not None:
+        next_step = (
+            "Спробуй використати форму" if language == "uk" else "Попробуй использовать форму"
+        ) + f" «{focus.corrected}» " + (
+            "в новій ситуації." if language == "uk" else "в новой ситуации."
+        )
     count = len(pairs)
     if language == "uk":
         noun = "репліка" if count % 10 == 1 and count % 100 != 11 else (

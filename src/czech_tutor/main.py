@@ -39,7 +39,7 @@ async def main(settings: Settings) -> None:
 
     try:
         async with httpx.AsyncClient() as client:
-            dispatcher = create_dispatcher(settings, session_factory, client)
+            dispatcher = create_dispatcher(settings, session_factory, client, bot=bot)
             try:
                 await dispatcher.start_polling(
                     bot,

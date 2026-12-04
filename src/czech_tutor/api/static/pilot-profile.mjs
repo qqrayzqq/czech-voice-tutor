@@ -48,12 +48,15 @@ export function compactRecap(summary = {}, includeGenerated = true) {
   }
   const reuse = observations.find(item => item.kind === 'reuse' && item.text?.trim());
   const success = includeGenerated && summary.recap_successes?.find(item => item.text?.trim());
+  const review = allReview.filter(point => !(point.used_later && reuse
+    && recapKey(point.original) === recapKey(reuse.original) && recapKey(point.corrected) === recapKey(reuse.corrected)))
+    .sort((a, b) => Number(a.used_later) - Number(b.used_later));
   return {
-    topic: includeGenerated ? shortRecapText(summary.recap_topics?.[0]?.text) : '',
+    topic: includeGenerated ? (summary.recap_topics || []).map(item => item.text?.trim()).filter(Boolean).join(' ') : '',
     topics: includeGenerated ? summary.recap_topics || [] : [],
     success: reuse ? { kind: 'reuse', text: shortRecapText(reuse.text), corrected: shortRecapText(reuse.corrected, 70) }
       : success ? { kind: 'success', text: shortRecapText(success.text) } : null,
-    review: allReview.slice(0, 2), allReview, observations,
+    review: review.slice(0, 2), allReview, observations,
   };
 }
 
@@ -188,11 +191,11 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     content.replaceChildren();
     const compact = compactRecap(summary, includeGenerated);
     if (compact.topic) addText(recapSection(content, 'Тема'), 'p', compact.topic, 'recap-topic');
-    if (compact.success || (includeGenerated && compact.topic)) {
+    if (compact.success) {
       const block = recapSection(content, 'Получилось');
       addText(block, 'p', compact.success?.kind === 'reuse'
         ? compact.success.corrected ? t('После исправления получилось использовать «{phrase}» в новой реплике.', { phrase: compact.success.corrected }) : compact.success.text
-        : compact.success?.text || t('Практика по теме разговора.'), 'recap-success');
+        : compact.success.text, 'recap-success');
     }
     if (compact.review.length) {
       const block = recapSection(content, 'Повторить');
@@ -200,10 +203,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
         const row = document.createElement('div'); row.className = 'recap-review';
         if (point.used_later) addText(row, 'span', t('Вернуться к правилу'), 'recap-evidence-label');
         const pair = addText(row, 'p', '', 'recap-review-pair'); pair.lang = 'cs';
-        addText(pair, 'del', shortRecapText(point.original, 70));
-        addText(pair, 'span', ' → ');
+        if (!point.used_later) {
+          addText(pair, 'del', shortRecapText(point.original, 70));
+          addText(pair, 'span', ' → ');
+        }
         addText(pair, 'strong', shortRecapText(point.corrected, 70));
-        addText(row, 'span', t('Встречалось: {count}', { count: point.occurrences }), 'recap-evidence-label');
+        addText(row, 'span', t('Разбирали в {count} репликах', { count: point.occurrences }), 'recap-evidence-label');
         block.append(row);
       }
     }
