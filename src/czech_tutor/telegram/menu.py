@@ -42,6 +42,7 @@ _DESCRIPTIONS = {
         "Админ: отзывы и сообщения о проблемах", "Адмін: відгуки й повідомлення про проблеми",
     ),
     "pilot_stats": ("Админ: статистика пилота", "Адмін: статистика пілоту"),
+    "pilot_feedback": ("Админ: общие отзывы о боте", "Адмін: загальні відгуки про бота"),
 }
 
 
@@ -64,7 +65,7 @@ def command_list(
     if is_admin and pilot_enabled:
         names.extend(("pilot_budget", "pilot_requests", "admit", "revoke"))
         if is_reviewer:
-            names.extend(("pilot_reports", "pilot_stats"))
+            names.extend(("pilot_reports", "pilot_stats", "pilot_feedback"))
     return [BotCommand(command=name, description=_DESCRIPTIONS[name][language == "uk"])
             for name in names]
 

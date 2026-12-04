@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID
 from czech_tutor.tutor.errors import StorageError
+from czech_tutor.tutor.general_feedback import feedback_for_review
 from czech_tutor.tutor.pilot_feedback import reports_for_review
 from czech_tutor.tutor.product_events import event_totals
 
@@ -76,5 +77,27 @@ def create_pilot_admin_router(
             lines.append(f"\n№{row.report_id} · {label} · ответ №{row.reply_id}\n"
                          + (comment or "Без комментария"))
         await message.answer("\n".join(lines), parse_mode=None)
+
+    @router.message(Command("pilot_feedback"))
+    async def general_feedback(message: Message) -> None:
+        try:
+            async with session_factory.begin() as session:
+                rows = await feedback_for_review(session, limit=3)
+        except (SQLAlchemyError, StorageError):
+            logger.warning("Failed to load general feedback")
+            await message.answer("Отзывы временно недоступны.", parse_mode=None)
+            return
+        if not rows:
+            await message.answer("Отзывов пока нет.", parse_mode=None)
+            return
+        labels = {"yes": "Хорошо", "partly": "Есть что улучшить", "no": "Не подошло"}
+        for row in rows:
+            comment = row.comment.strip().replace("\r", "")
+            await message.answer(
+                f"Отзыв о боте №{row.feedback_id} · участник {row.user_id}\n"
+                f"Как прошла практика: {labels.get(row.value, row.value)}\n"
+                + (comment or "Без комментария"),
+                parse_mode=None,
+            )
 
     return router

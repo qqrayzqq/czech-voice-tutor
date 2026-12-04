@@ -10,10 +10,14 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from czech_tutor.telegram.general_feedback import (
+    claim_optional_feedback,
+    feedback_keyboard,
+    feedback_text,
+)
 from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.practice_progress import (
     claim_finish_notice,
-    claim_rating_prompt,
     finish_practice,
     load_resume,
     save_rating,
@@ -167,19 +171,13 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
     return body[:1120 - len(tail) - 2].rstrip() + "\n\n" + tail
 
 
-def _keyboard(summary: PracticeSummary, language: str) -> InlineKeyboardMarkup:
+def _keyboard(
+    summary: PracticeSummary, language: str, mini_app_url: str | None = None,
+) -> InlineKeyboardMarkup:
     copy = _COPY.get(language, _COPY["ru"])
     rows = [[InlineKeyboardButton(text=copy["continue"], callback_data="practice:continue")]]
-    if summary.rating_requested and summary.session_id is not None:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=copy[value],
-                    callback_data=f"practice:rate:{summary.session_id}:{value}",
-                )
-                for value in ("yes", "partly", "no")
-            ]
-        )
+    if summary.general_feedback_requested and mini_app_url:
+        rows.extend(feedback_keyboard(mini_app_url, language).inline_keyboard)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -190,6 +188,7 @@ def create_practice_router(
     is_allowed: Callable[[int], Awaitable[bool]] | None = None,
     load_language: Callable[[int], Awaitable[str]] | None = None,
     recap_service=None,
+    mini_app_url: str | None = None,
 ) -> Router:
     router = Router(name="practice_progress")
     router.message.filter(F.chat.type == "private")
@@ -240,11 +239,7 @@ def create_practice_router(
                 if result.session_id is not None:
                     if not await claim_finish_notice(session, user_id, request_id):
                         return
-                    result.rating_requested = await claim_rating_prompt(
-                        session,
-                        user_id,
-                        result.session_id,
-                    )
+                result.rating_requested = False
             if result.session_id is not None:
                 await best_effort_event(
                     session_factory, user_id, "practice_finished", str(result.session_id)
@@ -254,24 +249,26 @@ def create_practice_router(
             if acknowledge is not None:
                 await acknowledge()
             if result.session_id is not None and recap_service is not None:
-                rating_requested = result.rating_requested
                 try:
                     generated = await recap_service.generate(user_id, result.session_id)
                 except Exception:
                     logger.warning("Failed to generate native practice recap")
                     result = result.model_copy(update={"recap_status": "unavailable"})
                 else:
-                    result = generated.model_copy(update={
-                        "rating_requested": rating_requested and bool(generated.exchange_count)
-                        and generated.session_id == result.session_id,
-                    })
+                    result = generated.model_copy(update={"rating_requested": False})
+            if result.session_id is not None and result.exchange_count and mini_app_url:
+                result.general_feedback_requested = await claim_optional_feedback(
+                    session_factory, user_id,
+                )
             text = summary_text(result, locale)
-            if result.rating_requested:
-                text += "\n\n" + copy["rating"]
+            if result.general_feedback_requested:
+                text += "\n\n" + feedback_text(locale)
             await message.answer(
                 text,
                 parse_mode=None,
-                reply_markup=_keyboard(result, locale) if result.exchange_count else None,
+                reply_markup=(
+                    _keyboard(result, locale, mini_app_url) if result.exchange_count else None
+                ),
             )
         except SQLAlchemyError:
             logger.warning("Failed to finish practice")

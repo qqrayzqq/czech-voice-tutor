@@ -1,0 +1,15 @@
+.general-feedback { margin: 0 0 16px; }
+.general-feedback > summary { color: var(--green); }
+.general-feedback .general-feedback-options { display: grid; gap: 8px; }
+.general-feedback .general-feedback-options .pilot-choice-card { min-height: 48px; -webkit-tap-highlight-color: transparent; }
+.general-feedback .general-feedback-optional { display: block; margin: 3px 0 6px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.general-feedback .general-feedback-success { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 12px; padding-top: 6px; }
+.general-feedback-success > .icon { width: 32px; height: 32px; padding: 6px; color: var(--green); background: var(--green-soft); border-radius: 50%; stroke-width: 2; }
+.general-feedback-success strong { color: var(--green); font-size: 16px; }
+.general-feedback-success p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.general-feedback-success .pilot-actions { grid-column: 1 / -1; margin-top: 0; }
+.general-feedback-nudge { margin: 20px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.general-feedback-nudge h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.general-feedback-nudge p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.general-feedback-nudge .pilot-actions { margin-top: 8px; }
+.general-feedback-nudge .general-feedback-dismiss { border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }

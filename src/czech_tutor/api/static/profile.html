@@ -11,7 +11,9 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./profile.css">
+  <link rel="stylesheet" href="./practice-activity.css">
   <link rel="stylesheet" href="./pilot.css">
+  <link rel="stylesheet" href="./general-feedback.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./profile.js"></script>
 </head>
@@ -59,6 +61,26 @@
         <section id="profile-content" aria-label="Настройки профиля" hidden>
           <div id="profile-demo-notice" class="preview-notice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><p><strong>Демо профиля</strong><span>Можно попробовать настройки. Настройки бота не изменятся.</span></p></div>
           <section id="panel-profile">
+            <section id="practice-activity" class="activity-card" aria-label="Практика за неделю" hidden>
+              <div id="activity-content" hidden>
+                <div class="activity-heading">
+                  <span class="activity-fire" aria-hidden="true">
+                <span class="activity-halo"></span>
+                <svg class="activity-emblem" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                  <!-- Lucide Flame, ISC; assets/lucide-LICENSE.txt. Inner flame is custom. -->
+                  <path class="activity-shell" d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>
+                  <path class="activity-core" d="M12.4 12.4c.2 2.3-2.5 3.5-2.5 5.5a2.6 2.6 0 0 0 5.2 0c0-1.7-1.2-2.7-2.7-5.5Z"/>
+                </svg>
+              </span>
+                  <div><h2 id="activity-title"></h2><p id="activity-status"></p></div>
+                </div>
+                <p id="activity-week-label" class="activity-week-label"></p>
+                <ol id="activity-week" class="activity-week"></ol>
+                <div class="activity-totals"><p id="activity-replies"></p><p id="activity-voice" hidden></p></div>
+              </div>
+              <p id="activity-message" class="activity-message" role="status"></p>
+              <button id="activity-retry" class="activity-retry" type="button" hidden>Обновить</button>
+            </section>
             <section id="profile-usage" class="profile-card usage-card" aria-labelledby="usage-title" hidden>
           <div class="usage-heading">
             <div><h2 id="usage-title">Осталось для практики</h2></div>
@@ -218,19 +240,11 @@
                   <button id="pilot-summary-retry" type="button">Обновить итоги</button>
                 </div>
                 <div id="pilot-summary-points" class="recap-points" hidden></div>
-                <div id="pilot-rating" class="pilot-rating" hidden>
-                  <form id="pilot-rating-form">
-                    <fieldset><legend>Получилось потренировать то, что хотелось?</legend>
-                      <div class="pilot-rating-options">
-                        <label class="pilot-choice-card"><input type="radio" name="value" value="yes" checked><span>Да</span></label>
-                        <label class="pilot-choice-card"><input type="radio" name="value" value="partly"><span>Частично</span></label>
-                        <label class="pilot-choice-card"><input type="radio" name="value" value="no"><span>Нет</span></label>
-                      </div>
-                    </fieldset>
-                    <label>Что можно улучшить? Необязательно.<textarea name="comment" maxlength="500" rows="2"></textarea></label>
-                    <div class="pilot-actions"><button type="submit">Отправить отзыв</button></div>
-                  </form>
-                </div>
+                <aside id="general-feedback-nudge" class="general-feedback-nudge" aria-labelledby="general-feedback-nudge-title" hidden>
+                  <h3 id="general-feedback-nudge-title">Как прошла практика?</h3>
+                  <p>Можно оставить короткий отзыв.</p>
+                  <div class="pilot-actions"><button id="general-feedback-open" type="button">Оставить отзыв</button><button id="general-feedback-dismiss" class="general-feedback-dismiss" type="button">Не сейчас</button></div>
+                </aside>
                 <p id="pilot-summary-status" class="pilot-status" role="status" aria-live="polite"></p>
               </div>
             </article>
@@ -272,6 +286,30 @@
         </section>
       </div>
       <section id="panel-help" hidden>
+        <details id="general-feedback" class="pilot-details general-feedback">
+          <summary>Оставить отзыв</summary>
+          <div class="pilot-body">
+            <form id="general-feedback-form">
+              <fieldset><legend>Как прошла практика?</legend>
+                <div class="general-feedback-options">
+                  <label class="pilot-choice-card"><input type="radio" name="value" value="yes" required><span>Хорошо</span></label>
+                  <label class="pilot-choice-card"><input type="radio" name="value" value="partly"><span>Есть что улучшить</span></label>
+                  <label class="pilot-choice-card"><input type="radio" name="value" value="no"><span>Не подошло</span></label>
+                </div>
+              </fieldset>
+              <label for="general-feedback-comment">Что было полезно, а что мешало?<span id="general-feedback-optional" class="general-feedback-optional">Необязательно</span></label>
+              <textarea id="general-feedback-comment" name="comment" maxlength="1000" rows="3" aria-describedby="general-feedback-optional general-feedback-privacy"></textarea>
+              <p id="general-feedback-privacy" class="pilot-note">Отзыв увидит автор бота.</p>
+              <div class="pilot-actions"><button type="submit">Отправить отзыв</button></div>
+            </form>
+            <div id="general-feedback-success" class="general-feedback-success" hidden>
+              <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#check"/></svg>
+              <div role="status" aria-live="polite"><strong id="general-feedback-success-title">Отправлено</strong><p id="general-feedback-success-note">Спасибо за отзыв!</p></div>
+              <div class="pilot-actions"><button id="general-feedback-again" type="button">Оставить ещё отзыв</button></div>
+            </div>
+            <p id="general-feedback-status" class="pilot-status" role="status" aria-live="polite"></p>
+          </div>
+        </details>
         <article class="contact-card">
           <span class="contact-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg></span>
           <h2>Есть вопрос или идея?</h2>

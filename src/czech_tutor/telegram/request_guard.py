@@ -11,6 +11,7 @@ from aiogram.dispatcher.flags import get_flag
 from aiogram.types import CallbackQuery, Message, TelegramObject
 from sqlalchemy.exc import SQLAlchemyError
 
+from czech_tutor.telegram.general_feedback import feedback_keyboard, feedback_text
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.usage_handlers import limit_keyboard, limit_text
@@ -33,6 +34,7 @@ class RequestGuardActions:
     read_language: Callable[[int, str], Awaitable[str]] | None = None
     on_limit: Callable[[int, str], Awaitable[object]] | None = None
     mini_app_url: str | None = None
+    claim_feedback: Callable[[int, str], Awaitable[bool]] | None = None
 
     async def language(self, user_id: int, code: str | None = None) -> str:
         fallback = telegram_language(code)
@@ -51,7 +53,7 @@ async def _notify(event: Message | CallbackQuery, key: str, language: str) -> No
 
 async def _notify_limit(
     event: Message | CallbackQuery, error: UsageLimitError, language: str,
-    mini_app_url: str | None = None,
+    mini_app_url: str | None = None, *, general_feedback_requested: bool = False,
 ):
     if isinstance(event, CallbackQuery):
         try:
@@ -63,10 +65,30 @@ async def _notify_limit(
         message = event
     try:
         if isinstance(message, Message):
-            await message.answer(limit_text(error, language), parse_mode=None,
-                                 reply_markup=limit_keyboard(error, language, mini_app_url))
+            text = limit_text(error, language)
+            keyboard = limit_keyboard(error, language, mini_app_url)
+            if general_feedback_requested and mini_app_url:
+                text += '\n\n' + feedback_text(language)
+                keyboard = feedback_keyboard(mini_app_url, language, include_practice=True)
+            await message.answer(text, parse_mode=None, reply_markup=keyboard)
     except Exception:
         logger.warning('Failed to send usage limit notification')
+
+
+async def _claim_limit_feedback(
+    actions: RequestGuardActions, event: Message | CallbackQuery, user_id: int, reason: str,
+) -> bool:
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if (actions.claim_feedback is None or not actions.mini_app_url
+            or not isinstance(message, Message) or message.chat.type != 'private'
+            or message.chat.id != user_id):
+        return False
+    try:
+        async with asyncio.timeout(LIMIT_EVENT_SECONDS):
+            return await actions.claim_feedback(user_id, reason)
+    except Exception:
+        logger.warning('Failed to claim usage limit feedback invitation')
+        return False
 
 
 async def _record_limit(actions: RequestGuardActions, user_id: int, reason: str) -> None:
@@ -168,7 +190,11 @@ class RequestGuardMiddleware(BaseMiddleware):
             claim = await self.actions.acquire(user.id, user.username, request_key)
         except UsageLimitError as error:
             locale = await self.actions.language(user.id, user.language_code)
-            await _notify_limit(event, error, locale, self.actions.mini_app_url)
+            feedback_requested = await _claim_limit_feedback(
+                self.actions, event, user.id, error.reason,
+            )
+            await _notify_limit(event, error, locale, self.actions.mini_app_url,
+                                general_feedback_requested=feedback_requested)
             await _record_limit(self.actions, user.id, error.reason)
             return None
         except (StorageError, SQLAlchemyError):
@@ -191,8 +217,12 @@ class RequestGuardMiddleware(BaseMiddleware):
                 async with deadline:
                     return await handler(event, data)
             except UsageLimitError as error:
+                feedback_requested = await _claim_limit_feedback(
+                    self.actions, event, user.id, error.reason,
+                )
                 await _notify_limit(event, error, claim.interface_language,
-                                    self.actions.mini_app_url)
+                                    self.actions.mini_app_url,
+                                    general_feedback_requested=feedback_requested)
                 await _record_limit(self.actions, user.id, error.reason)
                 return None
             except SQLAlchemyError:

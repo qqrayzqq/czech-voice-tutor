@@ -1,5 +1,6 @@
 """Owner-checked practice preferences and cached conversation recaps."""
 
+import asyncio
 import logging
 from typing import Annotated
 
@@ -7,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id
+from czech_tutor.tutor.general_feedback import claim_general_feedback_prompt
 from czech_tutor.tutor.pilot_activity import best_effort_event
+from czech_tutor.tutor.practice_activity import PracticeActivity, load_activity
 from czech_tutor.tutor.practice_progress import (
-    claim_rating_prompt,
     finish_practice,
     load_finished_summary,
     load_goal,
@@ -42,6 +44,21 @@ def _unavailable() -> HTTPException:
 async def _require_profile(session, user_id: int) -> None:
     if await load_goal(session, user_id) is None:
         raise HTTPException(404, "Profile not found.")
+
+
+@router.get("/api/practice/activity")
+async def get_activity(
+    request: Request, response: Response, user_id: Owner,
+) -> PracticeActivity:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        async with request.app.state.session_factory.begin() as session:
+            result = await load_activity(session, user_id)
+    except SQLAlchemyError:
+        raise _unavailable() from None
+    if result is None:
+        raise HTTPException(404, "Profile not found.")
+    return result
 
 
 @router.get("/api/practice/goal")
@@ -90,7 +107,8 @@ async def get_summary(
                     raise HTTPException(404, "Practice session not found.")
             else:
                 result = await load_summary(session, user_id)
-            return await attach_cached_recap(session, user_id, result)
+            result = await attach_cached_recap(session, user_id, result)
+            return result.model_copy(update={"rating_requested": False})
     except SQLAlchemyError:
         raise _unavailable() from None
 
@@ -107,12 +125,7 @@ async def finish(
         async with request.app.state.session_factory.begin() as session:
             await _require_profile(session, user_id)
             result = await finish_practice(session, user_id, str(action.request_id))
-            if result.rating_requested and result.session_id is not None:
-                result.rating_requested = await claim_rating_prompt(
-                    session,
-                    user_id,
-                    result.session_id,
-                )
+            result.rating_requested = False
     except SQLAlchemyError:
         raise _unavailable() from None
     if result.session_id is not None:
@@ -121,13 +134,20 @@ async def finish(
         )
         recap_service = getattr(request.app.state, "recap_service", None)
         if recap_service is not None:
-            rating_requested = result.rating_requested
             try:
                 result = await recap_service.generate(user_id, result.session_id)
-                result.rating_requested = rating_requested and result.session_id is not None
+                result.rating_requested = False
             except Exception:
                 logger.warning("Failed to build optional practice recap")
                 result.recap_status = "unavailable"
+        if result.session_id is not None:
+            try:
+                async with asyncio.timeout(1):
+                    async with request.app.state.session_factory.begin() as session:
+                        claimed = await claim_general_feedback_prompt(session, user_id)
+                result.general_feedback_requested = claimed
+            except (SQLAlchemyError, TimeoutError):
+                logger.warning("Failed to claim optional general feedback prompt")
     return result
 
 

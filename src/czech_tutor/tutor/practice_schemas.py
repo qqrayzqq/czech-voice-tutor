@@ -106,6 +106,7 @@ class PracticeSummary(BaseModel):
     last_user_excerpt: str | None = None
     can_resume: bool = False
     rating_requested: bool = False
+    general_feedback_requested: bool = False
     rating: PracticeRating | None = None
     recap_status: Literal[
         "not_requested",

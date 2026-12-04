@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from aiogram.types import BufferedInputFile, Chat, Message
 
 from czech_tutor.telegram.chat_actions import chat_action
+from czech_tutor.telegram.general_feedback import feedback_keyboard, feedback_text
 from czech_tutor.telegram.keyboards import build_feedback_keyboard
 from czech_tutor.telegram.usage_handlers import limit_text
 from czech_tutor.tutor.errors import StorageError, TTSError
@@ -31,6 +32,7 @@ class SpeechActions:
         ]
         | None
     ) = None
+    claim_feedback: Callable[[int, str], Awaitable[bool]] | None = None
 
 
 @dataclass(frozen=True)
@@ -151,10 +153,20 @@ async def send_tutor_reply(
         text = answer.reply_cs
         if audio.reason is not None:
             try:
-                await message.answer(
-                    limit_text(UsageLimitError(audio.reason), answer.interface_language),
-                    parse_mode=None,
-                )
+                locale = answer.interface_language
+                text_notice = limit_text(UsageLimitError(audio.reason), locale)
+                keyboard = None
+                if speech is not None and speech.claim_feedback is not None and mini_app_url:
+                    try:
+                        async with asyncio.timeout(1):
+                            requested = await speech.claim_feedback(user_id, audio.reason)
+                    except Exception:
+                        logger.warning('Failed to claim speech quota feedback invitation')
+                        requested = False
+                    if requested:
+                        text_notice += '\n\n' + feedback_text(locale)
+                        keyboard = feedback_keyboard(mini_app_url, locale, include_practice=True)
+                await message.answer(text_notice, parse_mode=None, reply_markup=keyboard)
             except Exception:
                 logger.warning('Failed to send speech fallback notice')
         sent = await message.answer(

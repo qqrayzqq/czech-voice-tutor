@@ -15,6 +15,7 @@ from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.models import Conversation, Message, VoiceJob
 from czech_tutor.persistence.users import get_user, upsert_user
 from czech_tutor.telegram.access_handlers import create_access_router
+from czech_tutor.telegram.general_feedback import claim_quota_feedback
 from czech_tutor.telegram.handlers import create_router
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
@@ -408,7 +409,12 @@ def create_dispatcher(
         await release_speech(session_factory, user_id, reply_id, token)
 
     speech_actions = (
-        SpeechActions(prepare_audio, complete_audio, release_audio, prepare_audio_with_notice)
+        SpeechActions(
+            prepare_audio, complete_audio, release_audio, prepare_audio_with_notice,
+            claim_feedback=lambda user_id, reason: claim_quota_feedback(
+                session_factory, user_id, reason,
+            ),
+        )
         if settings.tts_enabled
         else None
     )
@@ -423,6 +429,7 @@ def create_dispatcher(
         is_allowed=access.is_allowed if access is not None else None,
         load_language=load_language,
         recap_service=recap_service,
+        mini_app_url=settings.mini_app_url,
     ))
     dispatcher.include_router(create_reminder_router(
         session_factory, settings.allowed_user_ids,
@@ -498,6 +505,9 @@ def create_dispatcher(
                     session_factory, user_id, reason,
                 ),
                 mini_app_url=settings.mini_app_url,
+                claim_feedback=lambda user_id, reason: claim_quota_feedback(
+                    session_factory, user_id, reason,
+                ),
                 read_language=preferences.language,
                 after_release=memory_service.compact if memory_service is not None else None,
                 **({'budget_warnings': usage_guard.take_budget_warnings,

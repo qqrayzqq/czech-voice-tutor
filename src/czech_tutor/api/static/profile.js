@@ -4,6 +4,8 @@ import { initializeProfileNavigation } from './profile-navigation.mjs';
 import { initializePracticeStarters } from './practice-starters.mjs';
 import { startPractice } from './practice-client.mjs';
 import { initializePilotProfile } from './pilot-profile.mjs';
+import { initializePracticeActivity } from './practice-activity.mjs';
+import { initializeGeneralFeedback } from './general-feedback.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
 
@@ -17,6 +19,7 @@ let refreshingUsage = false;
 let usageNeedsRefresh = false;
 let preferences;
 let stopPilot;
+let activity;
 function demoUsage() {
   const period = ['admin', 'daily'].includes(params.get('usage')) ? params.get('usage') : 'trial';
   const admin = period === 'admin';
@@ -127,8 +130,12 @@ let ready = false;
 let menuUpdated;
 
 const telegram = initializeMiniApp();
+const generalFeedback = initializeGeneralFeedback({ telegram, demo, onOpenHelp: () => byId('nav-help').click() });
 const returnLink = miniAppReturnLink(window.location.search);
-const navigation = initializeProfileNavigation(telegram, { returnLink, onShowProfile: refreshUsageOnReturn });
+const navigation = initializeProfileNavigation(telegram, { returnLink, onShowProfile: () => {
+  void refreshUsageOnReturn();
+  void activity?.refresh();
+} });
 const stopStarters = initializePracticeStarters({
   demo,
   startPractice: telegram?.initData ? (topic, id) => startPractice(topic, id, telegram.initData) : null,
@@ -238,7 +245,8 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
     Object.keys(preferences).forEach(renderPreference);
     renderUsage();
     ready = true;
-    stopPilot ||= initializePilotProfile({ telegram, demo });
+    activity ||= initializePracticeActivity({ telegram, demo });
+    stopPilot ||= initializePilotProfile({ telegram, demo, generalFeedback });
   } catch (error) {
     const messages = {
       unauthorized: 'Сессия истекла или доступ недоступен. Закрой мини-приложение и открой его снова из Telegram.',
@@ -312,6 +320,8 @@ window.addEventListener('pagehide', event => {
     stopLocaleUpdates();
     stopStarters();
     stopPilot?.();
+    activity?.stop();
+    generalFeedback?.stop();
   }
 });
 byId('profile-retry').addEventListener('click', () => showProfile());

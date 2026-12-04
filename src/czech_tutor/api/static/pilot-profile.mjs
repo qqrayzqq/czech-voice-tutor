@@ -63,12 +63,12 @@ export function resumePrompt(summary = {}) {
   return reply.length <= 600 ? reply : '';
 }
 
-export function initializePilotProfile({ telegram, demo = false } = {}) {
+export function initializePilotProfile({ telegram, demo = false, generalFeedback } = {}) {
   const byId = id => document.getElementById(id);
   const request = (path, method, body) => pilotRequest(path, telegram?.initData, { method, body });
   const loaded = new Set();
   const busy = new Set();
-  let reminders, summary, finishId, renderedSessionId;
+  let reminders, summary, finishId;
   const nextStepRequestIds = new Map();
   let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
@@ -191,7 +191,7 @@ export function initializePilotProfile({ telegram, demo = false } = {}) {
     if (compact.success || (includeGenerated && compact.topic)) {
       const block = recapSection(content, 'Получилось');
       addText(block, 'p', compact.success?.kind === 'reuse'
-        ? compact.success.corrected ? t('В новой реплике появилась форма «{phrase}».', { phrase: compact.success.corrected }) : compact.success.text
+        ? compact.success.corrected ? t('После исправления получилось использовать «{phrase}» в новой реплике.', { phrase: compact.success.corrected }) : compact.success.text
         : compact.success?.text || t('Практика по теме разговора.'), 'recap-success');
     }
     if (compact.review.length) {
@@ -277,7 +277,6 @@ export function initializePilotProfile({ telegram, demo = false } = {}) {
   }
   function renderSummary() {
     if (!summary) return;
-    if (renderedSessionId !== summary.session_id) { byId('pilot-rating-form').reset(); renderedSessionId = summary.session_id; }
     const state = recapState(summary);
     byId('pilot-summary-title').textContent = t(summary.recap_partial
       ? 'Итог последней части разговора' : 'Итоги разговора');
@@ -319,7 +318,6 @@ export function initializePilotProfile({ telegram, demo = false } = {}) {
     renderNextStepAvailability();
     byId('pilot-finish').hidden = empty || ['ready', 'generating', 'too_short', 'unavailable'].includes(state);
     byId('pilot-finish').textContent = t('Подвести итоги');
-    byId('pilot-rating').hidden = !summary.rating_requested || Boolean(summary.rating) || !summary.session_id || state === 'generating';
     byId('pilot-summary-retry').hidden = empty;
   }
   function renderNextStepAvailability() {
@@ -398,10 +396,11 @@ export function initializePilotProfile({ telegram, demo = false } = {}) {
     if (busy.has('summary')) return;
     stopPolling(); finishId ||= crypto.randomUUID();
     void perform('summary', async () => {
-      summary = demo ? { ...summary, session_id: 1, finished_at: new Date().toISOString(), recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), rating_requested: true }
+      summary = demo ? { ...summary, session_id: 1, finished_at: new Date().toISOString(), recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), general_feedback_requested: true }
         : await request('/finish', 'POST', { request_id: finishId });
       finishId = null;
       renderSummary(); setStatus('summary', '');
+      generalFeedback?.offer(summary.general_feedback_requested === true);
       if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
     }, 'Подводим итоги…');
   });
@@ -415,17 +414,6 @@ export function initializePilotProfile({ telegram, demo = false } = {}) {
       setStatus('summary', 'Разговор открыт в чате.');
       telegram?.close();
     }, 'Открываем разговор…');
-  });
-  byId('pilot-rating-form').addEventListener('submit', event => {
-    event.preventDefault();
-    if (!summary?.session_id) return;
-    const form = event.currentTarget;
-    const value = { session_id: summary.session_id, value: form.elements.value.value, comment: form.elements.comment.value.trim() };
-    void perform('summary', async () => {
-      if (!demo) await request('/rating', 'POST', value);
-      summary.rating = value.value; renderSummary();
-      setStatus('summary', demo ? 'В демо отзыв не отправлен.' : 'Спасибо за обратную связь!');
-    }, 'Отправляем…');
   });
   byId('pilot-resume').addEventListener('click', () => telegram?.close());
   window.addEventListener('pagehide', stopPolling);
