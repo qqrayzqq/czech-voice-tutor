@@ -8,7 +8,7 @@ import re
 import unicodedata
 
 from czech_tutor.tutor.repair_intent import explicitly_disputes_previous
-from czech_tutor.tutor.schemas import TutorReply
+from czech_tutor.tutor.schemas import Correction, TutorReply
 
 _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|\'[^\'\n]*\'')
 # Match the tutor's stock UI direction only at a sentence boundary.
@@ -68,6 +68,23 @@ _ASSESSMENT_REQUEST = re.compile(
     r"zkontroluj|oprav|gramatik|chyby|проверь|исправь|перевір|помил|\bcheck\b|\bcorrect\b",
     re.IGNORECASE,
 )
+
+
+_STYLE_ONLY_REASON = re.compile(
+    r"(?:(?:в этом (?:значении|контексте) )?естественнее сказать|"
+    r"(?:у цьому (?:значенні|контексті) )?природніше сказати|"
+    r"так звучит естественнее|так звучить природніше|"
+    r"оба варианта (?:допустимы|правильные|правильны)|"
+    r"обидва варіанти (?:допустимі|правильні))\s*:?[.!]?"
+)
+
+
+def _style_only_advice(correction: Correction) -> Correction:
+    # This checks the model's stated reason, not Czech grammar or preferred synonyms.
+    reason = " ".join(_QUOTED.sub(" ", correction.explanation_ru).casefold().split())
+    if correction.kind == "error" and _STYLE_ONLY_REASON.fullmatch(reason):
+        return correction.model_copy(update={"kind": "advice"})
+    return correction
 
 
 def _clearly_latin_prose(text: str, examples: tuple[str, ...] = ()) -> bool:
@@ -170,7 +187,7 @@ def enforce_reply_quality(
             correction.explanation_ru, (correction.original, correction.corrected)
         )
         else correction
-        for correction in reply.corrections
+        for correction in map(_style_only_advice, reply.corrections)
     ]
     note = "" if _clearly_latin_prose(reply.note_ru) else reply.note_ru
     text = reply.reply_cs

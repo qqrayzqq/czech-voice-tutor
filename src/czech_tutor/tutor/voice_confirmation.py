@@ -36,6 +36,7 @@ from czech_tutor.tutor.schemas import ReplyToSend, TutorReply, clean_tutor_reply
 from czech_tutor.tutor.spoken_numbers import spoken_count_edit
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
+from czech_tutor.tutor.voice_feedback import filter_uncertain_voice_edits
 from czech_tutor.tutor.voice_schemas import (
     MAX_VOICE_TEXT_CHARS,
     EmptyVoiceTextError,
@@ -58,6 +59,10 @@ AUTO_VOICE_INSTRUCTIONS = (
     "Use the previous clarification question and ASR metadata as context, not proof. "
     "When present, low_confidence_words_1based lists up to twelve doubtful words counted "
     "from one in the whitespace-separated transcript. A missing flag is not proof of accuracy. "
+    "Never correct a flagged word or infer a missing word immediately beside it. "
+    "Do not turn uncertain speech into a polished quotation, even as optional advice. "
+    "A doubtful word left unchanged inside a wider fragment does not invalidate an "
+    "independent clear grammar fix elsewhere in that fragment. "
     "First identify the learner's main intent from the whole turn and the preceding exchange. "
     "One doubtful word, ASR punctuation, or a low minimum confidence does not invalidate "
     "the rest. When the main intent is recoverable, answer the clear part and assess all "
@@ -241,6 +246,7 @@ async def confirm_voice_input(
             length = learner.answer_length if learner else "short"
             locale = learner.interface_language if learner else "ru"
             metadata = job.asr_metadata
+            original_asr = final_text == (job.transcript or "").strip()
             old_source_id = job.source_message_id
 
             conversation = await get_or_create_conversation(session, telegram_user_id)
@@ -299,7 +305,7 @@ async def confirm_voice_input(
             except Exception:
                 logger.warning("Voice card cleanup failed: job_id=%s", job_id)
         instructions = AUTO_VOICE_INSTRUCTIONS if automatic else VOICE_INSTRUCTIONS
-        if automatic and metadata:
+        if automatic and original_asr and metadata:
             instructions += "\nASR metadata (uncertain evidence): " + json.dumps(metadata)
         if clarification_question:
             history.append(
@@ -340,6 +346,8 @@ async def confirm_voice_input(
                 )
             raise
         result = _clean_voice_reply(result, final_text)
+        if automatic and original_asr:
+            result = filter_uncertain_voice_edits(result, final_text, metadata)
         result = enforce_reply_quality(
             result, final_text, answer_length=length, language_level=level,
         )
