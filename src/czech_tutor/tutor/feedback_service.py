@@ -40,21 +40,24 @@ async def load_reply_feedback(
         source = await get_feedback_source(session, reply_id, telegram_user_id)
         if source is None:
             return None
-        corrections = await get_corrections_for_message(session, source_message_id)
+        learner_source = bool(source[0])
+        corrections = (
+            await get_corrections_for_message(session, source_message_id) if learner_source else []
+        )
         user = await get_user(session, telegram_user_id)
     except SQLAlchemyError as error:
         raise StorageError("Failed to load reply feedback.") from error
 
-    stored_status = reply.feedback_status or "evaluated"
+    stored_status = (reply.feedback_status or "evaluated") if learner_source else "not_evaluated"
     known_status = stored_status in {"evaluated", "not_evaluated", "clarification", "superseded"}
     status = stored_status if known_status else "not_evaluated"
     return ReplyFeedback(
         reply_id=reply.id,
         source_text=source[0],
-        source_type="voice" if source[1] else "text",
+        source_type=("voice" if source[1] else "text") if learner_source else None,
         reply_cs=reply.text,
         note_ru=(reply.note_ru or "")
-        if known_status and status not in {"clarification", "superseded"}
+        if learner_source and known_status and status not in {"clarification", "superseded"}
         else "",
         corrections=[
             Correction(

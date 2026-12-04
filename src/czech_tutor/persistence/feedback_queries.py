@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -15,7 +15,8 @@ async def get_feedback_source(
         VoiceJob.telegram_user_id == telegram_user_id,
     ).exists()
     result = await session.execute(
-        select(source.text, voice)
+        # Negative Telegram IDs identify server-owned practice starters.
+        select(case((source.telegram_message_id < 0, ""), else_=source.text), voice)
         .select_from(Message)
         .join(Conversation, Conversation.id == Message.conversation_id)
         .join(source, source.id == Message.reply_to_message_id)
