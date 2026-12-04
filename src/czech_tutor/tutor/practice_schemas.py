@@ -76,9 +76,20 @@ class PracticePoint(BaseModel):
 class ProgressObservation(BaseModel):
     kind: Literal["participation", "reuse"]
     text: str
+    original: str = ""
+    corrected: str = ""
     before: str = ""
     after: str = ""
     source_ids: list[int] = Field(default_factory=list)
+
+
+class ReviewFocus(BaseModel):
+    original: str
+    corrected: str
+    explanation: str = ""
+    occurrences: int = Field(ge=1)
+    source_ids: list[int] = Field(default_factory=list)
+    used_later: bool = False
 
 
 class PracticeSummary(BaseModel):
@@ -89,6 +100,7 @@ class PracticeSummary(BaseModel):
     source_message_ids: list[int] = Field(default_factory=list)
     repeated_phrases: list[RepeatedPhrase] = Field(default_factory=list)
     progress_observations: list[ProgressObservation] = Field(default_factory=list)
+    review_focus: list[ReviewFocus] = Field(default_factory=list)
     resume_reply: str = ""
     resume_question: str = ""
     last_user_excerpt: str | None = None

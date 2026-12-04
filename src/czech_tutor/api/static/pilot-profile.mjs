@@ -19,6 +19,52 @@ export function recapState(summary = {}) {
     ? 'unavailable' : status;
 }
 
+function shortRecapText(value, limit = 140) {
+  const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text;
+}
+const recapKey = value => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+
+export function compactRecap(summary = {}, includeGenerated = true) {
+  const observations = [];
+  for (const observation of summary.progress_observations || []) {
+    const matches = observation.kind === 'reuse' ? (summary.practice_points || []).filter(point => point.original && point.corrected
+      && recapKey(observation.before).includes(recapKey(point.original)) && recapKey(observation.after).includes(recapKey(point.corrected))) : [];
+    const item = matches.length === 1 ? { ...observation, original: observation.original || matches[0].original, corrected: observation.corrected || matches[0].corrected } : observation;
+    const duplicate = item.kind === 'reuse' && observations.find(other => other.kind === 'reuse'
+      && ((item.original && item.corrected && recapKey(item.original) === recapKey(other.original) && recapKey(item.corrected) === recapKey(other.corrected))
+        || (item.after && recapKey(item.after) === recapKey(other.after))));
+    if (duplicate) {
+      duplicate.before_examples = [...new Set([...duplicate.before_examples, item.before].filter(Boolean))];
+      duplicate.after_examples = [...new Set([...duplicate.after_examples, item.after].filter(Boolean))];
+      duplicate.text_examples = [...new Set([...duplicate.text_examples, item.text].filter(Boolean))];
+    } else observations.push({ ...item, before_examples: item.before ? [item.before] : [], after_examples: item.after ? [item.after] : [], text_examples: item.text ? [item.text] : [] });
+  }
+  const allReview = [];
+  for (const item of summary.review_focus?.length ? summary.review_focus : summary.practice_points || []) {
+    const previous = allReview.find(other => recapKey(other.original) === recapKey(item.original)
+      && recapKey(other.corrected) === recapKey(item.corrected));
+    const used = typeof item.used_later === 'boolean' ? item.used_later : observations.some(other => other.kind === 'reuse'
+      && ((other.original && recapKey(other.original) === recapKey(item.original) && recapKey(other.corrected) === recapKey(item.corrected))
+        || (item.corrected && recapKey(other.after).includes(recapKey(item.corrected)))));
+    const sources = item.source_ids || (item.source_message_id ? [item.source_message_id] : []);
+    if (previous) {
+      previous.source_ids = [...new Set([...previous.source_ids, ...sources])];
+      previous.occurrences = Math.max(previous.occurrences, item.occurrences || 1, previous.source_ids.length);
+      previous.used_later ||= used;
+    } else allReview.push({ ...item, source_ids: [...sources], occurrences: Math.max(item.occurrences || 1, sources.length), used_later: used });
+  }
+  const reuse = observations.find(item => item.kind === 'reuse' && item.text?.trim());
+  const success = includeGenerated && summary.recap_successes?.find(item => item.text?.trim());
+  return {
+    topic: includeGenerated ? shortRecapText(summary.recap_topics?.[0]?.text) : '',
+    topics: includeGenerated ? summary.recap_topics || [] : [],
+    success: reuse ? { kind: 'reuse', text: shortRecapText(reuse.text), corrected: shortRecapText(reuse.corrected, 70) }
+      : success ? { kind: 'success', text: shortRecapText(success.text) } : null,
+    review: allReview.slice(0, 2), allReview, observations,
+  };
+}
+
 export function resumePrompt(summary = {}) {
   if (typeof summary.resume_question === 'string' && summary.resume_question.trim()) return summary.resume_question.trim();
   const reply = typeof summary.resume_reply === 'string' ? summary.resume_reply.trim() : '';
@@ -155,69 +201,96 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     const node = document.createElement('section'); node.className = 'recap-section';
     addText(node, 'h3', t(title)); content.append(node); return node;
   }
-  function renderObservedProgress(content, includeRecap = false) {
-    const observations = summary.progress_observations || [];
-    const reuse = observations.filter(item => item.kind === 'reuse' && item.text?.trim());
-    const successes = includeRecap ? summary.recap_successes || [] : [];
-    if (reuse.length || successes.length) {
-      const block = recapSection(content, 'Что получилось');
-      for (const item of reuse.slice(0, 3)) {
-        const row = document.createElement('div'); row.className = 'recap-progress';
-        addText(row, 'p', item.text);
-        for (const [field, label] of [['before', 'Раньше'], ['after', 'В новой реплике']]) {
-          if (!item[field]) continue;
-          addText(row, 'span', t(label), 'recap-evidence-label');
-          addText(row, 'blockquote', item[field]).lang = 'cs';
-        }
-        block.append(row);
-      }
-      for (const item of successes.slice(0, 3)) {
-        addText(block, 'p', item.text);
-        if (item.quote_cs) { const quote = addText(block, 'blockquote', item.quote_cs); quote.lang = 'cs'; }
-      }
-    }
-    for (const item of observations.filter(item => item.kind === 'participation' && item.text?.trim()).slice(0, 1)) {
-      addText(content, 'p', item.text, 'pilot-note recap-participation');
-    }
-    return Boolean(reuse.length || successes.length);
-  }
-  function renderRecapSections() {
+  function renderRecapSections(includeGenerated = true) {
     const content = byId('pilot-summary-content');
     content.replaceChildren();
-    const section = title => recapSection(content, title);
-    const hasSuccesses = renderObservedProgress(content, true);
-    if (summary.recap_topics?.length) {
-      const block = section(hasSuccesses ? 'Что обсудили' : 'Практика сегодня');
-      const list = document.createElement('ul');
-      for (const item of summary.recap_topics.slice(0, 3)) addText(list, 'li', item.text);
-      block.append(list);
+    const compact = compactRecap(summary, includeGenerated);
+    if (compact.topic) addText(recapSection(content, 'Тема'), 'p', compact.topic, 'recap-topic');
+    if (compact.success || (includeGenerated && compact.topic)) {
+      const block = recapSection(content, 'Получилось');
+      addText(block, 'p', compact.success?.kind === 'reuse'
+        ? compact.success.corrected ? t('В новой реплике появилась форма «{phrase}».', { phrase: compact.success.corrected }) : compact.success.text
+        : compact.success?.text || t('Практика по теме разговора.'), 'recap-success');
     }
-    if (summary.recap_phrases?.length) {
-      const block = section('Выражения из разговора');
-      for (const item of summary.recap_phrases.slice(0, 3)) {
-        const row = document.createElement('div'); row.className = 'recap-phrase';
-        addText(row, 'strong', item.phrase_cs).lang = 'cs';
-        if (item.meaning) addText(row, 'span', item.meaning);
+    if (compact.review.length) {
+      const block = recapSection(content, 'Повторить');
+      for (const point of compact.review) {
+        const row = document.createElement('div'); row.className = 'recap-review';
+        if (point.used_later) addText(row, 'span', t('Вернуться к правилу'), 'recap-evidence-label');
+        const pair = addText(row, 'p', '', 'recap-review-pair'); pair.lang = 'cs';
+        addText(pair, 'del', shortRecapText(point.original, 70));
+        addText(pair, 'span', ' → ');
+        addText(pair, 'strong', shortRecapText(point.corrected, 70));
+        addText(row, 'span', t('Встречалось: {count}', { count: point.occurrences }), 'recap-evidence-label');
         block.append(row);
       }
     }
-    if (summary.recap_next_step) addText(section('В следующий раз'), 'p', summary.recap_next_step);
-  }
-  function renderPracticePoints() {
-    const parent = byId('pilot-summary-points');
-    parent.replaceChildren();
-    const points = summary.practice_points || [];
-    parent.hidden = !points.length;
-    if (!points.length) return;
-    const details = document.createElement('details');
-    addText(details, 'summary', t('Что можно повторить'));
-    for (const point of points.slice(0, 3)) {
-      const row = document.createElement('div'); row.className = 'recap-practice-point';
-      addText(row, 'p', point.original, 'recap-before').lang = 'cs';
-      addText(row, 'p', point.corrected, 'recap-after').lang = 'cs';
-      if (point.explanation) addText(row, 'p', point.explanation, 'pilot-note');
-      details.append(row);
+    if (summary.recap_next_step) {
+      const block = recapSection(content, 'Следующий шаг');
+      if (!includeGenerated) block.classList.add('recap-fallback');
+      addText(block, 'p', shortRecapText(summary.recap_next_step, 180));
     }
+    content.hidden = !content.childElementCount;
+    renderRecapDetails(compact, includeGenerated);
+  }
+  function renderRecapDetails(compact, includeGenerated) {
+    const parent = byId('pilot-summary-points'); parent.replaceChildren();
+    const details = document.createElement('details');
+    addText(details, 'summary', t('Примеры и подробности'));
+    const hasGenerated = includeGenerated && (compact.topics.length || summary.recap_successes?.length || summary.recap_phrases?.length);
+    parent.hidden = !(hasGenerated || compact.observations.length || compact.allReview.length || summary.practice_points?.length || summary.recap_next_step);
+    if (parent.hidden) return;
+    if (compact.topics.length) {
+      const list = addText(recapSection(details, 'Что обсудили'), 'ul', '');
+      for (const item of compact.topics) addText(list, 'li', item.text);
+    }
+    const reuse = compact.observations.filter(item => item.kind === 'reuse');
+    const successes = includeGenerated ? summary.recap_successes || [] : [];
+    if (reuse.length || successes.length) {
+      const block = recapSection(details, 'Что получилось');
+      for (const item of reuse) {
+        const row = addText(block, 'div', '', 'recap-progress');
+        for (const text of item.text_examples) addText(row, 'p', text);
+        for (const before of item.before_examples) {
+          addText(row, 'span', t('Раньше'), 'recap-evidence-label');
+          addText(row, 'blockquote', before).lang = 'cs';
+        }
+        for (const after of item.after_examples) {
+          addText(row, 'span', t('В новой реплике'), 'recap-evidence-label');
+          addText(row, 'blockquote', after).lang = 'cs';
+        }
+      }
+      for (const item of successes) {
+        addText(block, 'p', item.text);
+        if (item.quote_cs) addText(block, 'blockquote', item.quote_cs).lang = 'cs';
+      }
+    }
+    if (compact.allReview.length || summary.practice_points?.length) {
+      const block = recapSection(details, 'Что можно повторить');
+      const points = [...compact.allReview];
+      for (const point of summary.practice_points || []) {
+        if (!points.some(item => item.original === point.original && item.corrected === point.corrected && item.explanation === point.explanation)) points.push(point);
+      }
+      for (const point of points) {
+        const row = addText(block, 'div', '', 'recap-practice-point');
+        addText(row, 'p', point.original, 'recap-before').lang = 'cs';
+        addText(row, 'p', point.corrected, 'recap-after').lang = 'cs';
+        if (point.explanation) addText(row, 'p', point.explanation, 'pilot-note');
+      }
+    }
+    if (includeGenerated && summary.recap_phrases?.length) {
+      const block = recapSection(details, 'Выражения из разговора');
+      for (const item of summary.recap_phrases) {
+        const row = addText(block, 'div', '', 'recap-phrase');
+        addText(row, 'strong', item.phrase_cs).lang = 'cs';
+        if (item.meaning) addText(row, 'span', item.meaning);
+      }
+    }
+    if (summary.recap_next_step) addText(recapSection(details, 'Следующий шаг'), 'p', summary.recap_next_step);
+    for (const item of compact.observations.filter(item => item.kind !== 'reuse')) addText(details, 'p', item.text, 'pilot-note recap-participation');
+    if (includeGenerated) addText(details, 'p', t(summary.recap_partial
+      ? 'Этот итог охватывает последнюю часть разговора. Одного удачного употребления недостаточно, чтобы считать выражение выученным.'
+      : 'Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.'), 'pilot-note');
     parent.append(details);
   }
   function renderSummary() {
@@ -245,26 +318,14 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
       || summary.recap_language === document.documentElement.lang;
     savedLanguage.textContent = t(summary.recap_language === 'uk'
       ? 'Итог сохранён на украинском.' : 'Итог сохранён на русском.');
-    if (state === 'ready') renderRecapSections();
+    if (['ready', 'too_short', 'unavailable'].includes(state)) renderRecapSections(state === 'ready');
     else {
-      const content = byId('pilot-summary-content');
-      content.replaceChildren();
-      renderObservedProgress(content);
-      if (['too_short', 'unavailable'].includes(state) && summary.recap_next_step?.trim()) {
-        content.hidden = false;
-        const section = document.createElement('section');
-        section.className = 'recap-section recap-fallback';
-        addText(section, 'h3', t('Следующий шаг'));
-        addText(section, 'p', summary.recap_next_step);
-        content.append(section);
-      }
-      content.hidden = !content.childElementCount;
+      byId('pilot-summary-content').replaceChildren();
+      byId('pilot-summary-content').hidden = true;
+      byId('pilot-summary-points').replaceChildren();
+      byId('pilot-summary-points').hidden = true;
     }
-    renderPracticePoints();
-    byId('pilot-summary-note').hidden = state !== 'ready';
-    byId('pilot-summary-note').textContent = t(summary.recap_partial
-      ? 'Этот итог охватывает последнюю часть разговора. Одного удачного употребления недостаточно, чтобы считать выражение выученным.'
-      : 'Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.');
+    byId('pilot-summary-note').hidden = true;
     byId('pilot-resume').hidden = !summary.can_resume;
     byId('pilot-summary-instructions').hidden = Boolean(summary.finished_at);
     const resume = byId('pilot-resume');

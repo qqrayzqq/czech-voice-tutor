@@ -92,3 +92,14 @@
 @media (hover: hover) { .pilot-choice-card:hover,.pilot-day:hover,.custom-choice > button:hover { border-color: var(--green); } .pilot-actions button:not(:disabled):hover { filter: brightness(.96); } }
 @media (max-width: 360px) { .pilot-body { padding-inline: 12px; } .pilot-goals { grid-template-columns: 1fr; } .pilot-actions > * { flex: 1 1 auto; text-align: center; } }
 @media (max-width: 600px) { .pilot-days { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+
+.recap-content > .recap-section { margin: 13px 0; }
+.recap-content > .recap-section:first-child { margin-top: 4px; }
+.recap-content > .recap-section h3 { margin-bottom: 4px; font-size: 15px; }
+.recap-content > .recap-section p { margin: 4px 0; font-size: 14px; line-height: 1.5; }
+.recap-review { padding: 5px 0; }
+.recap-review + .recap-review { margin-top: 5px; border-top: 1px solid var(--line); padding-top: 9px; }
+.recap-review-pair { overflow-wrap: anywhere; }
+.recap-review-pair del { color: var(--muted); text-decoration-color: var(--muted); }
+.recap-content .recap-topic { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap-points summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 4px; }

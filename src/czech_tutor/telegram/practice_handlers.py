@@ -32,7 +32,10 @@ _COPY = {
         "topics": "Обсудили",
         "successes": "Получилось",
         "phrases": "Выражения из разговора",
-        "points": "Что разобрали",
+        "points": "На следующую практику",
+        "occurrences": "Встречалось в репликах: {count}.",
+        "reuse_result": "После исправления «{phrase}» появилось в новой реплике.",
+        "used_later": "Позже встретилась верная форма.",
         "progress": "Что получилось в практике",
         "before": "Раньше",
         "after": "В новой реплике",
@@ -66,7 +69,10 @@ _COPY = {
         "topics": "Обговорили",
         "successes": "Вдалося",
         "phrases": "Вирази з розмови",
-        "points": "Що розібрали",
+        "points": "На наступну практику",
+        "occurrences": "Траплялося в репліках: {count}.",
+        "reuse_result": "Після виправлення «{phrase}» з’явилося в новій репліці.",
+        "used_later": "Пізніше трапилася правильна форма.",
         "progress": "Що вдалося у практиці",
         "before": "Раніше",
         "after": "У новій репліці",
@@ -108,44 +114,46 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
     if participation:
         sections.append(_fragment(participation[0].text, 160))
     reuse = [item for item in summary.progress_observations if item.kind == "reuse"]
-    if reuse:
-        sections.append(copy["progress"] + "\n" + "\n".join(
-            f"• {_fragment(item.text, 200)}"
-            + (f"\n{copy['before']}: «{_fragment(item.before, 180)}»" if item.before else "")
-            + (f"\n{copy['after']}: «{_fragment(item.after, 180)}»" if item.after else "")
-            for item in reuse[:3]
-        ))
     ready = summary.recap_status == "ready"
     if ready:
         if summary.recap_language in {"ru", "uk"} and summary.recap_language != language:
             sections.append(copy[f"saved_{summary.recap_language}"])
         if summary.recap_topics:
-            sections.append(copy["topics"] + "\n" + "\n".join(
-                f"• {_fragment(item.text, 160)}" for item in summary.recap_topics[:3]
-            ))
-        if summary.recap_successes:
-            sections.append(copy["successes"] + "\n" + "\n".join(
-                f"• {_fragment(item.text, 160)}: «{_fragment(item.quote_cs, 400)}»"
-                for item in summary.recap_successes[:3]
-            ))
-        if summary.recap_phrases:
-            sections.append(copy["phrases"] + "\n" + "\n".join(
-                f"• {_fragment(item.phrase_cs, 100)} — {_fragment(item.meaning, 160)}"
-                for item in summary.recap_phrases[:3]
-            ))
+            sections.append(copy["topics"] + "\n" + _fragment(summary.recap_topics[0].text, 160))
     else:
         sections.append(copy["short"] if summary.exchange_count < 3 else
                         copy["recap_unavailable"] if summary.recap_status == "unavailable" else
                         copy["count"].format(count=summary.exchange_count))
-        if summary.practice_points:
-            sections.append(copy["points"] + "\n" + "\n".join(
-                f"• {_fragment(point.original, 160)} → {_fragment(point.corrected, 160)}"
-                + (f"\n{_fragment(point.explanation, 240)}" if point.explanation else "")
-                for point in summary.practice_points[:3]
-            ))
-        if not reuse:
-            sections.extend(copy["reuse"].format(phrase=_fragment(item.phrase, 160))
-                            for item in summary.repeated_phrases[:3])
+    if reuse:
+        item = reuse[0]
+        if summary.review_focus:
+            result = copy["reuse_result"].format(phrase=_fragment(item.corrected, 64))
+        else:
+            result = _fragment(item.text, 160)
+            if item.original and item.corrected:
+                result += (
+                    "\n" + _fragment(item.original, 64) + " → " + _fragment(item.corrected, 64)
+                )
+        sections.append(copy["successes"] + "\n" + result)
+    elif ready and summary.recap_successes:
+        sections.append(copy["successes"] + "\n" + _fragment(summary.recap_successes[0].text, 160))
+    elif summary.repeated_phrases:
+        sections.append(copy["successes"] + "\n" + copy["reuse"].format(
+            phrase=_fragment(summary.repeated_phrases[0].phrase, 64),
+        ))
+    if summary.review_focus:
+        sections.append(copy["points"] + "\n" + "\n".join(
+            f"• {_fragment(item.original, 64)} → {_fragment(item.corrected, 64)}"
+            + "\n" + copy["occurrences"].format(count=item.occurrences)
+            + (" " + copy["used_later"] if item.used_later else "")
+            + ("\n" + _fragment(item.explanation, 100) if item.explanation else "")
+            for item in summary.review_focus[:2]
+        ))
+    elif not ready and summary.practice_points:
+        sections.append(copy["points"] + "\n" + "\n".join(
+            f"• {_fragment(item.original, 64)} → {_fragment(item.corrected, 64)}"
+            for item in summary.practice_points[:2]
+        ))
     next_step = summary.recap_next_step
     if not next_step:
         phrase = (summary.practice_points[0].corrected if summary.practice_points else
@@ -155,7 +163,8 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
         )
     tail = copy["next"] + "\n" + _fragment(next_step, 240)
     body = "\n\n".join(sections)
-    return body[:3800 - len(tail) - 2].rstrip() + "\n\n" + tail
+    # Leave room for the optional rating question appended by the handler.
+    return body[:1120 - len(tail) - 2].rstrip() + "\n\n" + tail
 
 
 def _keyboard(summary: PracticeSummary, language: str) -> InlineKeyboardMarkup:
