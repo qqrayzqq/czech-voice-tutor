@@ -29,7 +29,6 @@ from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
-from czech_tutor.tutor.practice_progress import load_goal, practice_goal_instruction
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
@@ -241,8 +240,6 @@ async def confirm_voice_input(
             level = learner.language_level if learner else None
             length = learner.answer_length if learner else "short"
             locale = learner.interface_language if learner else "ru"
-            goal = await load_goal(session, telegram_user_id)
-            practice_instruction = practice_goal_instruction(goal.goal if goal else 'general')
             metadata = job.asr_metadata
             old_source_id = job.source_message_id
 
@@ -325,8 +322,7 @@ async def confirm_voice_input(
                 client=client,
                 api_key=openai_api_key,
                 user_text=final_text,
-                system_prompt=(build_system_prompt(level, length, locale) + instructions
-                               + practice_instruction),
+                system_prompt=build_system_prompt(level, length, locale) + instructions,
                 history=history,
                 feedback_language=locale,
                 **({"memory_json": memory_json} if memory_json is not None else {}),

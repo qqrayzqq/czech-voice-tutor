@@ -2,9 +2,15 @@ import { t, onLanguageChange } from './localization.mjs';
 import { newPracticeRequestId } from './practice-client.mjs';
 
 export const practiceStarters = Object.freeze({
-  intro: 'Ahoj! Pojďme se seznámit. Jak se máš?',
-  work: 'Pojďme si procvičit rozhovor s kolegou. Zeptej se mě, jak se mi dnes daří v práci.',
-  everyday: 'Zahrajme si situaci v kavárně. Chci si objednat kávu a něco k jídlu.',
+  "intro": "Ahoj! Pojďme se seznámit. Jak se máš?",
+  "work": "Pojďme si procvičit rozhovor s kolegou. Zeptej se mě, jak se mi dnes daří v práci.",
+  "everyday": "Zahrajme si situaci v kavárně. Chci si objednat kávu a něco k jídlu.",
+  "shopping": "Zahrajme si situaci v obchodě. Ty jsi prodavač a já hledám potraviny na večeři. Začni jednou krátkou otázkou.",
+  "housing": "Zahrajme si rozhovor o bydlení. Ty jsi pronajímatel a já chci nahlásit závadu v bytě a domluvit opravu. Začni jednou krátkou otázkou.",
+  "health": "Zahrajme si telefonát do ordinace. Ty pracuješ na recepci a já se chci objednat k lékaři. Procvičujeme jen jazyk, ne zdravotní rady. Začni jednou krátkou otázkou.",
+  "transport": "Zahrajme si situaci na nádraží. Ty pracuješ u pokladny a já si chci koupit jízdenku a zeptat se na spoj. Začni jednou krátkou otázkou.",
+  "documents": "Zahrajme si rozhovor na pracovišti MVČR/OAMP. Ty jsi pracovník přepážky a já si chci domluvit návštěvu a zeptat se na doklad. Procvičujeme jen jazyk: nevymýšlej právní požadavky, lhůty ani rozhodnutí o pobytu. Začni jednou krátkou otázkou.",
+  "post": "Zahrajme si situaci na poště. Ty pracuješ u přepážky a já chci poslat balík. Začni jednou krátkou otázkou."
 });
 
 export async function copyStarter(text, {

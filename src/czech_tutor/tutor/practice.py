@@ -8,24 +8,43 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from czech_tutor.tutor.practice_progress import load_summary
 from czech_tutor.tutor.practice_recap import attach_cached_recap
 
-PracticeTopic = Literal["intro", "work", "everyday", "daily", "health", "confidence", "next_step"]
+PracticeTopic = Literal[
+    "intro",
+    "work",
+    "everyday",
+    "shopping",
+    "housing",
+    "health",
+    "transport",
+    "documents",
+    "post",
+    "daily",
+    "confidence",
+    "next_step",
+]
 
 PRACTICE_STARTERS: dict[PracticeTopic, str] = {
     "intro": "Ahoj! Pojďme se seznámit. Jak se máš?",
-    "work": ("Pojďme si procvičit rozhovor s kolegou. Zeptej se mě, jak se mi dnes daří v práci."),
+    "work": "Pojďme si procvičit rozhovor s kolegou. Zeptej se mě, jak se mi dnes daří v práci.",
     "everyday": "Zahrajme si situaci v kavárně. Chci si objednat kávu a něco k jídlu.",
-    "daily": (
-        "Procvičme si běžnou situaci v Česku. Potřebuji se domluvit na termínu opravy v bytě. "
-        "Budeš správce domu a já se zeptám na termín. Začni krátkou otázkou."
-    ),
-    "health": (
-        "Procvičme si češtinu při návštěvě lékaře. Jde o jazykovou scénku, "
-        "ne o zdravotní radu. Začni krátkou otázkou, na kterou můžu odpovědět."
-    ),
-    "confidence": (
-        "Chci získat jistotu v krátkých běžných rozhovorech. "
-        "Povídejme si po jedné otázce o mém dni a nech mě hledat vlastní slova."
-    ),
+    "shopping": "Zahrajme si situaci v obchodě. Ty jsi prodavač a já hledám potraviny na večeři. "
+    "Začni jednou krátkou otázkou.",
+    "housing": "Zahrajme si rozhovor o bydlení. Ty jsi pronajímatel a já chci nahlásit závadu v "
+    "bytě a domluvit opravu. Začni jednou krátkou otázkou.",
+    "health": "Zahrajme si telefonát do ordinace. Ty pracuješ na recepci a já se chci objednat k "
+    "lékaři. Procvičujeme jen jazyk, ne zdravotní rady. Začni jednou krátkou otázkou.",
+    "transport": "Zahrajme si situaci na nádraží. Ty pracuješ u pokladny a já si chci koupit "
+    "jízdenku a zeptat se na spoj. Začni jednou krátkou otázkou.",
+    "documents": "Zahrajme si rozhovor na pracovišti MVČR/OAMP. Ty jsi pracovník přepážky a já si "
+    "chci domluvit návštěvu a zeptat se na doklad. Procvičujeme jen jazyk: "
+    "nevymýšlej právní požadavky, lhůty ani rozhodnutí o pobytu. Začni jednou "
+    "krátkou otázkou.",
+    "post": "Zahrajme si situaci na poště. Ty pracuješ u přepážky a já chci poslat balík. Začni "
+    "jednou krátkou otázkou.",
+    "daily": "Procvičme si běžnou situaci v Česku. Potřebuji se domluvit na termínu opravy v "
+    "bytě. Budeš správce domu a já se zeptám na termín. Začni krátkou otázkou.",
+    "confidence": "Chci získat jistotu v krátkých běžných rozhovorech. Povídejme si po jedné "
+    "otázce o mém dni a nech mě hledat vlastní slova.",
 }
 
 
@@ -41,7 +60,9 @@ def build_next_step_starter(step: str) -> str:
 
 
 async def build_practice_starter(
-    session: AsyncSession, user_id: int, topic: PracticeTopic,
+    session: AsyncSession,
+    user_id: int,
+    topic: PracticeTopic,
 ) -> str | None:
     if topic != "next_step":
         return PRACTICE_STARTERS[topic]

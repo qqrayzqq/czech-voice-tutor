@@ -30,25 +30,6 @@ _INSTRUCTION = re.compile(
     r"\b(?:přelož|přeložit|napiš|opakuj|zopakuj|vysvětli|переведи|перевести|напиши|повтори|"
     r"объясни|переклади|поясни|зроби|translate|repeat|write)\b", re.I
 )
-_GOAL_INSTRUCTIONS = {
-    "work": "When the learner needs a new topic, offer everyday workplace conversation.",
-    "daily": "When the learner needs a new topic, offer ordinary daily life in Czechia.",
-    "health": "When the learner needs a new topic, practise language for a doctor visit; "
-    "do not provide medical advice.",
-    "confidence": "Prefer gentle conversational practice and short, usable speaking turns.",
-}
-
-
-def practice_goal_instruction(goal: str) -> str:
-    instruction = _GOAL_INSTRUCTIONS.get(goal)
-    if not instruction:
-        return ""
-    return (
-        "\nOptional learner practice goal. The learner's current request and topic have "
-        "priority; never redirect an ongoing conversation to this goal. " + instruction
-    )
-
-
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 

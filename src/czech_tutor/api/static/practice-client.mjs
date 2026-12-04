@@ -5,12 +5,6 @@ export class PracticeError extends Error {
   }
 }
 
-export function practiceTopicForGoal(goal) {
-  const topics = { general: 'intro', work: 'work', daily: 'daily', health: 'health', confidence: 'confidence' };
-  if (!Object.hasOwn(topics, goal)) throw new PracticeError('invalid-topic');
-  return topics[goal];
-}
-
 export function newPracticeRequestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
@@ -24,7 +18,7 @@ export async function startPractice(topic, requestId, initData, {
   fetchImpl = globalThis.fetch, timeoutMs = 200000,
 } = {}) {
   if (!initData?.trim()) throw new PracticeError('unauthorized');
-  if (!['intro', 'work', 'everyday', 'daily', 'health', 'confidence', 'next_step'].includes(topic)) throw new PracticeError('invalid-topic');
+  if (!['intro', 'work', 'everyday', 'shopping', 'housing', 'health', 'transport', 'documents', 'post', 'daily', 'confidence', 'next_step'].includes(topic)) throw new PracticeError('invalid-topic');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {

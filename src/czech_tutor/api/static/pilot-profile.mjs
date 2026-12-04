@@ -3,14 +3,6 @@ import { pilotRequest } from './pilot-client.mjs';
 import { startPractice, newPracticeRequestId } from './practice-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
-const GOALS = {
-  general: 'Будем менять темы и поддерживать обычный разговор на чешском.',
-  work: 'Предложим рабочие ситуации: договориться, уточнить задачу или обсудить условия.',
-  daily: 'Предложим бытовые ситуации: покупки, жильё и повседневные дела в Чехии.',
-  health: 'Потренируем, как описать самочувствие и задать вопрос врачу. Медицинских советов бот не даёт.',
-  confidence: 'Будем поддерживать спокойный разговор на знакомые темы и помогать с формулировками.',
-};
-
 export function recapState(summary = {}) {
   const known = ['not_requested', 'generating', 'ready', 'unavailable', 'too_short'];
   const status = known.includes(summary.recap_status) ? summary.recap_status : 'not_requested';
@@ -71,12 +63,12 @@ export function resumePrompt(summary = {}) {
   return reply.length <= 600 ? reply : '';
 }
 
-export function initializePilotProfile({ telegram, demo = false, onStartGoal } = {}) {
+export function initializePilotProfile({ telegram, demo = false } = {}) {
   const byId = id => document.getElementById(id);
   const request = (path, method, body) => pilotRequest(path, telegram?.initData, { method, body });
   const loaded = new Set();
   const busy = new Set();
-  let reminders, summary, finishId, savedGoal, renderedSessionId;
+  let reminders, summary, finishId, renderedSessionId;
   const nextStepRequestIds = new Map();
   let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
@@ -116,18 +108,8 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
       byId(`pilot-${section}`).removeAttribute('aria-busy');
       controls.forEach((control, index) => { control.disabled = previous[index]; });
       if (section === 'reminders') renderReminderAvailability();
-      if (section === 'goal') renderGoal();
       if (section === 'summary') renderNextStepAvailability();
     }
-  }
-  function renderGoal() {
-    if (savedGoal === undefined) return;
-    const selected = byId('pilot-goal-form').elements.goal.value || 'general';
-    byId('pilot-goal-explanation').textContent = t(GOALS[selected] || GOALS.general);
-    byId('pilot-goal-save').disabled = busy.has('goal') || selected === savedGoal;
-    const start = byId('pilot-goal-start');
-    start.hidden = typeof onStartGoal !== 'function';
-    start.disabled = busy.has('goal') || !savedGoal || selected !== savedGoal;
   }
   function timezoneOptions() {
     const items = [{ value: 'Europe/Prague', label: t('Прага') }, { value: 'Europe/Kyiv', label: t('Киев') }];
@@ -346,7 +328,6 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     button.disabled = busy.has('summary');
   }
   const samples = {
-    goal: { goal: 'general' },
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
     summary: { session_id: null, exchange_count: 4, recap_status: 'not_requested', can_resume: true, resume_question: 'Co bys chtěl v nové práci dělat?', rating_requested: false, practice_points: [] },
   };
@@ -354,7 +335,6 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     if (section === 'summary') stopPolling();
     await perform(section, async () => {
       const data = demo ? structuredClone(samples[section]) : await request(`/${section}`);
-      if (section === 'goal') { savedGoal = data.goal; byId('pilot-goal-form').elements.goal.value = savedGoal; renderGoal(); }
       if (section === 'reminders') { reminders = data; renderReminders(); }
       if (section === 'summary') { summary = data; renderSummary(); }
       if (section !== 'summary') byId(`pilot-${section}-form`).hidden = false;
@@ -363,7 +343,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
       setStatus(section, section === 'reminders' ? pauseStatus() : '');
     });
   }
-  for (const section of ['goal', 'reminders']) {
+  for (const section of ['reminders']) {
     byId(`pilot-${section}`).addEventListener('toggle', () => {
       if (byId(`pilot-${section}`).open && !loaded.has(section)) void load(section);
       if (section === 'reminders' && !byId('pilot-reminders').open) choices().forEach(choice => choice.close());
@@ -379,20 +359,6 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
   window.addEventListener('hashchange', loadVisibleSummary);
   window.addEventListener('popstate', loadVisibleSummary);
   loadVisibleSummary();
-  byId('pilot-goal-form').addEventListener('change', () => { setStatus('goal', ''); renderGoal(); });
-  byId('pilot-goal-form').addEventListener('submit', event => {
-    event.preventDefault();
-    void perform('goal', async () => {
-      const goal = byId('pilot-goal-form').elements.goal.value;
-      if (!demo) await request('/goal', 'PATCH', { goal });
-      savedGoal = goal;
-      setStatus('goal', demo ? 'В демо настройки не сохраняются.' : 'Цель сохранена.');
-    }, 'Сохраняем…');
-  });
-  byId('pilot-goal-start').addEventListener('click', () => {
-    if (!savedGoal || byId('pilot-goal-form').elements.goal.value !== savedGoal || !onStartGoal) return;
-    void perform('goal', async () => { await onStartGoal(savedGoal); setStatus('goal', demo ? 'В демо разговор не запускается.' : 'Разговор открыт в чате.'); }, 'Открываем разговор…');
-  });
   byId('pilot-reminders-form').addEventListener('change', () => { setStatus('reminders', ''); renderReminderAvailability(); });
   byId('pilot-reminders-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -463,7 +429,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
   });
   byId('pilot-resume').addEventListener('click', () => telegram?.close());
   window.addEventListener('pagehide', stopPolling);
-  const stop = onLanguageChange(() => { renderGoal(); if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
+  const stop = onLanguageChange(() => { if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
   return () => {
     stop(); stopPolling(); choices().forEach(choice => choice.destroy());
     document.removeEventListener('click', loadVisibleSummary);

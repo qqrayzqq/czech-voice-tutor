@@ -21,8 +21,6 @@
 .pilot-body :is(input,textarea,button):focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 .pilot-body fieldset { min-width: 0; margin: 16px 0; padding: 0; border: 0; }
 .pilot-body legend,.pilot-field-label { display: block; max-width: 100%; margin-bottom: 8px; color: var(--ink); font-size: 14px; font-weight: 600; }
-.pilot-goals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.pilot-goals legend { grid-column: 1/-1; }
 .pilot-choice-card { position: relative; display: flex; align-items: center; min-width: 0; min-height: 48px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--page); cursor: pointer; font-size: 14px; line-height: 1.4; }
 .pilot-choice-card input,.pilot-day input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pilot-choice-card span { min-width: 0; padding-right: 17px; overflow-wrap: anywhere; }
@@ -90,7 +88,7 @@
 .pilot-rating-options .pilot-choice-card span { padding: 0; }
 .pilot-rating-options .pilot-choice-card::after { display: none; }
 @media (hover: hover) { .pilot-choice-card:hover,.pilot-day:hover,.custom-choice > button:hover { border-color: var(--green); } .pilot-actions button:not(:disabled):hover { filter: brightness(.96); } }
-@media (max-width: 360px) { .pilot-body { padding-inline: 12px; } .pilot-goals { grid-template-columns: 1fr; } .pilot-actions > * { flex: 1 1 auto; text-align: center; } }
+@media (max-width: 360px) { .pilot-body { padding-inline: 12px; } .pilot-actions > * { flex: 1 1 auto; text-align: center; } }
 @media (max-width: 600px) { .pilot-days { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 
 .recap-content > .recap-section { margin: 13px 0; }

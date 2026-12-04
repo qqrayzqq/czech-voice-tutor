@@ -109,26 +109,6 @@
         </section>
           </section>
           <section id="panel-settings" hidden>
-            <details id="pilot-goal" class="pilot-details">
-              <summary>Цель практики</summary>
-              <div class="pilot-body">
-                <p class="pilot-note">Какие разговоры тебе сейчас нужнее? Цель можно поменять.</p>
-                <form id="pilot-goal-form" hidden>
-                  <fieldset class="pilot-goals" aria-describedby="pilot-goal-explanation">
-                    <legend>Хочу потренировать</legend>
-                    <label class="pilot-choice-card"><input type="radio" name="goal" value="general" checked><span>Разные темы</span></label>
-                    <label class="pilot-choice-card"><input type="radio" name="goal" value="work"><span>Разговоры на работе</span></label>
-                    <label class="pilot-choice-card"><input type="radio" name="goal" value="daily"><span>Повседневные дела</span></label>
-                    <label class="pilot-choice-card"><input type="radio" name="goal" value="health"><span>Общение с врачом</span></label>
-                    <label class="pilot-choice-card"><input type="radio" name="goal" value="confidence"><span>Уверенность в разговоре</span></label>
-                  </fieldset>
-                  <p id="pilot-goal-explanation" class="pilot-note"></p>
-                  <div class="pilot-actions"><button id="pilot-goal-save" type="submit">Сохранить цель</button><button id="pilot-goal-start" type="button" hidden>Потренировать эту тему</button></div>
-                </form>
-                <p id="pilot-goal-status" class="pilot-status" role="status" aria-live="polite"></p>
-                <div class="pilot-actions"><button id="pilot-goal-retry" type="button">Загрузить настройки</button></div>
-              </div>
-            </details>
             <details id="pilot-reminders" class="pilot-details">
               <summary>Напоминания о практике</summary>
               <div class="pilot-body">
@@ -255,13 +235,19 @@
               </div>
             </article>
             <article class="conversation-card" aria-labelledby="practice-title">
-              <h2 id="practice-title">С чего начнём?</h2>
-              <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>
+              <h2 id="practice-title">Начать разговор</h2>
+              <p id="starter-help">Напиши или отправь голосовое на любую тему. Если не знаешь, с чего начать, выбери ситуацию.</p>
               <div class="practice-starters">
-                <div class="starter-options" role="group" aria-label="Тема разговора">
+                <div class="starter-options" role="group" aria-label="Ситуация для разговора">
                   <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
                   <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
                   <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">В кафе</button>
+                  <button id="starter-shopping" class="starter-option" type="button" aria-pressed="false">Покупки</button>
+                  <button id="starter-housing" class="starter-option" type="button" aria-pressed="false">Жильё</button>
+                  <button id="starter-health" class="starter-option" type="button" aria-pressed="false">У врача</button>
+                  <button id="starter-transport" class="starter-option" type="button" aria-pressed="false">Транспорт</button>
+                  <button id="starter-documents" class="starter-option" type="button" aria-pressed="false">МВД / OAMP</button>
+                  <button id="starter-post" class="starter-option" type="button" aria-pressed="false">На почте</button>
                 </div>
                 <button id="starter-start" class="primary-button" type="button" aria-describedby="starter-help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
                 <p id="starter-start-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>

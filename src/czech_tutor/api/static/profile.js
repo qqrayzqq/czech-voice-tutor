@@ -2,7 +2,7 @@ import { initializeLocalization, getLanguage, setLanguage, t, onLanguageChange }
 import { initializeMiniApp, revealMiniApp, buildMiniAppLink, miniAppReturnLink } from './mini-app-ui.mjs';
 import { initializeProfileNavigation } from './profile-navigation.mjs';
 import { initializePracticeStarters } from './practice-starters.mjs';
-import { startPractice, practiceTopicForGoal, newPracticeRequestId } from './practice-client.mjs';
+import { startPractice } from './practice-client.mjs';
 import { initializePilotProfile } from './pilot-profile.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
@@ -17,15 +17,6 @@ let refreshingUsage = false;
 let usageNeedsRefresh = false;
 let preferences;
 let stopPilot;
-const goalRequestIds = new Map();
-
-async function startGoalPractice(goal) {
-  const topic = practiceTopicForGoal(goal);
-  if (!goalRequestIds.has(goal)) goalRequestIds.set(goal, newPracticeRequestId());
-  await startPractice(topic, goalRequestIds.get(goal), telegram.initData);
-  telegram?.close();
-}
-
 function demoUsage() {
   const period = ['admin', 'daily'].includes(params.get('usage')) ? params.get('usage') : 'trial';
   const admin = period === 'admin';
@@ -247,7 +238,7 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
     Object.keys(preferences).forEach(renderPreference);
     renderUsage();
     ready = true;
-    stopPilot ||= initializePilotProfile({ telegram, demo, onStartGoal: startGoalPractice });
+    stopPilot ||= initializePilotProfile({ telegram, demo });
   } catch (error) {
     const messages = {
       unauthorized: 'Сессия истекла или доступ недоступен. Закрой мини-приложение и открой его снова из Telegram.',

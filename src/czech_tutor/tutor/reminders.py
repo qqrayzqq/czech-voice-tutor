@@ -13,7 +13,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.persistence.models import Conversation, Message, User
-from czech_tutor.persistence.models.practice import PracticePreference
 from czech_tutor.persistence.models.reminder import ReminderDelivery, ReminderPreference
 from czech_tutor.tutor.product_events import record_product_event
 from czech_tutor.tutor.reminder_schemas import ReminderSettings, UpdateReminders
@@ -180,22 +179,13 @@ def reminder_keyboard(token: str, language: str) -> InlineKeyboardMarkup:
     )
 
 
-def reminder_text(language: str, goal: str = "general") -> str:
+def reminder_text(language: str) -> str:
     if language == "uk":
-        next_step = {
-            "work": "Можна потренувати розмову на роботі.",
-            "daily": "Можна потренувати розмову з повсякденного життя.",
-            "health": "Можна потренувати розмову з лікарем.",
-            "confidence": "Можна спокійно поговорити на знайому тему.",
-        }.get(goal, "Можна продовжити розмову або обрати нову тему.")
-        return f"Є п’ять хвилин для практики чеської? {next_step}"
-    next_step = {
-        "work": "Можно потренировать разговор на работе.",
-        "daily": "Можно потренировать разговор из повседневной жизни.",
-        "health": "Можно потренировать разговор с врачом.",
-        "confidence": "Можно спокойно поговорить на знакомую тему.",
-    }.get(goal, "Можно продолжить разговор или выбрать новую тему.")
-    return f"Есть пять минут для чешского? {next_step}"
+        return (
+            "Є п’ять хвилин для практики чеської? "
+            "Можна продовжити розмову або обрати нову тему."
+        )
+    return "Есть пять минут для чешского? Можно продолжить разговор или выбрать новую тему."
 
 
 async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
@@ -225,7 +215,7 @@ async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
 
 async def _ready(
     sessions: Sessions, user_id: int, token: str, now: datetime,
-) -> tuple[str, str] | None:
+) -> str | None:
     async with sessions.begin() as session:
         row = await _locked_preference(session, user_id, create=False)
         if row is None:
@@ -250,9 +240,7 @@ async def _ready(
         ):
             delivery.state = "skipped"
             return None
-        preference = await session.get(PracticePreference, user_id)
-        goal = preference.goal if preference is not None else "general"
-        return ("uk" if user.interface_language == "uk" else "ru"), goal
+        return "uk" if user.interface_language == "uk" else "ru"
 
 
 async def _complete(
@@ -325,10 +313,10 @@ async def run_reminders(
             if ready is None:
                 counts["skipped"] += 1
                 continue
-            language, goal = ready
+            language = ready
             try:
                 await bot.send_message(
-                    chat_id=user_id, text=reminder_text(language, goal),
+                    chat_id=user_id, text=reminder_text(language),
                     reply_markup=reminder_keyboard(token, language)
                 )
             except Exception as error:
