@@ -18,7 +18,7 @@ from czech_tutor.persistence.users import get_user
 class FeedbackCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     request_id: UUID
-    value: Literal["yes", "partly", "no"]
+    value: Literal["1", "2", "3", "4", "5", "yes", "partly", "no"]
     comment: str = Field(default="", max_length=1000)
 
     @field_validator("comment")

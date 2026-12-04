@@ -3,7 +3,7 @@ export function createStreakCelebration({ telegram, storage } = {}) {
   let key;
   try {
     const user = JSON.parse(new URLSearchParams(telegram?.initData).get('user'));
-    if (Number.isSafeInteger(user?.id) && user.id > 0) key = `cvt:practice-fire:v1:${user.id}`;
+    if (Number.isSafeInteger(user?.id) && user.id > 0) key = `cvt:practice-fire:v2:${user.id}`;
   } catch {}
   const seen = new Set();
   return {

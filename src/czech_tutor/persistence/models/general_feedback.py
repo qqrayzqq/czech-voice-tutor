@@ -22,7 +22,10 @@ class GeneralFeedback(Base):
     __tablename__ = "general_feedback"
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="uq_general_feedback_request"),
-        CheckConstraint("value IN ('yes', 'partly', 'no')", name="ck_general_feedback_value"),
+        CheckConstraint(
+            "value IN ('1', '2', '3', '4', '5', 'yes', 'partly', 'no')",
+            name="ck_general_feedback_value",
+        ),
         CheckConstraint("length(comment) <= 1000", name="ck_general_feedback_comment"),
         Index("ix_general_feedback_user_created", "user_id", "created_at"),
     )

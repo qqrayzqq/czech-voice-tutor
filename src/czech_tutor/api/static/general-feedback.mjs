@@ -13,7 +13,14 @@ export function initializeGeneralFeedback({ telegram, demo = false, root = docum
   let pending, sending = false, success = false, message = '', error = false, offered = false, dismissed = false, stopped = false;
   const params = new URLSearchParams(search);
   details.open = params.getAll('feedback').length === 1 && params.get('feedback') === '1';
+  const stars = [...form.querySelectorAll('input[name="value"]')];
+  function renderRating() {
+    const selected = Number(form.elements.value.value);
+    for (const star of stars) star.closest('.feedback-star').classList.toggle('is-filled', Number(star.value) <= selected);
+    byId('rating-note').textContent = selected ? t('{count} из 5', { count: selected }) : t('Выбери оценку от 1 до 5');
+  }
   function render() {
+    renderRating();
     form.hidden = success;
     form.setAttribute('aria-busy', String(sending));
     for (const control of form.elements) control.disabled = sending;
@@ -31,7 +38,7 @@ export function initializeGeneralFeedback({ telegram, demo = false, root = docum
     if (sending || success || stopped || !form.reportValidity()) return;
     const value = form.elements.value.value;
     const rawComment = form.elements.comment.value;
-    if (!['yes', 'partly', 'no'].includes(value) || rawComment.length > 1000) return;
+    if (!['1', '2', '3', '4', '5'].includes(value) || rawComment.length > 1000) return;
     const payload = { value, comment: rawComment.trim() };
     const signature = JSON.stringify(payload);
     if (!pending || signature !== pending.signature) pending = { signature, body: { ...payload, request_id: newPracticeRequestId() } };
@@ -53,6 +60,7 @@ export function initializeGeneralFeedback({ telegram, demo = false, root = docum
   const open = () => { dismissed = true; onOpenHelp?.(); details.open = true; render(); };
   const dismiss = () => { dismissed = true; render(); };
   const again = () => { success = false; message = ''; error = false; details.open = true; render(); };
+  form.addEventListener('change', renderRating);
   form.addEventListener('submit', send);
   byId('open').addEventListener('click', open);
   byId('dismiss').addEventListener('click', dismiss);
@@ -64,6 +72,7 @@ export function initializeGeneralFeedback({ telegram, demo = false, root = docum
     stop() {
       stopped = true;
       unsubscribe();
+      form.removeEventListener('change', renderRating);
       form.removeEventListener('submit', send);
       byId('open').removeEventListener('click', open);
       byId('dismiss').removeEventListener('click', dismiss);

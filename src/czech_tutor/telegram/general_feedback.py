@@ -99,6 +99,7 @@ async def notify_general_feedback(sessions, bot, feedback_id: int) -> None:
             if item is None:
                 return
             labels = {"yes": "Хорошо", "partly": "Есть что улучшить", "no": "Не подошло"}
+            labels.update({str(stars): f"{stars} из 5" for stars in range(1, 6)})
             await bot.send_message(
                 PILOT_REVIEWER_ID,
                 f"Отзыв о боте №{item.feedback_id} · участник {item.user_id}\n"

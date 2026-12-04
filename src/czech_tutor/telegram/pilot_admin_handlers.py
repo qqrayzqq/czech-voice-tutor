@@ -91,6 +91,7 @@ def create_pilot_admin_router(
             await message.answer("Отзывов пока нет.", parse_mode=None)
             return
         labels = {"yes": "Хорошо", "partly": "Есть что улучшить", "no": "Не подошло"}
+        labels.update({str(stars): f"{stars} из 5" for stars in range(1, 6)})
         for row in rows:
             comment = row.comment.strip().replace("\r", "")
             await message.answer(

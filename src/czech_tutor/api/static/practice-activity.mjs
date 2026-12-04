@@ -68,13 +68,33 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
   try { if (!demo) storage = hostWindow.localStorage; } catch {}
   const celebration = createStreakCelebration({ telegram: demo ? null : telegram, storage });
   const motionPreference = hostWindow.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let animations = [];
+  let animations = [], startTimer;
+  let appActive = telegram?.isActive !== false;
+  const initialHeight = telegram?.viewportHeight, stableHeight = telegram?.viewportStableHeight;
+  let viewportStable = !(initialHeight > 0 && stableHeight > 0 && Math.abs(initialHeight - stableHeight) > 1);
+  let emblemInView = !hostWindow.IntersectionObserver;
+  function cancelStart() {
+    if (startTimer !== undefined) hostWindow.clearTimeout(startTimer);
+    startTimer = undefined;
+  }
+  function readyForMotion() {
+    return !stopped && visible() && appActive && telegram?.isActive !== false && viewportStable && emblemInView
+      && !root.documentElement?.hasAttribute('data-ui-pending') && !byId('content').hidden;
+  }
+  function queueCelebration() {
+    if (startTimer !== undefined || loading || failed || data?.state !== 'active' || !readyForMotion()) return;
+    startTimer = hostWindow.setTimeout(() => {
+      startTimer = undefined;
+      if (!loading && !failed && readyForMotion()) celebrate();
+    }, 800);
+  }
   function stopMotion() {
+    cancelStart();
     animations.forEach(animation => animation.cancel());
     animations = [];
   }
   function celebrate() {
-    if (!visible() || !celebration.consume(data, { reducedMotion: motionPreference?.matches })) return;
+    if (!readyForMotion() || !celebration.consume(data, { reducedMotion: motionPreference?.matches })) return;
     stopMotion();
     const options = { duration: 1400, easing: 'cubic-bezier(.4, 0, .2, 1)' };
     const effects = [
@@ -159,37 +179,59 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
       if (stopped || current !== version) return;
       failed = true;
     } finally {
-      if (!stopped && current === version) { loading = false; render(); if (!failed) celebrate(); }
+      if (!stopped && current === version) { loading = false; render(); if (!failed) queueCelebration(); }
     }
   }
   const returnToApp = () => { if (!root.hidden) void refresh(); };
   const invalidate = () => { version++; loading = false; stopMotion(); };
+  const onActivated = () => { appActive = true; returnToApp(); };
+  const onDeactivated = () => { appActive = false; invalidate(); };
+  const onViewportChanged = event => {
+    viewportStable = event?.isStateStable !== false;
+    cancelStart();
+    if (viewportStable) queueCelebration(); else stopMotion();
+  };
+  const onMotionChange = () => { stopMotion(); queueCelebration(); };
   const onVisibility = () => { if (root.hidden) invalidate(); else returnToApp(); };
   const onPageHide = event => { if (event.persisted) invalidate(); else stop(); };
   function stop() {
     stopped = true;
     stopMotion();
     panelObserver?.disconnect();
-    motionPreference?.removeEventListener?.('change', stopMotion);
+    intersectionObserver?.disconnect();
+    motionPreference?.removeEventListener?.('change', onMotionChange);
     version++;
     root.removeEventListener('visibilitychange', onVisibility);
     hostWindow.removeEventListener('pageshow', returnToApp);
     hostWindow.removeEventListener('pagehide', onPageHide);
-    telegram?.offEvent?.('activated', returnToApp);
-    telegram?.offEvent?.('deactivated', invalidate);
+    telegram?.offEvent?.('activated', onActivated);
+    telegram?.offEvent?.('deactivated', onDeactivated);
+    telegram?.offEvent?.('viewportChanged', onViewportChanged);
     byId('retry').removeEventListener('click', refresh);
     unsubscribe();
   }
-  const panelObserver = hostWindow.MutationObserver ? new hostWindow.MutationObserver(() => { if (!visible()) stopMotion(); }) : null;
+  const panelObserver = hostWindow.MutationObserver ? new hostWindow.MutationObserver(() => {
+    if (readyForMotion()) queueCelebration(); else stopMotion();
+  }) : null;
+  const intersectionObserver = hostWindow.IntersectionObserver ? new hostWindow.IntersectionObserver(entries => {
+    emblemInView = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= .9);
+    if (emblemInView) queueCelebration(); else stopMotion();
+  }, { threshold: .9 }) : null;
+  const emblem = card.querySelector('.activity-fire');
+  if (emblem) intersectionObserver?.observe(emblem);
   const profilePanel = root.getElementById('panel-profile');
   if (profilePanel) panelObserver?.observe(profilePanel, { attributes: true, attributeFilter: ['hidden'] });
-  motionPreference?.addEventListener?.('change', stopMotion);
+  const profileContent = root.getElementById('profile-content');
+  if (profileContent) panelObserver?.observe(profileContent, { attributes: true, attributeFilter: ['hidden'] });
+  if (root.documentElement) panelObserver?.observe(root.documentElement, { attributes: true, attributeFilter: ['data-ui-pending'] });
+  motionPreference?.addEventListener?.('change', onMotionChange);
   byId('retry').addEventListener('click', refresh);
   root.addEventListener('visibilitychange', onVisibility);
   hostWindow.addEventListener('pageshow', returnToApp);
   hostWindow.addEventListener('pagehide', onPageHide);
-  telegram?.onEvent?.('activated', returnToApp);
-  telegram?.onEvent?.('deactivated', invalidate);
+  telegram?.onEvent?.('activated', onActivated);
+  telegram?.onEvent?.('deactivated', onDeactivated);
+  telegram?.onEvent?.('viewportChanged', onViewportChanged);
   const unsubscribe = onLanguageChange(render);
   void refresh();
   return { refresh, stop };

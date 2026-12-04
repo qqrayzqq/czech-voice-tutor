@@ -290,12 +290,15 @@
           <summary>Оставить отзыв</summary>
           <div class="pilot-body">
             <form id="general-feedback-form">
-              <fieldset><legend>Как прошла практика?</legend>
+              <fieldset aria-describedby="general-feedback-rating-note"><legend>Как прошла практика?</legend>
                 <div class="general-feedback-options">
-                  <label class="pilot-choice-card"><input type="radio" name="value" value="yes" required><span>Хорошо</span></label>
-                  <label class="pilot-choice-card"><input type="radio" name="value" value="partly"><span>Есть что улучшить</span></label>
-                  <label class="pilot-choice-card"><input type="radio" name="value" value="no"><span>Не подошло</span></label>
+                  <label class="feedback-star"><input type="radio" name="value" value="1" aria-label="1 из 5" required><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg></label>
+                  <label class="feedback-star"><input type="radio" name="value" value="2" aria-label="2 из 5" required><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg></label>
+                  <label class="feedback-star"><input type="radio" name="value" value="3" aria-label="3 из 5" required><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg></label>
+                  <label class="feedback-star"><input type="radio" name="value" value="4" aria-label="4 из 5" required><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg></label>
+                  <label class="feedback-star"><input type="radio" name="value" value="5" aria-label="5 из 5" required><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#star"/></svg></label>
                 </div>
+                <p id="general-feedback-rating-note" class="general-feedback-rating-note">Выбери оценку от 1 до 5</p>
               </fieldset>
               <label for="general-feedback-comment">Что было полезно, а что мешало?<span id="general-feedback-optional" class="general-feedback-optional">Необязательно</span></label>
               <textarea id="general-feedback-comment" name="comment" maxlength="1000" rows="3" aria-describedby="general-feedback-optional general-feedback-privacy"></textarea>
