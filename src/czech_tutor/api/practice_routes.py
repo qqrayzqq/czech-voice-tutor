@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from czech_tutor.api.dependencies import get_current_user_id
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.errors import StorageError
-from czech_tutor.tutor.practice import PRACTICE_STARTERS, PracticeTopic
+from czech_tutor.tutor.practice import PracticeTopic, build_practice_starter
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/practice")
@@ -53,6 +53,13 @@ async def start_practice(
                 )
             # The normal text workflow refreshes this value; preserve the saved identity.
             username = learner.username
+            starter = await build_practice_starter(session, user_id, command.topic)
+            if starter is None:
+                raise HTTPException(
+                    409,
+                    detail="No saved next practice step is available.",
+                    headers={"Cache-Control": "no-store"},
+                )
     except (SQLAlchemyError, StorageError):
         logger.warning("Failed to prepare practice start")
         raise HTTPException(
@@ -71,7 +78,7 @@ async def start_practice(
             date=datetime.now(UTC),
             chat=Chat(id=user_id, type="private"),
             from_user=User(id=user_id, first_name="Learner", is_bot=False, username=username),
-            text=PRACTICE_STARTERS[command.topic],
+            text=starter,
         ),
     )
     await dispatcher.feed_update(bot, update)

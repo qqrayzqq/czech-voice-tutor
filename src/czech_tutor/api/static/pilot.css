@@ -4,6 +4,16 @@
 .pilot-details > summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 12px; }
 .pilot-body { min-width: 0; padding: 0 16px 16px; overflow-wrap: anywhere; }
 .pilot-body p { margin: 10px 0; }
+.practice-summary > h2 { margin: 0; padding: 18px 16px 10px; color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.4; }
+.practice-resume { padding: 4px 0 2px; }
+.practice-resume h3 { margin: 4px 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.practice-resume blockquote { margin: 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid var(--green); color: var(--ink); font-size: 18px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.practice-return:empty { display: none; }
+.recap-progress { margin: 12px 0 20px; }
+.recap-evidence-label { color: var(--muted); font-size: 12px; }
+.recap-section .recap-progress blockquote { margin-top: 5px; }
+.practice-summary .recap-participation { margin: 8px 0 16px; }
+@media (max-width: 360px) { .practice-summary > h2 { padding-inline: 12px; } }
 .pilot-body .pilot-note { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .pilot-body label:not(.pilot-day,.pilot-choice-card,.pilot-switch-row) { display: block; margin-top: 12px; }
 .pilot-body textarea { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 88px; margin: 6px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font: inherit; resize: vertical; }

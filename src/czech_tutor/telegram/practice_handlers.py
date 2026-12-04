@@ -33,6 +33,9 @@ _COPY = {
         "successes": "Получилось",
         "phrases": "Выражения из разговора",
         "points": "Что разобрали",
+        "progress": "Что получилось в практике",
+        "before": "Раньше",
+        "after": "В новой реплике",
         "next": "Дальше",
         "short": "Разговор пока короткий: подробные выводы делать рано.",
         "recap_unavailable": "Подробный итог сейчас недоступен. Вот опора для следующей практики.",
@@ -48,8 +51,8 @@ _COPY = {
         "no": "Нет",
         "thanks": "Спасибо за обратную связь!",
         "continue": "Продолжить разговор",
-        "resume": "В прошлый раз ты написал: «{excerpt}»\nПродолжай следующей репликой — "
-        "контекст разговора сохранён.",
+        "resume": "Последняя реплика бота: «{excerpt}»\nМожно продолжить с этого места.",
+        "resume_question": "Последний вопрос бота: «{excerpt}»\nМожно ответить на него в чате.",
         "resume_hint": "Напиши следующую реплику в чат — контекст разговора сохранён.",
         "missing": "Этот итог уже недоступен.",
         "unavailable": "Не удалось открыть итоги. Попробуй немного позже.",
@@ -64,6 +67,9 @@ _COPY = {
         "successes": "Вдалося",
         "phrases": "Вирази з розмови",
         "points": "Що розібрали",
+        "progress": "Що вдалося у практиці",
+        "before": "Раніше",
+        "after": "У новій репліці",
         "next": "Далі",
         "short": "Розмова поки коротка: докладні висновки робити рано.",
         "recap_unavailable": (
@@ -79,8 +85,8 @@ _COPY = {
         "no": "Ні",
         "thanks": "Дякуємо за зворотний зв’язок!",
         "continue": "Продовжити розмову",
-        "resume": "Минулого разу ти написав: «{excerpt}»\nПродовжуй наступною реплікою — "
-        "контекст розмови збережено.",
+        "resume": "Остання репліка бота: «{excerpt}»\nМожна продовжити з цього місця.",
+        "resume_question": "Останнє запитання бота: «{excerpt}»\nМожна відповісти на нього в чаті.",
         "resume_hint": "Напиши наступну репліку в чат — контекст розмови збережено.",
         "missing": "Цей підсумок уже недоступний.",
         "unavailable": "Не вдалося відкрити підсумки. Спробуй трохи пізніше.",
@@ -98,6 +104,17 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
     if not summary.exchange_count:
         return copy["unavailable"] if summary.recap_status == "unavailable" else copy["empty"]
     sections = [copy["partial_title"] if summary.recap_partial else copy["title"]]
+    participation = [item for item in summary.progress_observations if item.kind == "participation"]
+    if participation:
+        sections.append(_fragment(participation[0].text, 160))
+    reuse = [item for item in summary.progress_observations if item.kind == "reuse"]
+    if reuse:
+        sections.append(copy["progress"] + "\n" + "\n".join(
+            f"• {_fragment(item.text, 200)}"
+            + (f"\n{copy['before']}: «{_fragment(item.before, 180)}»" if item.before else "")
+            + (f"\n{copy['after']}: «{_fragment(item.after, 180)}»" if item.after else "")
+            for item in reuse[:3]
+        ))
     ready = summary.recap_status == "ready"
     if ready:
         if summary.recap_language in {"ru", "uk"} and summary.recap_language != language:
@@ -126,8 +143,9 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
                 + (f"\n{_fragment(point.explanation, 240)}" if point.explanation else "")
                 for point in summary.practice_points[:3]
             ))
-        sections.extend(copy["reuse"].format(phrase=_fragment(item.phrase, 160))
-                        for item in summary.repeated_phrases[:3])
+        if not reuse:
+            sections.extend(copy["reuse"].format(phrase=_fragment(item.phrase, 160))
+                            for item in summary.repeated_phrases[:3])
     next_step = summary.recap_next_step
     if not next_step:
         phrase = (summary.practice_points[0].corrected if summary.practice_points else
@@ -278,7 +296,7 @@ def create_practice_router(
         if not acknowledged:
             await query.answer(note, show_alert=bool(note))
 
-    @router.message(Command("continue"), allowed)
+    @router.message(Command("continue", "resume"), allowed)
     async def resume(message: Message) -> None:
         user_id = message.from_user.id
         copy = _COPY.get(await language(user_id), _COPY["ru"])
@@ -286,7 +304,9 @@ def create_practice_router(
             async with session_factory.begin() as session:
                 result = await load_resume(session, user_id)
             await message.answer(
-                copy["resume"].format(excerpt=result.excerpt)
+                copy["resume_question" if result.question else "resume"].format(
+                    excerpt=result.question or result.assistant_excerpt,
+                )
                 if result.can_resume
                 else copy["empty"],
                 parse_mode=None,

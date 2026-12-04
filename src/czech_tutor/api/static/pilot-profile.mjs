@@ -1,5 +1,6 @@
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { pilotRequest } from './pilot-client.mjs';
+import { startPractice, newPracticeRequestId } from './practice-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
 const GOALS = {
@@ -13,9 +14,15 @@ const GOALS = {
 export function recapState(summary = {}) {
   const known = ['not_requested', 'generating', 'ready', 'unavailable', 'too_short'];
   const status = known.includes(summary.recap_status) ? summary.recap_status : 'not_requested';
-  const content = [...(summary.recap_topics || []), ...(summary.recap_successes || []), ...(summary.recap_phrases || [])];
+  const content = [...(summary.recap_topics || []), ...(summary.recap_successes || []), ...(summary.recap_phrases || []), ...(summary.progress_observations || [])];
   return status === 'ready' && !content.some(item => item.text?.trim() || item.phrase_cs?.trim())
     ? 'unavailable' : status;
+}
+
+export function resumePrompt(summary = {}) {
+  if (typeof summary.resume_question === 'string' && summary.resume_question.trim()) return summary.resume_question.trim();
+  const reply = typeof summary.resume_reply === 'string' ? summary.resume_reply.trim() : '';
+  return reply.length <= 600 ? reply : '';
 }
 
 export function initializePilotProfile({ telegram, demo = false, onStartGoal } = {}) {
@@ -24,6 +31,8 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
   const loaded = new Set();
   const busy = new Set();
   let reminders, summary, finishId, savedGoal, renderedSessionId;
+  const nextStepRequestIds = new Map();
+  let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
   let pollVersion = 0;
   let pollTimer;
@@ -36,7 +45,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
   };
   function stopPolling() { pollVersion++; clearTimeout(pollTimer); resolvePoll?.(); resolvePoll = null; }
   function failure(section, error) {
-    if (section === 'summary') {
+      if (section === 'summary') {
       setStatus(section, error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
         : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
       return;
@@ -62,6 +71,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
       controls.forEach((control, index) => { control.disabled = previous[index]; });
       if (section === 'reminders') renderReminderAvailability();
       if (section === 'goal') renderGoal();
+      if (section === 'summary') renderNextStepAvailability();
     }
   }
   function renderGoal() {
@@ -141,21 +151,46 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     parent.append(node);
     return node;
   }
-  function renderRecapSections() {
-    const content = byId('pilot-summary-content');
-    content.replaceChildren();
-    const section = title => { const node = document.createElement('section'); node.className = 'recap-section'; addText(node, 'h3', t(title)); content.append(node); return node; };
-    if (summary.recap_topics?.length) {
-      const list = document.createElement('ul');
-      for (const item of summary.recap_topics.slice(0, 3)) addText(list, 'li', item.text);
-      section('О чём поговорили').append(list);
-    }
-    if (summary.recap_successes?.length) {
-      const block = section('Что получилось');
-      for (const item of summary.recap_successes.slice(0, 3)) {
+  function recapSection(content, title) {
+    const node = document.createElement('section'); node.className = 'recap-section';
+    addText(node, 'h3', t(title)); content.append(node); return node;
+  }
+  function renderObservedProgress(content, includeRecap = false) {
+    const observations = summary.progress_observations || [];
+    const reuse = observations.filter(item => item.kind === 'reuse' && item.text?.trim());
+    const successes = includeRecap ? summary.recap_successes || [] : [];
+    if (reuse.length || successes.length) {
+      const block = recapSection(content, 'Что получилось');
+      for (const item of reuse.slice(0, 3)) {
+        const row = document.createElement('div'); row.className = 'recap-progress';
+        addText(row, 'p', item.text);
+        for (const [field, label] of [['before', 'Раньше'], ['after', 'В новой реплике']]) {
+          if (!item[field]) continue;
+          addText(row, 'span', t(label), 'recap-evidence-label');
+          addText(row, 'blockquote', item[field]).lang = 'cs';
+        }
+        block.append(row);
+      }
+      for (const item of successes.slice(0, 3)) {
         addText(block, 'p', item.text);
         if (item.quote_cs) { const quote = addText(block, 'blockquote', item.quote_cs); quote.lang = 'cs'; }
       }
+    }
+    for (const item of observations.filter(item => item.kind === 'participation' && item.text?.trim()).slice(0, 1)) {
+      addText(content, 'p', item.text, 'pilot-note recap-participation');
+    }
+    return Boolean(reuse.length || successes.length);
+  }
+  function renderRecapSections() {
+    const content = byId('pilot-summary-content');
+    content.replaceChildren();
+    const section = title => recapSection(content, title);
+    const hasSuccesses = renderObservedProgress(content, true);
+    if (summary.recap_topics?.length) {
+      const block = section(hasSuccesses ? 'Что обсудили' : 'Практика сегодня');
+      const list = document.createElement('ul');
+      for (const item of summary.recap_topics.slice(0, 3)) addText(list, 'li', item.text);
+      block.append(list);
     }
     if (summary.recap_phrases?.length) {
       const block = section('Выражения из разговора');
@@ -189,11 +224,12 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     if (!summary) return;
     if (renderedSessionId !== summary.session_id) { byId('pilot-rating-form').reset(); renderedSessionId = summary.session_id; }
     const state = recapState(summary);
-    byId('pilot-summary').querySelector('summary').textContent = t(summary.recap_partial
+    byId('pilot-summary-title').textContent = t(summary.recap_partial
       ? 'Итог последней части разговора' : 'Итоги разговора');
     const empty = !summary.exchange_count;
     const messages = {
-      not_requested: empty ? 'Начни разговор, а потом вернись за итогом: что обсудили, какие фразы пригодились и что повторить.'
+      not_requested: empty && resumePrompt(summary) ? 'Ответь на этот вопрос в чате. Итог можно подвести после нескольких реплик.'
+        : empty ? 'Начни разговор, а потом вернись за итогом: что обсудили, какие фразы пригодились и что повторить.'
         : 'Разговор можно продолжить или подвести итоги сейчас. Итог появится только по твоему запросу.',
       generating: 'Собираем итоги разговора… Можно остаться здесь или вернуться в чат.',
       ready: '', unavailable: summary.practice_points?.length
@@ -213,6 +249,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     else {
       const content = byId('pilot-summary-content');
       content.replaceChildren();
+      renderObservedProgress(content);
       if (['too_short', 'unavailable'].includes(state) && summary.recap_next_step?.trim()) {
         content.hidden = false;
         const section = document.createElement('section');
@@ -221,22 +258,36 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
         addText(section, 'p', summary.recap_next_step);
         content.append(section);
       }
+      content.hidden = !content.childElementCount;
     }
     renderPracticePoints();
     byId('pilot-summary-note').hidden = state !== 'ready';
     byId('pilot-summary-note').textContent = t(summary.recap_partial
       ? 'Этот итог охватывает последнюю часть разговора. Одного удачного употребления недостаточно, чтобы считать выражение выученным.'
-      : 'Итог опирается на этот разговор. Одного удачного употребления недостаточно, чтобы считать выражение выученным.');
+      : 'Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.');
     byId('pilot-resume').hidden = !summary.can_resume;
+    byId('pilot-summary-instructions').hidden = Boolean(summary.finished_at);
+    const resume = byId('pilot-resume');
+    resume.classList.toggle('pilot-primary', !summary.finished_at);
+    (summary.finished_at ? byId('pilot-summary-actions') : byId('pilot-resume-actions')).append(resume);
+    const prompt = summary.can_resume && !summary.finished_at ? resumePrompt(summary) : '';
+    byId('pilot-resume-context').hidden = !prompt;
+    byId('pilot-resume-prompt').textContent = prompt;
+    renderNextStepAvailability();
     byId('pilot-finish').hidden = empty || ['ready', 'generating', 'too_short', 'unavailable'].includes(state);
     byId('pilot-finish').textContent = t('Подвести итоги');
     byId('pilot-rating').hidden = !summary.rating_requested || Boolean(summary.rating) || !summary.session_id || state === 'generating';
     byId('pilot-summary-retry').hidden = empty;
   }
+  function renderNextStepAvailability() {
+    const button = byId('pilot-next-step');
+    button.hidden = !(summary?.finished_at && recapState(summary) === 'ready' && summary.recap_next_step?.trim());
+    button.disabled = busy.has('summary');
+  }
   const samples = {
     goal: { goal: 'general' },
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
-    summary: { session_id: null, exchange_count: 4, recap_status: 'not_requested', can_resume: true, rating_requested: false, practice_points: [] },
+    summary: { session_id: null, exchange_count: 4, recap_status: 'not_requested', can_resume: true, resume_question: 'Co bys chtěl v nové práci dělat?', rating_requested: false, practice_points: [] },
   };
   async function load(section) {
     if (section === 'summary') stopPolling();
@@ -251,15 +302,22 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
       setStatus(section, section === 'reminders' ? pauseStatus() : '');
     });
   }
-  for (const section of ['goal', 'reminders', 'summary']) {
+  for (const section of ['goal', 'reminders']) {
     byId(`pilot-${section}`).addEventListener('toggle', () => {
       if (byId(`pilot-${section}`).open && !loaded.has(section)) void load(section);
-      if (section === 'summary' && !byId('pilot-summary').open) stopPolling();
       if (section === 'reminders' && !byId('pilot-reminders').open) choices().forEach(choice => choice.close());
     });
     byId(`pilot-${section}-retry`).addEventListener('click', () => load(section));
     if (byId(`pilot-${section}`).open) void load(section);
   }
+  byId('pilot-summary-retry').addEventListener('click', () => load('summary'));
+  const loadVisibleSummary = () => {
+    if (!byId('panel-practice').hidden && !summaryRequested) { summaryRequested = true; void load('summary'); }
+  };
+  document.addEventListener('click', loadVisibleSummary);
+  window.addEventListener('hashchange', loadVisibleSummary);
+  window.addEventListener('popstate', loadVisibleSummary);
+  loadVisibleSummary();
   byId('pilot-goal-form').addEventListener('change', () => { setStatus('goal', ''); renderGoal(); });
   byId('pilot-goal-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -300,7 +358,7 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     for (let attempt = 0; attempt < 6; attempt++) {
       await new Promise(resolve => { resolvePoll = resolve; pollTimer = setTimeout(resolve, 2000); });
       if (version === pollVersion) resolvePoll = null;
-      if (version !== pollVersion || document.hidden || !byId('pilot-summary').open || summary?.session_id !== sessionId || busy.has('summary')) return;
+      if (version !== pollVersion || document.hidden || summary?.session_id !== sessionId || busy.has('summary')) return;
       await perform('summary', async () => {
         const data = await request(`/summary?session_id=${sessionId}`);
         if (version !== pollVersion || summary?.session_id !== sessionId) return;
@@ -313,12 +371,23 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
     if (busy.has('summary')) return;
     stopPolling(); finishId ||= crypto.randomUUID();
     void perform('summary', async () => {
-      summary = demo ? { ...summary, session_id: 1, recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), rating_requested: true }
+      summary = demo ? { ...summary, session_id: 1, finished_at: new Date().toISOString(), recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), rating_requested: true }
         : await request('/finish', 'POST', { request_id: finishId });
       finishId = null;
       renderSummary(); setStatus('summary', '');
       if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
     }, 'Подводим итоги…');
+  });
+  byId('pilot-next-step').addEventListener('click', () => {
+    if (busy.has('summary') || byId('pilot-next-step').hidden) return;
+    const sessionId = summary.session_id;
+    if (!nextStepRequestIds.has(sessionId)) nextStepRequestIds.set(sessionId, newPracticeRequestId());
+    void perform('summary', async () => {
+      if (demo) { setStatus('summary', 'В демо разговор не запускается.'); return; }
+      await startPractice('next_step', nextStepRequestIds.get(sessionId), telegram?.initData);
+      setStatus('summary', 'Разговор открыт в чате.');
+      telegram?.close();
+    }, 'Открываем разговор…');
   });
   byId('pilot-rating-form').addEventListener('submit', event => {
     event.preventDefault();
@@ -334,5 +403,11 @@ export function initializePilotProfile({ telegram, demo = false, onStartGoal } =
   byId('pilot-resume').addEventListener('click', () => telegram?.close());
   window.addEventListener('pagehide', stopPolling);
   const stop = onLanguageChange(() => { renderGoal(); if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
-  return () => { stop(); stopPolling(); choices().forEach(choice => choice.destroy()); window.removeEventListener('pagehide', stopPolling); };
+  return () => {
+    stop(); stopPolling(); choices().forEach(choice => choice.destroy());
+    document.removeEventListener('click', loadVisibleSummary);
+    window.removeEventListener('hashchange', loadVisibleSummary);
+    window.removeEventListener('popstate', loadVisibleSummary);
+    window.removeEventListener('pagehide', stopPolling);
+  };
 }

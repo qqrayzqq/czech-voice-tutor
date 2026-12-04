@@ -24,7 +24,7 @@ export async function startPractice(topic, requestId, initData, {
   fetchImpl = globalThis.fetch, timeoutMs = 200000,
 } = {}) {
   if (!initData?.trim()) throw new PracticeError('unauthorized');
-  if (!['intro', 'work', 'everyday', 'daily', 'health', 'confidence'].includes(topic)) throw new PracticeError('invalid-topic');
+  if (!['intro', 'work', 'everyday', 'daily', 'health', 'confidence', 'next_step'].includes(topic)) throw new PracticeError('invalid-topic');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {

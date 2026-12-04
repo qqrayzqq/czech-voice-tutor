@@ -19,10 +19,15 @@ from czech_tutor.tutor.practice_schemas import (
     PracticePoint,
     PracticeResume,
     PracticeSummary,
+    ProgressObservation,
     RepeatedPhrase,
 )
 
 _PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž]+(?: [a-záčďéěíňóřšťúůýž]+){0,3}", re.I)
+_INSTRUCTION = re.compile(
+    r"\b(?:přelož|přeložit|napiš|opakuj|zopakuj|vysvětli|переведи|перевести|напиши|повтори|"
+    r"объясни|переклади|поясни|зроби|translate|repeat|write)\b", re.I
+)
 _GOAL_INSTRUCTIONS = {
     "work": "When the learner needs a new topic, offer everyday workplace conversation.",
     "daily": "When the learner needs a new topic, offer ordinary daily life in Czechia.",
@@ -62,6 +67,36 @@ def _contains(text: str, phrase: str) -> bool:
     return (
         re.search(r"(?<!\w)" + re.escape(_normalized(phrase)) + r"(?!\w)", _normalized(text))
         is not None
+    )
+
+
+def _excerpt(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _question(text: str) -> str:
+    questions = [
+        value.strip() for value in re.findall(r"[^.!?\n]*\?", text)
+        if 3 <= len(value.strip()) <= 160
+    ]
+    return questions[-1] if questions else ""
+
+
+def _clean_learner_text(text: str) -> bool:
+    # Ambiguous quotations and metalinguistic instructions are not evidence of reuse.
+    return not any(char in text for char in "\"'„“”«»`‘’") and not _INSTRUCTION.search(text)
+
+
+def _copied_from_tutor(
+    text: str, phrase: str, preceding: list[tuple[Message, Message]],
+) -> bool:
+    if preceding and _contains(preceding[-1][1].text, phrase):
+        return True
+    sentences = [value.strip() for value in re.split(r"[.!?\n]+", text) if _contains(value, phrase)]
+    return any(
+        _normalized(sentence) in _normalized(reply.text)
+        for sentence in sentences for _, reply in preceding
     )
 
 
@@ -120,6 +155,7 @@ async def _turns(
                 Message.conversation_id == conversation.id,
                 reply.conversation_id == conversation.id,
                 Message.role == "user",
+                Message.telegram_chat_id == conversation.telegram_user_id,
                 reply.role == "assistant",
                 Message.generation_status == "completed",
                 Message.telegram_message_id > 0,
@@ -137,8 +173,52 @@ async def _turns(
     return list(reversed(rows))
 
 
+async def _resume_context(session: AsyncSession, conversation: Conversation) -> PracticeResume:
+    reply = aliased(Message)
+    pair = (
+        await session.execute(
+            select(Message, reply)
+            .join(reply, reply.reply_to_message_id == Message.id)
+            .where(
+                Message.conversation_id == conversation.id,
+                reply.conversation_id == conversation.id,
+                Message.role == "user",
+                reply.role == "assistant",
+                Message.telegram_chat_id == conversation.telegram_user_id,
+                Message.generation_status == "completed",
+                Message.id > conversation.history_reset_after_id,
+                Message.feedback_status != "superseded",
+                reply.feedback_status != "superseded",
+                reply.telegram_chat_id == conversation.telegram_user_id,
+                reply.telegram_message_id > 0,
+            )
+            .order_by(reply.id.desc())
+            .limit(1)
+        )
+    ).first()
+    if pair is None:
+        return PracticeResume()
+    source, assistant = pair
+    return PracticeResume(
+        can_resume=True,
+        excerpt=_excerpt(source.text, 180) if source.telegram_message_id > 0 else None,
+        source_message_id=source.id,
+        assistant_excerpt=_excerpt(assistant.text, 400),
+        question=_question(assistant.text),
+    )
+
+
+def _with_resume(summary: PracticeSummary, context: PracticeResume) -> PracticeSummary:
+    return summary.model_copy(update={
+        "can_resume": context.can_resume,
+        "resume_reply": context.assistant_excerpt,
+        "resume_question": context.question,
+    })
+
+
 async def _evidence(
-    session: AsyncSession, pairs: list[tuple[Message, Message]]
+    session: AsyncSession, pairs: list[tuple[Message, Message]],
+    *, reuse_ids: set[int] | None = None,
 ) -> list[RepeatedPhrase]:
     if len(pairs) < 3:
         return []
@@ -177,16 +257,21 @@ async def _evidence(
             or _unaccented(correction.original) == _unaccented(phrase)
             or not _contains(source.text, correction.original)
             or _contains(source.text, phrase)
+            or not _clean_learner_text(source.text)
         ):
             continue
-        for later, later_reply in pairs[index + 2 :]:
+        for later_index in range(index + 2, len(pairs)):
+            later, later_reply = pairs[later_index]
             if (
-                later.id in voice
+                (reuse_ids is not None and later.id not in reuse_ids)
+                or later.id in voice
                 or later.feedback_status != "evaluated"
                 or later_reply.feedback_status != "evaluated"
                 or not _contains(later.text, phrase)
                 or len(later.text.split()) < 4
                 or _normalized(later.text) == _normalized(source.text)
+                or not _clean_learner_text(later.text)
+                or _copied_from_tutor(later.text, phrase, pairs[:later_index])
                 or any(
                     item.message_id == later.id and _contains(item.original, phrase)
                     for item in corrections
@@ -257,7 +342,10 @@ async def _practice_points(
     return result
 
 
-async def _summary(session: AsyncSession, pairs: list[tuple[Message, Message]]) -> PracticeSummary:
+async def _summary(
+    session: AsyncSession, pairs: list[tuple[Message, Message]],
+    *, evidence_pairs: list[tuple[Message, Message]] | None = None,
+) -> PracticeSummary:
     if not pairs:
         return PracticeSummary()
     points = await _practice_points(session, pairs)
@@ -275,29 +363,60 @@ async def _summary(session: AsyncSession, pairs: list[tuple[Message, Message]]) 
             else "Составь новую фразу с выражением"
         ) + f" «{points[0].corrected}»."
     else:
-        questions = [
-            question.strip()
-            for question in re.findall(r"[^.!?]*\?", pairs[-1][1].text)
-            if 3 <= len(question.strip()) <= 160
-        ]
-        if questions:
+        question = _question(pairs[-1][1].text)
+        if question:
             next_step = (
                 "Продовж розмову: дай відповідь на запитання"
                 if language == "uk"
                 else "Продолжи разговор: ответь на вопрос"
             )
-            next_step += f" «{questions[-1]}»"
+            next_step += f" «{question}»"
         else:
             next_step = (
                 "Продовж цю тему: додай одну подробицю або постав уточнювальне запитання."
                 if language == "uk"
                 else "Продолжи эту тему: добавь одну подробность или задай уточняющий вопрос."
             )
+    history = evidence_pairs if evidence_pairs is not None else pairs
+    repeated = await _evidence(session, history, reuse_ids={source.id for source, _ in pairs})
+    count = len(pairs)
+    if language == "uk":
+        noun = "репліка" if count % 10 == 1 and count % 100 != 11 else (
+            "репліки" if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
+            else "реплік"
+        )
+        participation = f"У розмові: {count} {noun}"
+    else:
+        noun = "реплика" if count % 10 == 1 and count % 100 != 11 else (
+            "реплики" if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
+            else "реплик"
+        )
+        participation = f"В разговоре: {count} {noun}"
+    observations = [ProgressObservation(
+        kind="participation", text=participation,
+        source_ids=[source.id for source, _ in pairs],
+    )]
+    by_id = {source.id: source for source, _ in history}
+    for item in repeated:
+        text = (
+            f"Після виправлення вираз «{item.phrase}» з’явився в новій репліці"
+            if language == "uk" else
+            f"После исправления выражение «{item.phrase}» появилось в новой реплике"
+        )
+        observations.append(ProgressObservation(
+            kind="reuse", text=text,
+            before=_excerpt(by_id[item.correction_message_id].text, 180),
+            after=_excerpt(by_id[item.reuse_message_id].text, 180),
+            source_ids=[item.correction_message_id, item.reuse_message_id],
+        ))
     return PracticeSummary(
         exchange_count=len(pairs),
         started_at=_utc(pairs[0][0].created_at),
         source_message_ids=[source.id for source, _ in pairs],
-        repeated_phrases=await _evidence(session, pairs),
+        repeated_phrases=repeated,
+        progress_observations=observations,
+        resume_reply=_excerpt(pairs[-1][1].text, 400),
+        resume_question=_question(pairs[-1][1].text),
         practice_points=points,
         recap_status="too_short" if len(pairs) < 3 else "not_requested",
         recap_next_step=next_step,
@@ -312,7 +431,7 @@ async def _cached(
     saved: PracticeSession,
     pairs: list[tuple[Message, Message]],
 ) -> PracticeSummary:
-    if saved.reset_after_id != conversation.history_reset_after_id:
+    if saved.reset_after_id != conversation.history_reset_after_id or not saved.source_message_ids:
         return PracticeSummary()
     selected = [pair for pair in pairs if pair[0].id in saved.source_message_ids]
     if [pair[0].id for pair in selected] != saved.source_message_ids:
@@ -320,7 +439,12 @@ async def _cached(
         if [pair[0].id for pair in selected] != saved.source_message_ids:
             return PracticeSummary()
     # Validate persisted proof again: changed ASR/feedback must not retain old achievements.
-    result = await _summary(session, selected)
+    history = await _turns(session, conversation)
+    result = await _summary(
+        session, selected,
+        evidence_pairs=[pair for pair in history if pair[0].id <= selected[-1][0].id],
+    )
+    result = _with_resume(result, await _resume_context(session, conversation))
     return result.model_copy(
         update={
             "session_id": saved.id,
@@ -361,7 +485,7 @@ async def load_summary(session: AsyncSession, user_id: int) -> PracticeSummary:
         return PracticeSummary()
     pairs = await _turns(session, conversation)
     if not pairs:
-        return PracticeSummary()
+        return _with_resume(PracticeSummary(), await _resume_context(session, conversation))
     saved = (
         await session.execute(
             select(PracticeSession)
@@ -382,7 +506,8 @@ async def load_summary(session: AsyncSession, user_id: int) -> PracticeSummary:
             minutes=30
         ):
             start = index
-    return await _summary(session, current[start:])
+    result = await _summary(session, current[start:], evidence_pairs=pairs)
+    return _with_resume(result, await _resume_context(session, conversation))
 
 
 async def finish_practice(
@@ -483,13 +608,7 @@ async def save_rating(
 
 async def load_resume(session: AsyncSession, user_id: int) -> PracticeResume:
     conversation = await _conversation(session, user_id)
-    pairs = await _turns(session, conversation) if conversation else []
-    if not pairs:
-        return PracticeResume()
-    source = pairs[-1][0]
-    return PracticeResume(
-        can_resume=True, excerpt=" ".join(source.text.split())[:180], source_message_id=source.id
-    )
+    return await _resume_context(session, conversation) if conversation else PracticeResume()
 
 
 async def claim_finish_notice(session: AsyncSession, user_id: int, request_id: str) -> bool:

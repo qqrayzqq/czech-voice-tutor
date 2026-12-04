@@ -73,6 +73,14 @@ class PracticePoint(BaseModel):
     source_message_id: int
 
 
+class ProgressObservation(BaseModel):
+    kind: Literal["participation", "reuse"]
+    text: str
+    before: str = ""
+    after: str = ""
+    source_ids: list[int] = Field(default_factory=list)
+
+
 class PracticeSummary(BaseModel):
     session_id: int | None = None
     exchange_count: int = 0
@@ -80,6 +88,9 @@ class PracticeSummary(BaseModel):
     finished_at: datetime | None = None
     source_message_ids: list[int] = Field(default_factory=list)
     repeated_phrases: list[RepeatedPhrase] = Field(default_factory=list)
+    progress_observations: list[ProgressObservation] = Field(default_factory=list)
+    resume_reply: str = ""
+    resume_question: str = ""
     last_user_excerpt: str | None = None
     can_resume: bool = False
     rating_requested: bool = False
@@ -105,3 +116,5 @@ class PracticeResume(BaseModel):
     can_resume: bool = False
     excerpt: str | None = None
     source_message_id: int | None = None
+    assistant_excerpt: str = ""
+    question: str = ""

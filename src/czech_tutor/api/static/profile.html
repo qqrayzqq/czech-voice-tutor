@@ -219,18 +219,23 @@
         </section>
           </section>
           <section id="panel-practice" hidden>
-            <details id="pilot-summary" class="pilot-details">
-              <summary>Итоги разговора</summary>
+            <article id="pilot-summary" class="pilot-details practice-summary" aria-labelledby="pilot-summary-title">
+              <h2 id="pilot-summary-title">Итоги разговора</h2>
               <div class="pilot-body">
-                <p class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
+                <section id="pilot-resume-context" class="practice-resume" hidden>
+                  <h3>На чём остановились</h3>
+                  <blockquote id="pilot-resume-prompt" lang="cs"></blockquote>
+                </section>
+                <div id="pilot-resume-actions" class="pilot-actions practice-return"><button id="pilot-resume" class="pilot-primary" type="button" hidden>Продолжить в чате</button></div>
+                <p id="pilot-summary-instructions" class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
                 <div id="pilot-summary-state" class="recap-state" role="status" aria-live="polite"></div>
                 <div id="pilot-summary-content" class="recap-content" hidden></div>
                 <p id="pilot-recap-language" class="pilot-note" hidden></p>
                 <div id="pilot-summary-points" class="recap-points" hidden></div>
-                <p id="pilot-summary-note" class="pilot-note" hidden>Итог опирается на этот разговор. Одного удачного употребления недостаточно, чтобы считать выражение выученным.</p>
-                <div class="pilot-actions">
+                <p id="pilot-summary-note" class="pilot-note" hidden>Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.</p>
+                <div id="pilot-summary-actions" class="pilot-actions">
                   <button id="pilot-finish" class="pilot-primary" type="button" hidden>Подвести итоги</button>
-                  <button id="pilot-resume" type="button" hidden>Продолжить в чате</button>
+                  <button id="pilot-next-step" class="pilot-primary" type="button" hidden>Потренировать следующий шаг</button>
                   <button id="pilot-summary-retry" type="button">Обновить итоги</button>
                 </div>
                 <div id="pilot-rating" class="pilot-rating" hidden>
@@ -248,7 +253,7 @@
                 </div>
                 <p id="pilot-summary-status" class="pilot-status" role="status" aria-live="polite"></p>
               </div>
-            </details>
+            </article>
             <article class="conversation-card" aria-labelledby="practice-title">
               <h2 id="practice-title">С чего начнём?</h2>
               <p id="starter-help">Выбери тему — бот начнёт разговор в чате.</p>
