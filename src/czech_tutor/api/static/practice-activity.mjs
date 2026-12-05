@@ -99,13 +99,13 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
     const options = { duration: 1400, easing: 'cubic-bezier(.4, 0, .2, 1)' };
     const effects = [
       ['.activity-emblem', [
-        { transform: 'translateY(2px) scale(.97) rotate(-2deg)', opacity: .72, filter: 'saturate(.15)' },
+        { transform: 'translateY(0) scale(1) rotate(0)', opacity: 1, filter: 'saturate(1)' },
         { transform: 'translateY(-1px) scale(1.025) rotate(1deg)', opacity: 1, filter: 'saturate(1)', offset: .45 },
         { transform: 'translateY(-.5px) scale(1.01) rotate(-.5deg)', opacity: 1, filter: 'saturate(1)', offset: .7 },
         { transform: 'translateY(0) scale(1) rotate(0)', opacity: 1, filter: 'saturate(1)' },
       ]],
       ['.activity-core', [
-        { opacity: .5, transform: 'scale(.94)' },
+        { opacity: 1, transform: 'scale(1)' },
         { opacity: 1, transform: 'scale(1.04)', offset: .6 },
         { opacity: 1, transform: 'scale(1)' },
       ], { duration: 1100, delay: 150 }],

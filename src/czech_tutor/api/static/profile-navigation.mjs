@@ -14,6 +14,9 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
   const requestedScreen = () => window.location.hash?.slice(1)
     || new URLSearchParams(window.location.search).get('view');
   const route = () => Object.hasOwn(screens, requestedScreen()) ? requestedScreen() : 'profile';
+  const params = new URLSearchParams(window.location.search);
+  const feedbackEntry = params.getAll('feedback').length === 1 && params.get('feedback') === '1';
+  if (feedbackEntry) window.history.replaceState(window.history.state, '', '#help');
   let current = route();
   const positions = new Map();
   let depth = window.history.state?.[stateKey]?.depth || 0;
