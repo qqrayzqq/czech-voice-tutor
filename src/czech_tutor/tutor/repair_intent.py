@@ -3,7 +3,7 @@
 import re
 
 _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|\'[^\'\n]*\'')
-_PREFIX = re.compile(r"^(?:(?:нет|ні|ne)[,.!]?\s+)")
+_PREFIX = re.compile(r"^(?:(?:нет|ні|ne)[,.!]?\s+|не[,.!]\s+)")
 _REPAIR_PREFACE = re.compile(
     r"^(?:мне\s+кажется|я\s+имел[аи]?\s+в\s+виду\s+другое)[,:]\s*"
 )
