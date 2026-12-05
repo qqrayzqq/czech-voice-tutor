@@ -29,7 +29,7 @@ from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
-from czech_tutor.tutor.prompts import build_system_prompt
+from czech_tutor.tutor.prompts import EDUCATIONAL_GRAMMAR_CHECK, build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend, TutorReply, clean_tutor_reply
@@ -77,7 +77,7 @@ AUTO_VOICE_INSTRUCTIONS = (
     "Do not praise or grade uncertain speech. Never grade ASR punctuation, accents, spelling "
     "or infer pronunciation. If the learner says you misheard them, set replaces_previous=true. "
     "Do not quote uncertain previous speech as an established fact."
-) + _SPOKEN_COUNTS
+) + _SPOKEN_COUNTS + "\n\n" + EDUCATIONAL_GRAMMAR_CHECK
 
 VOICE_INSTRUCTIONS = (
     "\n\nVOICE INPUT: The latest text is a learner-confirmed speech transcript, possibly "
@@ -85,7 +85,7 @@ VOICE_INSTRUCTIONS = (
     "punctuation and accent marks were produced by ASR: never grade them as learner mistakes "
     "in any field; return diacritics=[]. Do not infer pronunciation quality or blame the "
     "learner for transcription artifacts. Respond conversationally to the confirmed meaning."
-) + _SPOKEN_COUNTS
+) + _SPOKEN_COUNTS + "\n\n" + EDUCATIONAL_GRAMMAR_CHECK
 
 
 def _letters(text: str) -> str:

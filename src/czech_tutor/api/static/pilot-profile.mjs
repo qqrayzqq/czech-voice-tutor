@@ -1,3 +1,4 @@
+import { createQuoteDisclosure } from './recap-quotes.mjs';
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { pilotRequest } from './pilot-client.mjs';
 import { startPractice, newPracticeRequestId } from './practice-client.mjs';
@@ -61,13 +62,14 @@ export function compactRecap(summary = {}, includeGenerated = true) {
 }
 
 export function resumePrompt(summary = {}) {
-  if (typeof summary.resume_question === 'string' && summary.resume_question.trim()) return summary.resume_question.trim();
   const reply = typeof summary.resume_reply === 'string' ? summary.resume_reply.trim() : '';
-  return reply.length <= 600 ? reply : '';
+  if (reply) return reply;
+  return typeof summary.resume_question === 'string' ? summary.resume_question.trim() : '';
 }
 
 export function initializePilotProfile({ telegram, demo = false, generalFeedback } = {}) {
   const byId = id => document.getElementById(id);
+  const quotes = createQuoteDisclosure(byId('pilot-summary'), { t });
   const request = (path, method, body) => pilotRequest(path, telegram?.initData, { method, body });
   const loaded = new Set();
   const busy = new Set();
@@ -75,6 +77,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const nextStepRequestIds = new Map();
   let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
+  let detailsKey;
   let pollVersion = 0;
   let pollTimer;
   let resolvePoll;
@@ -220,9 +223,20 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     content.hidden = !content.childElementCount;
     renderRecapDetails(compact, includeGenerated);
   }
+  function quoteToggle(group, key) {
+    group.dataset.quoteDisclosure = '';
+    group.dataset.quoteKey = key;
+    const button = addText(group, 'button', t('Показать полностью'));
+    button.type = 'button'; button.dataset.quoteToggle = ''; button.hidden = true;
+  }
   function renderRecapDetails(compact, includeGenerated) {
-    const parent = byId('pilot-summary-points'); parent.replaceChildren();
+    const parent = byId('pilot-summary-points');
+    const key = JSON.stringify([summary.session_id, summary.source_message_ids || []]);
+    const wasOpen = key === detailsKey && parent.querySelector('details')?.open;
+    parent.replaceChildren();
     const details = document.createElement('details');
+    details.open = Boolean(wasOpen);
+    detailsKey = key;
     addText(details, 'summary', t('Примеры и подробности'));
     const hasGenerated = includeGenerated && (compact.topics.length || summary.recap_successes?.length || summary.recap_phrases?.length);
     parent.hidden = !(hasGenerated || compact.observations.length || compact.allReview.length || summary.practice_points?.length || summary.recap_next_step);
@@ -240,16 +254,24 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
         for (const text of item.text_examples) addText(row, 'p', text);
         for (const before of item.before_examples) {
           addText(row, 'span', t('Раньше'), 'recap-evidence-label');
-          addText(row, 'blockquote', before).lang = 'cs';
+          const quote = addText(row, 'blockquote', before);
+          quote.lang = 'cs'; quote.dataset.quoteText = '';
         }
         for (const after of item.after_examples) {
           addText(row, 'span', t('В новой реплике'), 'recap-evidence-label');
-          addText(row, 'blockquote', after).lang = 'cs';
+          const quote = addText(row, 'blockquote', after);
+          quote.lang = 'cs'; quote.dataset.quoteText = '';
         }
+        quoteToggle(row, `reuse:${JSON.stringify([item.before_examples, item.after_examples])}`);
       }
       for (const item of successes) {
         addText(block, 'p', item.text);
-        if (item.quote_cs) addText(block, 'blockquote', item.quote_cs).lang = 'cs';
+        if (item.quote_cs) {
+          const group = addText(block, 'div', '');
+          const quote = addText(group, 'blockquote', item.quote_cs);
+          quote.lang = 'cs'; quote.dataset.quoteText = '';
+          quoteToggle(group, `success:${item.quote_cs}`);
+        }
       }
     }
     if (compact.allReview.length || summary.practice_points?.length) {
@@ -260,9 +282,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       }
       for (const point of points) {
         const row = addText(block, 'div', '', 'recap-practice-point');
-        addText(row, 'p', point.original, 'recap-before').lang = 'cs';
-        addText(row, 'p', point.corrected, 'recap-after').lang = 'cs';
+        const before = addText(row, 'p', point.original, 'recap-before');
+        before.lang = 'cs'; before.dataset.quoteText = '';
+        const after = addText(row, 'p', point.corrected, 'recap-after');
+        after.lang = 'cs'; after.dataset.quoteText = '';
         if (point.explanation) addText(row, 'p', point.explanation, 'pilot-note');
+        quoteToggle(row, `review:${JSON.stringify([point.original, point.corrected])}`);
       }
     }
     if (includeGenerated && summary.recap_phrases?.length) {
@@ -320,10 +345,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const prompt = summary.can_resume && !summary.finished_at ? resumePrompt(summary) : '';
     byId('pilot-resume-context').hidden = !prompt;
     byId('pilot-resume-prompt').textContent = prompt;
+    byId('pilot-resume-context').dataset.quoteKey = `resume:${prompt}`;
     renderNextStepAvailability();
     byId('pilot-finish').hidden = empty || ['ready', 'generating', 'too_short', 'unavailable'].includes(state);
     byId('pilot-finish').textContent = t('Подвести итоги');
     byId('pilot-summary-retry').hidden = empty;
+    quotes.refresh();
   }
   function renderNextStepAvailability() {
     const button = byId('pilot-next-step');
@@ -424,7 +451,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   window.addEventListener('pagehide', stopPolling);
   const stop = onLanguageChange(() => { if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
   return () => {
-    stop(); stopPolling(); choices().forEach(choice => choice.destroy());
+    stop(); stopPolling(); quotes.destroy(); choices().forEach(choice => choice.destroy());
     document.removeEventListener('click', loadVisibleSummary);
     window.removeEventListener('hashchange', loadVisibleSummary);
     window.removeEventListener('popstate', loadVisibleSummary);

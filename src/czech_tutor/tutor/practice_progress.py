@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -191,7 +191,7 @@ async def _resume_context(session: AsyncSession, conversation: Conversation) -> 
         can_resume=True,
         excerpt=_excerpt(source.text, 180) if source.telegram_message_id > 0 else None,
         source_message_id=source.id,
-        assistant_excerpt=_excerpt(assistant.text, 400),
+        assistant_excerpt=" ".join(assistant.text.split()),
         question=_question(assistant.text),
     )
 
@@ -484,8 +484,8 @@ async def _summary(
         observations.append(ProgressObservation(
             kind="reuse", text=text,
             original=correction.original, corrected=correction.corrected,
-            before=_excerpt(by_id[item.correction_message_id].text, 180),
-            after=_excerpt(by_id[item.reuse_message_id].text, 180),
+            before=" ".join(by_id[item.correction_message_id].text.split()),
+            after=" ".join(by_id[item.reuse_message_id].text.split()),
             source_ids=[item.correction_message_id, item.reuse_message_id],
         ))
     return PracticeSummary(
@@ -495,7 +495,7 @@ async def _summary(
         repeated_phrases=repeated,
         review_focus=review_focus,
         progress_observations=observations,
-        resume_reply=_excerpt(pairs[-1][1].text, 400),
+        resume_reply=" ".join(pairs[-1][1].text.split()),
         resume_question=_question(pairs[-1][1].text),
         practice_points=points,
         recap_status="too_short" if len(pairs) < 3 else "not_requested",
@@ -580,13 +580,7 @@ async def load_summary(session: AsyncSession, user_id: int) -> PracticeSummary:
     current = [pair for pair in pairs if saved is None or pair[0].id > saved.last_source_id]
     if not current:
         return await _cached(session, conversation, saved, pairs) if saved else PracticeSummary()
-    start = 0
-    for index in range(1, len(current)):
-        if _utc(current[index][0].created_at) - _utc(current[index - 1][0].created_at) >= timedelta(
-            minutes=30
-        ):
-            start = index
-    result = await _summary(session, current[start:], evidence_pairs=pairs)
+    result = await _summary(session, current, evidence_pairs=pairs)
     return _with_resume(result, await _resume_context(session, conversation))
 
 

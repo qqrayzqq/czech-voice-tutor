@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./practice-activity.css">
   <link rel="stylesheet" href="./pilot.css">
+  <link rel="stylesheet" href="./recap-quotes.css">
   <link rel="stylesheet" href="./general-feedback.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./profile.js"></script>
@@ -224,9 +225,11 @@
             <article id="pilot-summary" class="pilot-details practice-summary" aria-labelledby="pilot-summary-title">
               <h2 id="pilot-summary-title">Итоги разговора</h2>
               <div class="pilot-body">
-                <section id="pilot-resume-context" class="practice-resume" hidden>
+                <section id="pilot-resume-context" class="practice-resume" data-quote-disclosure hidden>
                   <h3>На чём остановились</h3>
-                  <blockquote id="pilot-resume-prompt" lang="cs"></blockquote>
+                  <p class="pilot-note">Последний ответ бота — продолжи разговор с этого места.</p>
+                  <blockquote id="pilot-resume-prompt" lang="cs" data-quote-text></blockquote>
+                  <button type="button" data-quote-toggle hidden>Показать полностью</button>
                 </section>
                 <div id="pilot-resume-actions" class="pilot-actions practice-return"><button id="pilot-resume" class="pilot-primary" type="button" hidden>Продолжить в чате</button></div>
                 <p id="pilot-summary-instructions" class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
@@ -236,9 +239,10 @@
                 <p id="pilot-summary-note" class="pilot-note" hidden>Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.</p>
                 <div id="pilot-summary-actions" class="pilot-actions">
                   <button id="pilot-finish" class="pilot-primary" type="button" hidden>Подвести итоги</button>
-                  <button id="pilot-next-step" class="pilot-primary" type="button" hidden>Закрепить</button>
-                  <button id="pilot-summary-retry" type="button">Обновить итоги</button>
+                  <button id="pilot-next-step" class="pilot-primary" type="button" hidden>Потренироваться</button>
+                  <button id="pilot-summary-retry" type="button" aria-describedby="pilot-refresh-help">Обновить данные</button>
                 </div>
+                <p id="pilot-refresh-help" class="pilot-note">Обновляет данные на экране. Новый итог создаётся по кнопке «Подвести итоги» или команде /finish.</p>
                 <div id="pilot-summary-points" class="recap-points" hidden></div>
                 <aside id="general-feedback-nudge" class="general-feedback-nudge" aria-labelledby="general-feedback-nudge-title" hidden>
                   <h3 id="general-feedback-nudge-title">Как прошла практика?</h3>

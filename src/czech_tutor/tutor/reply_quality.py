@@ -68,6 +68,10 @@ _ASSESSMENT_REQUEST = re.compile(
     r"zkontroluj|oprav|gramatik|chyby|проверь|исправь|перевір|помил|\bcheck\b|\bcorrect\b",
     re.IGNORECASE,
 )
+_UNQUALIFIED_PRAISE = re.compile(
+    r"(?:Dobře, přesně takovou větu můžeš použít|(?:Věta|To) je správn(?:ě|á))[.!]?",
+    re.IGNORECASE,
+)
 
 
 _STYLE_ONLY_REASON = re.compile(
@@ -191,6 +195,13 @@ def enforce_reply_quality(
     ]
     note = "" if _clearly_latin_prose(reply.note_ru) else reply.note_ru
     text = reply.reply_cs
+    error = next((item for item in corrections if item.kind == "error"), None)
+    if (
+        error is not None
+        and not _SPECIAL_TASK.search(latest_text)
+        and _UNQUALIFIED_PRAISE.fullmatch(text.strip())
+    ):
+        text = f"Můžeš říct „{error.corrected}“."
     if (
         reply.feedback_status == "evaluated"
         and not _SPECIAL_TASK.search(latest_text)

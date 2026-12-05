@@ -1,7 +1,6 @@
 """One durable invitation attempt per reset, with no paid generation."""
 
 from dataclasses import dataclass
-from datetime import timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -71,9 +70,6 @@ async def claim_recap_offer(
         Message.id > conversation.history_reset_after_id,
     ).order_by(Message.id.desc()).limit(1))).scalar_one_or_none()
     if latest_input != pairs[0][0].id:
-        return None
-    if any(earlier[0].created_at - later[0].created_at >= timedelta(minutes=30)
-           for earlier, later in zip(pairs, pairs[1:])):
         return None
     changed = (await session.execute(update(Conversation).where(
         Conversation.id == conversation.id,
