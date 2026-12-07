@@ -17,12 +17,12 @@ class UsagePolicy:
     trial_tts: int = 25
     practice_asr: int = 6
     practice_seconds: int = 480
-    practice_llm: int = 8
-    practice_tts: int = 6
+    practice_llm: int = 10
+    practice_tts: int = 10
     daily_asr: int = 6
     daily_seconds: int = 480
     daily_llm: int = 8
-    daily_tts: int = 6
+    daily_tts: int = 8
     daily_budget_micro: int = 2_000_000
     monthly_budget_micro: int = 12_000_000
     llm_reserve_micro: int = 10_000

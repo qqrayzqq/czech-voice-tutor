@@ -30,7 +30,7 @@ function demoUsage() {
     asr_remaining: admin ? null : empty ? 0 : daily ? 5 : 14, asr_limit: admin ? null : daily ? 6 : 15,
     asr_seconds_remaining: admin ? null : empty ? 0 : daily ? 390 : 1110, asr_seconds_limit: admin ? null : daily ? 480 : 1200,
     llm_remaining: admin ? null : empty ? 0 : daily ? 7 : 24, llm_limit: admin ? null : daily ? 8 : 25,
-    tts_remaining: admin ? null : empty ? 0 : daily ? 5 : 24, tts_limit: admin ? null : daily ? 6 : 25,
+    tts_remaining: admin ? null : empty ? 0 : daily ? 7 : 24, tts_limit: admin ? null : daily ? 8 : 25,
   };
 }
 
