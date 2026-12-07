@@ -27,10 +27,10 @@ function demoUsage() {
   const empty = params.get('usage') === 'empty';
   return {
     period, reset_at: admin ? null : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-    asr_remaining: admin ? null : empty ? 0 : daily ? 1 : 14, asr_limit: admin ? null : daily ? 2 : 15,
-    asr_seconds_remaining: admin ? null : empty ? 0 : daily ? 60 : 899, asr_seconds_limit: admin ? null : daily ? 120 : 900,
-    llm_remaining: admin ? null : empty ? 0 : daily ? 4 : 24, llm_limit: admin ? null : daily ? 6 : 25,
-    tts_remaining: admin ? null : empty ? 0 : daily ? 1 : 24, tts_limit: admin ? null : daily ? 2 : 25,
+    asr_remaining: admin ? null : empty ? 0 : daily ? 5 : 14, asr_limit: admin ? null : daily ? 6 : 15,
+    asr_seconds_remaining: admin ? null : empty ? 0 : daily ? 390 : 1110, asr_seconds_limit: admin ? null : daily ? 480 : 1200,
+    llm_remaining: admin ? null : empty ? 0 : daily ? 7 : 24, llm_limit: admin ? null : daily ? 8 : 25,
+    tts_remaining: admin ? null : empty ? 0 : daily ? 5 : 24, tts_limit: admin ? null : daily ? 6 : 25,
   };
 }
 
@@ -54,7 +54,7 @@ function renderUsage() {
     byId(`usage-${resource}-resource`).classList.toggle('is-empty', remaining === 0);
   }
   const seconds = usage.asr_seconds_remaining;
-  byId('usage-asr-detail').textContent = t('Всего осталось {minutes} мин {seconds} с. Одна запись — до 1 минуты.', {
+  byId('usage-asr-detail').textContent = t('Всего осталось {minutes} мин {seconds} с. Одна запись — до 1 мин 30 с.', {
     minutes: Math.floor(seconds / 60), seconds: seconds % 60,
   });
   if (usage.reset_at) {

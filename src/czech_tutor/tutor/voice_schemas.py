@@ -6,8 +6,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from czech_tutor.tutor.schemas import ReplyToSend
+from czech_tutor.tutor.usage_policy import MAX_VOICE_SECONDS as MAX_VOICE_SECONDS
 
-MAX_VOICE_SECONDS = 60
 MAX_VOICE_BYTES = 5 * 1024 * 1024
 MAX_VOICE_TEXT_CHARS = 2000
 

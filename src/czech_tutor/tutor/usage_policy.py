@@ -6,22 +6,23 @@ from typing import Literal
 
 Resource = Literal["asr", "llm", "tts"]
 UsagePurpose = Literal["reply", "compaction", "recap"]
+MAX_VOICE_SECONDS = 90
 
 
 @dataclass(frozen=True)
 class UsagePolicy:
     trial_asr: int = 15
-    trial_seconds: int = 900
+    trial_seconds: int = 1200
     trial_llm: int = 25
     trial_tts: int = 25
     practice_asr: int = 6
-    practice_seconds: int = 360
+    practice_seconds: int = 480
     practice_llm: int = 8
     practice_tts: int = 6
-    daily_asr: int = 2
-    daily_seconds: int = 120
-    daily_llm: int = 6
-    daily_tts: int = 2
+    daily_asr: int = 6
+    daily_seconds: int = 480
+    daily_llm: int = 8
+    daily_tts: int = 6
     daily_budget_micro: int = 2_000_000
     monthly_budget_micro: int = 12_000_000
     llm_reserve_micro: int = 10_000
@@ -54,8 +55,8 @@ class UsageRequest:
         ):
             raise ValueError("Invalid usage purpose")
         if self.kind == "asr":
-            if not isinstance(self.units, int) or not 1 <= self.units <= 60:
-                raise ValueError("ASR units must be between 1 and 60 seconds")
+            if not isinstance(self.units, int) or not 1 <= self.units <= MAX_VOICE_SECONDS:
+                raise ValueError(f"ASR units must be between 1 and {MAX_VOICE_SECONDS} seconds")
         elif self.units != 1:
             raise ValueError("LLM and TTS requests consume one unit")
 

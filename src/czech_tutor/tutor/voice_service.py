@@ -34,6 +34,7 @@ from czech_tutor.tutor.voice_confirmation import (
 )
 from czech_tutor.tutor.voice_schemas import (
     MAX_VOICE_BYTES,
+    MAX_VOICE_SECONDS,
     MAX_VOICE_TEXT_CHARS,
     EmptyVoiceTextError,
     VoiceInput,
@@ -241,9 +242,9 @@ async def process_voice_message(
             if usage_guard is not None and (
                 not isinstance(duration_seconds, int)
                 or isinstance(duration_seconds, bool)
-                or not 1 <= duration_seconds <= 60
+                or not 1 <= duration_seconds <= MAX_VOICE_SECONDS
             ):
-                raise ASRError("Voice duration must be between 1 and 60 seconds.")
+                raise ASRError(f"Voice duration must be between 1 and {MAX_VOICE_SECONDS} seconds.")
             await jobs.abandon_clarification_draft(session, telegram_user_id)
             active = await jobs.get_active_voice_job(session, telegram_user_id)
             if active is not None:

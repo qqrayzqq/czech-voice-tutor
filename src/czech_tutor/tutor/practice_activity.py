@@ -12,6 +12,7 @@ from sqlalchemy.orm import aliased
 
 from czech_tutor.persistence.models import Conversation, Message, User, VoiceJob
 from czech_tutor.persistence.models.reminder import ReminderPreference
+from czech_tutor.tutor.usage_policy import MAX_VOICE_SECONDS
 
 
 class ActivityDay(BaseModel):
@@ -70,7 +71,7 @@ async def load_activity(
         instant = created_at.replace(tzinfo=UTC) if created_at.tzinfo is None else created_at
         day = instant.astimezone(zone).date()
         daily[day][0] += 1
-        daily[day][1] += seconds if seconds is not None and 0 < seconds <= 60 else 0
+        daily[day][1] += seconds if seconds is not None and 0 < seconds <= MAX_VOICE_SECONDS else 0
     yesterday = today - timedelta(days=1)
     anchor = today if today in daily else yesterday
     streak = 0
