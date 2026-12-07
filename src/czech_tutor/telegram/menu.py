@@ -27,6 +27,7 @@ _DESCRIPTIONS = {
     "usage": ("Оставшиеся квоты и время пополнения", "Залишок квот і час поповнення"),
     "finish": ("Подвести итоги разговора", "Підбити підсумки розмови"),
     "help": ("Как пользоваться ботом", "Як користуватися ботом"),
+    "recover": ("Восстановить сохранённый текст ответа", "Відновити збережений текст відповіді"),
     "reset": ("Начать новый разговор", "Почати новий діалог"),
     "voice": ("Вернуться к последнему голосовому", "Повернутися до останнього голосового"),
     "delete_history": (
@@ -56,7 +57,7 @@ def command_list(
     if pilot_enabled:
         names.append("usage")
         names.append("finish")
-    names.append("reset")
+    names.extend(("reset", "recover"))
     if voice_enabled:
         names.append("voice")
     if pilot_enabled:

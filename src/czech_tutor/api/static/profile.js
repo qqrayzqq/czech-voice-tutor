@@ -146,11 +146,20 @@ const textResponseToggle = byId('text-response-toggle');
 textResponseToggle.addEventListener('change', () => {
   selectPreference('mode', textResponseToggle.checked ? 'text' : 'voice');
 });
+textResponseToggle.addEventListener('click', event => {
+  if (preferences.mode.saving) event.preventDefault();
+});
+textResponseToggle.addEventListener('keydown', event => {
+  if (preferences.mode.saving && event.key === ' ') event.preventDefault();
+});
 
 function renderPreference(key) {
   const preference = preferences[key];
   if (key === 'locale') {
-    radios.locale.forEach(radio => { radio.checked = radio.value === preference.selectedValue; radio.disabled = preference.saving; });
+    radios.locale.forEach(radio => {
+      radio.checked = radio.value === preference.selectedValue;
+      radio.setAttribute('aria-disabled', String(preference.saving));
+    });
     byId('locale-fieldset').setAttribute('aria-busy', String(preference.saving));
     byId('locale-save-error').hidden = !preference.error;
     byId('locale-status').textContent = preference.saving ? t('Сохраняем…')
@@ -160,7 +169,7 @@ function renderPreference(key) {
   }
   if (key === 'mode') {
     textResponseToggle.checked = preference.selectedValue === 'text';
-    textResponseToggle.disabled = preference.saving;
+    textResponseToggle.setAttribute('aria-disabled', String(preference.saving));
     byId('response-mode-status').textContent = preference.saving ? t('Сохраняем…')
       : preference.error ? t('Сохранение не подтверждено. Повтори попытку.')
       : t(demo ? preference.savedValue === 'text' ? 'В демо выбран текстовый ответ.' : 'В демо выбран голосовой ответ.' : preference.savedValue === 'text' ? 'Сохранён текстовый ответ.' : 'Сохранён голосовой ответ.');

@@ -90,12 +90,22 @@ prevent an observed communicative action, but never praise that error as correct
 Write observations as a concrete past-tense action: RU Рассказал(а), Сравнил(а),
 Объяснил(а), Попросил(а), Уточнил(а); UK Розповів/Розповіла, Порівняв/Порівняла,
 Пояснив/Пояснила, Попросив/Попросила. Avoid impersonal 'Удалось рассказать...'.
+If learner gender is not established by their own clear first-person agreement, use paired
+forms such as RU Рассказал(а) / UK Розповів/розповіла. Do not select one gender from the
+learner's companion, a third-person subject or an ungendered verb such as chci/pojedeme.
 Quoted examples and repeat/translate exercises never prove a communicative result.
 Do not claim words/rules were learned, mastered, remembered permanently, a CEFR level,
 improved skill, or measurable progress. Say what the learner actually expressed or asked.
 For typed successes, quote a clear clause without a saved grammar error, or omit the success.
 Omit successes when proof is absent. Avoid generic praise such as 'great job'.
 phrase_cs must be an EXACT substring of a cited user/assistant message or saved correction;
+Choose a complete lexical expression, not a cut-out that loses the intended meaning.
+Keep meaning-bearing reflexive si/se with the verb: from Chci si odpočinout choose
+si odpočinout, not odpočinout with the same translation. For consumption, preserve
+dát si (or source order si dát), never reduce it to dát when translating as eat/drink.
+Keep required prepositions and dependent words. If a clitic is separated from its verb,
+quote a wider coherent EXACT span rather than reorder words or omit the clitic.
+Prefer omitting an expression to offering an incomplete or misleading equivalent.
 meaning is a concise translation in the requested interface language. These are expressions
 from the discussion, NOT learned vocabulary. Preserve whether an expression was offered by
 the tutor or used by the learner. Every topic/success/phrase cites supporting source_ids.
@@ -192,9 +202,20 @@ def _validate_source_ids(recap: PracticeRecapContent, supplied: set[int]) -> Non
             raise RecapSourceValidationError("unsupplied_source")
 
 
+def _whole_expression_in_text(phrase: str, text: str) -> bool:
+    def word_part(char: str) -> bool:
+        return char.isalnum() or char == "_" or unicodedata.category(char).startswith("M")
+
+    return any(
+        (match.start() == 0 or not word_part(text[match.start() - 1]))
+        and (match.end() == len(text) or not word_part(text[match.end()]))
+        for match in re.finditer(re.escape(phrase), text)
+    )
+
+
 def _phrase_has_exact_source(phrase: RecapPhrase, supplied: dict[int, dict]) -> bool:
     return any(
-        phrase.phrase_cs in text
+        _whole_expression_in_text(phrase.phrase_cs, text)
         for source_id in phrase.source_ids
         for turn in (supplied[source_id],)
         for text in (

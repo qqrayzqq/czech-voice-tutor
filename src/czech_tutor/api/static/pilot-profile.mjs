@@ -2,7 +2,7 @@ import { createQuoteDisclosure } from './recap-quotes.mjs';
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { practiceEntry } from './practice-entry.mjs';
 import { pilotRequest } from './pilot-client.mjs';
-import { startPractice, newPracticeRequestId } from './practice-client.mjs';
+import { startPractice, newPracticeRequestId, practiceErrorMessage } from './practice-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
 export function recapState(summary = {}) {
@@ -77,6 +77,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   let reminders, summary, finishId;
   const entry = practiceEntry(window.location.search);
   const nextStepRequestIds = new Map();
+  const blockedNextSteps = new Set();
   let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
   let detailsKey;
@@ -362,7 +363,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   function renderNextStepAvailability() {
     const button = byId('pilot-next-step');
     button.hidden = !(summary?.finished_at && recapState(summary) === 'ready' && summary.recap_next_step?.trim());
-    button.disabled = busy.has('summary');
+    button.disabled = busy.has('summary') || blockedNextSteps.has(summary?.session_id);
   }
   const samples = {
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
@@ -455,12 +456,18 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     }, 'Подводим итоги…');
   });
   byId('pilot-next-step').addEventListener('click', () => {
-    if (busy.has('summary') || byId('pilot-next-step').hidden) return;
+    if (busy.has('summary') || byId('pilot-next-step').hidden || blockedNextSteps.has(summary?.session_id)) return;
     const sessionId = summary.session_id;
     if (!nextStepRequestIds.has(sessionId)) nextStepRequestIds.set(sessionId, newPracticeRequestId());
     void perform('summary', async () => {
       if (demo) { setStatus('summary', 'В демо разговор не запускается.'); return; }
-      await startPractice('next_step', nextStepRequestIds.get(sessionId), telegram?.initData, { sessionId });
+      try {
+        await startPractice('next_step', nextStepRequestIds.get(sessionId), telegram?.initData, { sessionId });
+      } catch (error) {
+        if (error.retryAvailable === false) blockedNextSteps.add(sessionId);
+        setStatus('summary', practiceErrorMessage(error), true);
+        return;
+      }
       setStatus('summary', 'Разговор открыт в чате.');
       telegram?.close();
     }, 'Открываем разговор…');

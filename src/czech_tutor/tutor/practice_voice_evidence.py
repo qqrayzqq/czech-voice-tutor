@@ -11,14 +11,24 @@ def voice_evidence(text: str, job: VoiceJob) -> dict:
     final = job.confirmed_text if job.confirmed_text is not None else job.transcript
     if job.status != "confirmed" or not final or final.strip() != text:
         return {"aligned": False, "uncertain_spans": []}
-    # Word indices belong only to the original ASR, not a learner-edited version.
-    if text != (job.transcript or "").strip():
+    # confirmed_text is written by the owner-checked manual confirmation flow,
+    # including when the learner approves the original transcript unchanged.
+    if job.confirmed_text is not None:
         return {"aligned": True, "uncertain_spans": []}
-    metadata = job.asr_metadata if isinstance(job.asr_metadata, dict) else {}
+    metadata = job.asr_metadata
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("uncertainty_alignment") != "aligned"
+        or metadata.get("low_confidence_words_truncated") is not False
+    ):
+        return {"aligned": False, "uncertain_spans": []}
     positions = metadata.get("low_confidence_words_1based", [])
     words = list(re.finditer(r"\S+", text))
-    if not isinstance(positions, list) or any(
-        type(index) is not int or not 1 <= index <= len(words) for index in positions
+    if (
+        not isinstance(positions, list)
+        or len(positions) > 12
+        or any(type(index) is not int or not 1 <= index <= len(words) for index in positions)
+        or len(set(positions)) != len(positions)
     ):
         return {"aligned": False, "uncertain_spans": []}
     return {

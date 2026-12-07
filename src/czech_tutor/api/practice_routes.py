@@ -8,6 +8,10 @@ from uuid import UUID
 
 from aiogram.types import Chat, Message, Update, User
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -19,9 +23,34 @@ from czech_tutor.tutor.practice import (
     build_practice_starter,
     load_practice_context,
 )
+from czech_tutor.tutor.practice_outcome import (
+    PracticeStartOutcome,
+    has_delivered_practice_reply,
+)
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/practice")
+
+class PracticeRoute(APIRoute):
+    """Keep even authentication and validation responses out of caches."""
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def no_store(request):
+            try:
+                result = await handle(request)
+            except HTTPException as error:
+                error.headers = {**(error.headers or {}), "Cache-Control": "no-store"}
+                raise
+            except RequestValidationError as error:
+                result = await request_validation_exception_handler(request, error)
+            result.headers["Cache-Control"] = "no-store"
+            return result
+
+        return no_store
+
+
+router = APIRouter(prefix="/api/practice", route_class=PracticeRoute)
 
 
 class StartPractice(BaseModel):
@@ -38,7 +67,7 @@ async def start_practice(
     request: Request,
     response: Response,
     user_id: Annotated[int, Depends(get_current_user_id)],
-) -> dict[str, bool]:
+) -> Response:
     response.headers["Cache-Control"] = "no-store"
     bot = getattr(request.app.state, "bot", None)
     dispatcher = getattr(request.app.state, "dispatcher", None)
@@ -96,10 +125,30 @@ async def start_practice(
         ),
     )
     try:
-        await dispatcher.feed_update(bot, update, practice_context=practice_context)
+        outcome = await dispatcher.feed_update(bot, update, practice_context=practice_context)
+        if not isinstance(outcome, PracticeStartOutcome):
+            outcome = PracticeStartOutcome("unavailable")
+        elif outcome.status == "duplicate":
+            async with session_factory.begin() as session:
+                delivered = await has_delivered_practice_reply(session, user_id, message_id)
+            if delivered:
+                outcome = PracticeStartOutcome("already_started", retry_available=False)
     except StalePracticeError:
-        raise HTTPException(
-            409, detail="Practice changed; reopen the current practice.",
-            headers={"Cache-Control": "no-store"},
-        ) from None
-    return {"ok": True}
+        outcome = PracticeStartOutcome("stale", retry_available=False)
+    except Exception:
+        logger.warning("Failed to start practice")
+        outcome = PracticeStartOutcome("unavailable")
+
+    status_codes = {
+        "started": 200, "already_started": 200, "busy": 409, "duplicate": 409,
+        "limit": 429, "unavailable": 503, "stale": 409,
+    }
+    return JSONResponse(
+        status_code=status_codes[outcome.status],
+        content={
+            "ok": outcome.status in {"started", "already_started"},
+            "status": outcome.status,
+            "retry_available": outcome.retry_available,
+        },
+        headers={"Cache-Control": "no-store"},
+    )

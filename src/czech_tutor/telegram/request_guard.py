@@ -16,6 +16,7 @@ from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.usage_handlers import limit_keyboard, limit_text
 from czech_tutor.tutor.errors import StorageError
+from czech_tutor.tutor.practice_outcome import PracticeStartOutcome, PracticeStatus
 from czech_tutor.tutor.request_guard import REQUEST_TIMEOUT_SECONDS, RequestClaim
 from czech_tutor.tutor.usage_policy import BudgetWarning, UsageLimitError
 
@@ -181,6 +182,11 @@ class RequestGuardMiddleware(BaseMiddleware):
     ) -> Any:
         user = event.from_user
         assert user is not None
+
+        def outcome(status: PracticeStatus) -> PracticeStartOutcome | None:
+            return (PracticeStartOutcome(status)
+                    if data.get("practice_context") is not None else None)
+
         request_key = (
             f"callback:{event.id}"
             if isinstance(event, CallbackQuery)
@@ -196,11 +202,11 @@ class RequestGuardMiddleware(BaseMiddleware):
             await _notify_limit(event, error, locale, self.actions.mini_app_url,
                                 general_feedback_requested=feedback_requested)
             await _record_limit(self.actions, user.id, error.reason)
-            return None
+            return outcome("limit")
         except (StorageError, SQLAlchemyError):
             locale = await self.actions.language(user.id, user.language_code)
             await _notify(event, "request_unavailable", locale)
-            return None
+            return outcome("unavailable")
         if claim.status != "acquired":
             if claim.status == "busy":
                 await _notify(event, "request_busy", claim.interface_language)
@@ -209,7 +215,7 @@ class RequestGuardMiddleware(BaseMiddleware):
                     await event.answer()
                 except Exception:
                     logger.warning("Failed to acknowledge duplicate request")
-            return None
+            return outcome(claim.status)
         assert claim.token is not None
         deadline = asyncio.timeout(self.timeout_seconds)
         try:
@@ -224,17 +230,17 @@ class RequestGuardMiddleware(BaseMiddleware):
                                     self.actions.mini_app_url,
                                     general_feedback_requested=feedback_requested)
                 await _record_limit(self.actions, user.id, error.reason)
-                return None
+                return outcome("limit")
             except SQLAlchemyError:
                 logger.warning('Usage storage is unavailable')
                 await _notify(event, 'request_unavailable', claim.interface_language)
-                return None
+                return outcome("unavailable")
             except TimeoutError:
                 if not deadline.expired():
                     raise
                 logger.warning("Request processing deadline exceeded")
                 await _notify(event, "request_timeout", claim.interface_language)
-                return None
+                return outcome("unavailable")
         finally:
             try:
                 released = await _release(self.actions, user.id, claim.token)

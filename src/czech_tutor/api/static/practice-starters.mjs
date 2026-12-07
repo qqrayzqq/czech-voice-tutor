@@ -1,5 +1,5 @@
 import { t, onLanguageChange } from './localization.mjs';
-import { newPracticeRequestId } from './practice-client.mjs';
+import { newPracticeRequestId, practiceErrorMessage } from './practice-client.mjs';
 
 export const practiceStarters = Object.freeze({
   "intro": "Ahoj! Pojďme se seznámit. Jak se máš?",
@@ -67,6 +67,7 @@ export function initializePracticeStarters({
   let requestId = null;
   const requestIds = new Map();
   const sentTopics = new Set();
+  const blockedTopics = new Map();
   let startMessage = '';
   let startFailed = false;
 
@@ -77,7 +78,7 @@ export function initializePracticeStarters({
     }
     phrase.value = practiceStarters[selected];
     copy.disabled = copying || starting;
-    start.disabled = starting || sent || (!startPractice && !demo);
+    start.disabled = starting || sent || blockedTopics.has(selected) || (!startPractice && !demo);
     byId('starter-start-label').textContent = t(starting ? 'Начинаем…' : sent ? 'Разговор начат'
       : startFailed ? 'Попробовать ещё раз' : 'Начать разговор');
     startStatus.textContent = t(startMessage);
@@ -97,8 +98,8 @@ export function initializePracticeStarters({
       result = '';
       sent = sentTopics.has(key);
       requestId = requestIds.get(key) ?? null;
-      startMessage = '';
-      startFailed = false;
+      startMessage = blockedTopics.get(key) || '';
+      startFailed = Boolean(startMessage);
       render();
     });
   }
@@ -120,7 +121,7 @@ export function initializePracticeStarters({
     render();
   });
   start.addEventListener('click', async () => {
-    if (starting || sent) return;
+    if (starting || sent || blockedTopics.has(selected)) return;
     if (demo || !startPractice) {
       startMessage = 'Открой профиль в Telegram, чтобы начать разговор.';
       render();
@@ -140,9 +141,8 @@ export function initializePracticeStarters({
       startMessage = 'Разговор начат. Вернись в чат с ботом.';
     } catch (error) {
       startFailed = true;
-      startMessage = error.code === 'unauthorized'
-        ? 'Открой профиль заново из чата с ботом.'
-        : 'Проверь чат с ботом. Если ответа нет, попробуй ещё раз.';
+      startMessage = practiceErrorMessage(error);
+      if (error.retryAvailable === false) blockedTopics.set(selected, startMessage);
     } finally {
       starting = false;
       render();

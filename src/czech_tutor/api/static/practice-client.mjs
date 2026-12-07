@@ -1,8 +1,20 @@
 export class PracticeError extends Error {
-  constructor(code) {
+  constructor(code, retryAvailable = true) {
     super(code);
     this.code = code;
+    this.retryAvailable = retryAvailable;
   }
+}
+
+export function practiceErrorMessage(error) {
+  return {
+    unauthorized: 'Открой профиль заново из чата с ботом.',
+    busy: 'Бот ещё отвечает на предыдущий запрос. Дождись ответа и попробуй снова.',
+    limit: 'Достигнут лимит практики. Подробности — в чате с ботом.',
+    unavailable: 'Не удалось начать разговор. Проверь чат с ботом и попробуй позже.',
+    stale: 'Практика изменилась. Открой её заново.',
+    duplicate: 'Этот запрос уже принят, но доставка ответа не подтверждена. Проверь чат с ботом.',
+  }[error?.code] || 'Проверь чат с ботом. Если ответа нет, попробуй ещё раз.';
 }
 
 export function newPracticeRequestId() {
@@ -27,11 +39,22 @@ export async function startPractice(topic, requestId, initData, {
       body: JSON.stringify({ topic, request_id: requestId, ...(sessionId !== null ? { session_id: sessionId } : {}) }),
       cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
     });
-    if (!response.ok) throw new PracticeError(response.status === 401 ? 'unauthorized' : 'unavailable');
+    if (response.status === 401 || response.status === 403) throw new PracticeError('unauthorized');
     let data;
-    try { data = await response.json(); } catch { throw new PracticeError('invalid-response'); }
+    try { data = await response.json(); } catch {
+      throw new PracticeError(response.ok ? 'invalid-response' : 'unavailable');
+    }
     if (controller.signal.aborted) throw new PracticeError('timeout');
-    if (!data || data.ok !== true || Object.keys(data).length !== 1) throw new PracticeError('invalid-response');
+    if (!response.ok) {
+      const statuses = { busy: 409, duplicate: 409, limit: 429, unavailable: 503, stale: 409 };
+      if (data?.ok === false && statuses[data.status] === response.status && typeof data.retry_available === 'boolean') {
+        throw new PracticeError(data.status, data.retry_available);
+      }
+      if (response.status === 409) throw new PracticeError('stale', false);
+      throw new PracticeError(response.status === 429 ? 'limit' : 'unavailable');
+    }
+    if (!data || data.ok !== true || !['started', 'already_started'].includes(data.status)
+      || data.retry_available !== false || Object.keys(data).length !== 3) throw new PracticeError('invalid-response');
     return data;
   } catch (error) {
     if (error instanceof PracticeError) throw error;

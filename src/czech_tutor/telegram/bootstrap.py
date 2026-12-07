@@ -22,6 +22,7 @@ from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.pilot_admin_handlers import create_pilot_admin_router
 from czech_tutor.telegram.practice_handlers import create_practice_router
 from czech_tutor.telegram.recap_offer import send_recap_offer
+from czech_tutor.telegram.recovery_handlers import create_recovery_router
 from czech_tutor.telegram.reminder_handlers import create_reminder_router
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions
 from czech_tutor.telegram.request_guard import RequestGuardActions
@@ -41,6 +42,7 @@ from czech_tutor.tutor.request_guard import acquire_request, release_request
 from czech_tutor.tutor.reset_service import reset_conversation_context
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.speech_service import complete_speech, prepare_speech, release_speech
+from czech_tutor.tutor.text_delivery import can_deliver_reply, claim_text_recovery
 from czech_tutor.tutor.text_service import process_text_message
 from czech_tutor.tutor.usage_policy import UsageLimitError, UsagePolicy
 from czech_tutor.tutor.usage_service import UsageGuard
@@ -144,6 +146,11 @@ def create_dispatcher(
     async def recap_allowed(user_id: int) -> bool:
         return (await access.is_allowed(user_id) if access is not None
                 else user_id in settings.allowed_user_ids)
+
+    async def may_deliver(user_id: int, reply_id: int) -> bool:
+        return await recap_allowed(user_id) and await can_deliver_reply(
+            session_factory, user_id, reply_id,
+        )
 
     async def confirm_reply_sent(
         reply_id: int,
@@ -500,6 +507,19 @@ def create_dispatcher(
         finally:
             await release_request(session_factory, user_id, token)
 
+    dispatcher.include_router(create_recovery_router(
+        settings.allowed_user_ids,
+        lambda user_id, username, chat_id, message_id: claim_text_recovery(
+            session_factory, user_id, username, chat_id, message_id,
+        ),
+        confirm_reply_sent, may_deliver,
+        request_guard=RequestGuardActions(
+            lambda user_id, username, key: acquire_request(session_factory, user_id, username, key),
+            lambda user_id, token: release_request(session_factory, user_id, token),
+            read_language=preferences.language,
+        ),
+        is_allowed=recap_allowed, load_language=load_language, mini_app_url=settings.mini_app_url,
+    ))
     dispatcher.include_router(
         create_router(
             settings.allowed_user_ids,
@@ -509,7 +529,7 @@ def create_dispatcher(
             admin_user_ids=settings.admin_user_ids,
             voice_actions=voice_actions,
             speech_actions=speech_actions,
-            notice_actions=NoticeActions(prepare_notice, finish_notice),
+            notice_actions=NoticeActions(prepare_notice, finish_notice, may_deliver),
             load_language=load_language,
             preferences=preferences,
             load_usage=usage_guard.snapshot if usage_guard is not None else None,

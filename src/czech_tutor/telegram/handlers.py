@@ -24,6 +24,7 @@ from czech_tutor.tutor.errors import (
     LLMError,
     StorageError,
 )
+from czech_tutor.tutor.practice_outcome import PracticeStartOutcome, PracticeStatus
 from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.schemas import ReplyToSend
 from czech_tutor.tutor.usage_policy import UsageSnapshot
@@ -205,7 +206,13 @@ def create_router(
     @router.message(F.text)
     async def handle_text(
         message: Message, practice_context: PracticeContext | None = None,
-    ) -> None:
+    ) -> PracticeStartOutcome | None:
+        def outcome(
+            status: PracticeStatus, *, retry_available: bool = True,
+        ) -> PracticeStartOutcome | None:
+            return (PracticeStartOutcome(status, retry_available)
+                    if practice_context is not None else None)
+
         if message.text is None or message.from_user is None:
             return
         try:
@@ -253,13 +260,13 @@ def create_router(
                     message.message_id,
                 )
                 raise
-            return
+            return outcome("unavailable")
         except EmptyVoiceTextError:
             await message.answer(
                 ui("empty_text", await language(message.from_user.id)),
                 parse_mode=None,
             )
-            return
+            return outcome("unavailable")
         except (LLMError, StorageError):
             try:
                 await message.answer(
@@ -274,10 +281,10 @@ def create_router(
                     message.message_id,
                 )
                 raise
-            return
+            return outcome("unavailable")
 
         if answer is None:
-            return
+            return outcome("duplicate", retry_available=False)
 
         await clear_obsolete_controls(message, message.from_user.id, voice_actions)
         try:
@@ -293,7 +300,7 @@ def create_router(
             logger.warning("Failed to send tutor reply: reply_id=%s", answer.reply_id)
             raise
         if sent is None:
-            return
+            return outcome("unavailable")
         try:
             await confirm_reply_sent(answer.reply_id, sent.chat.id, sent.message_id)
         except StorageError:
@@ -304,5 +311,6 @@ def create_router(
                 sent.chat.id,
                 sent.message_id,
             )
+        return outcome("started", retry_available=False)
 
     return router

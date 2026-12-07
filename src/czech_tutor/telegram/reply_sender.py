@@ -40,6 +40,12 @@ class SpeechActions:
 class NoticeActions:
     prepare: Callable[[int, int], Awaitable[bool]]
     complete: Callable[[int, int, int], Awaitable[None]]
+    may_deliver: Callable[[int, int], Awaitable[bool]] | None = None
+
+
+async def _may_deliver(actions: NoticeActions | None, user_id: int, reply_id: int) -> bool:
+    return (actions is None or actions.may_deliver is None
+            or await actions.may_deliver(user_id, reply_id))
 
 
 async def _send_notice(
@@ -53,7 +59,11 @@ async def _send_notice(
     if actions is None or text is None:
         return
     try:
+        if not await _may_deliver(actions, user_id, answer.reply_id):
+            return
         if not await actions.prepare(user_id, answer.reply_id):
+            return
+        if not await _may_deliver(actions, user_id, answer.reply_id):
             return
         sent = await message.answer(
             text,
@@ -80,6 +90,29 @@ class DeliveryReceipt:
     message_id: int
 
 
+async def _release_claim(speech: SpeechActions, user_id: int, reply_id: int, token: str) -> None:
+    """Drain bounded local cleanup even when the caller receives another cancellation."""
+    async def release() -> None:
+        async with asyncio.timeout(3):
+            await speech.release(user_id, reply_id, token)
+
+    task = asyncio.create_task(release())
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+        except (StorageError, TimeoutError):
+            break
+    try:
+        task.result()
+    except (StorageError, TimeoutError):
+        logger.warning("Failed to release speech delivery: reply_id=%s", reply_id)
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 async def _prepare_audio(
     message: Message,
     user_id: int,
@@ -91,6 +124,7 @@ async def _prepare_audio(
 ) -> tuple[SpeechAudio | TextReply | None, bool]:
     """Overlap notices only after a new committed synthesis reservation; always join them."""
     notice_task: asyncio.Task[None] | None = None
+    audio: SpeechAudio | TextReply | None = None
 
     async def notice_and_resume_status() -> None:
         try:
@@ -119,6 +153,10 @@ async def _prepare_audio(
         if notice_task is not None:
             await notice_task
         return audio, notice_task is not None
+    except BaseException:
+        if isinstance(audio, SpeechAudio) and audio.token:
+            await _release_claim(speech, user_id, answer.reply_id, audio.token)
+        raise
     finally:
         if notice_task is not None:
             if not notice_task.done():
@@ -138,71 +176,90 @@ async def send_tutor_reply(
     speech: SpeechActions | None = None,
     notices: NoticeActions | None = None,
 ) -> Message | DeliveryReceipt | None:
-    audio: SpeechAudio | TextReply | None = TextReply()
-    notice_started = False
-    uncertainty_only = (answer.has_uncertain_speech
-                        and not answer.corrections_count and not answer.advice_count)
-    # Voice output requires a working route to its exact readable transcript.
-    if speech is not None and mini_app_url:
-        async with chat_action(message.bot, message.chat.id) as refresh_action:
-            audio, notice_started = await _prepare_audio(
-                message, user_id, answer, mini_app_url, speech, notices, refresh_action
-            )
-    if audio is None:
+    if not await _may_deliver(notices, user_id, answer.reply_id):
         return None
-    if isinstance(audio, TextReply):
+    audio: SpeechAudio | TextReply | None = TextReply()
+    voice_sent = False
+    try:
+        notice_started = False
+        uncertainty_only = (answer.has_uncertain_speech
+                            and not answer.corrections_count and not answer.advice_count)
+        # Voice output requires a working route to its exact readable transcript.
+        if speech is not None and mini_app_url:
+            async with chat_action(message.bot, message.chat.id) as refresh_action:
+                if not await _may_deliver(notices, user_id, answer.reply_id):
+                    return None
+                audio, notice_started = await _prepare_audio(
+                    message, user_id, answer, mini_app_url, speech, notices, refresh_action
+                )
+        if audio is None:
+            return None
+        if not await _may_deliver(notices, user_id, answer.reply_id):
+            return None
+        if isinstance(audio, TextReply):
+            if not notice_started:
+                await _send_notice(message, user_id, answer, mini_app_url, notices)
+            text = answer.reply_cs
+            if uncertainty_only:
+                text += "\n\n" + uncertainty_notice(answer.interface_language)
+            if audio.reason is not None:
+                try:
+                    locale = answer.interface_language
+                    text_notice = limit_text(UsageLimitError(audio.reason), locale)
+                    keyboard = None
+                    if speech is not None and speech.claim_feedback is not None and mini_app_url:
+                        try:
+                            async with asyncio.timeout(1):
+                                requested = await speech.claim_feedback(user_id, audio.reason)
+                        except Exception:
+                            logger.warning('Failed to claim speech quota feedback invitation')
+                            requested = False
+                        if requested:
+                            text_notice += '\n\n' + feedback_text(locale)
+                            keyboard = feedback_keyboard(
+                                mini_app_url, locale, include_practice=True,
+                            )
+                    if not await _may_deliver(notices, user_id, answer.reply_id):
+                        return None
+                    await message.answer(text_notice, parse_mode=None, reply_markup=keyboard)
+                except Exception:
+                    logger.warning('Failed to send speech fallback notice')
+            if not await _may_deliver(notices, user_id, answer.reply_id):
+                return None
+            sent = await message.answer(
+                text,
+                parse_mode=None,
+                reply_markup=build_feedback_keyboard(
+                    mini_app_url,
+                    answer.reply_id,
+                    answer.corrections_count,
+                    answer.has_note,
+                    advice_count=answer.advice_count,
+                    has_uncertain_speech=uncertainty_only,
+                    language=answer.interface_language,
+                )
+                if (
+                    notices is None
+                    or uncertainty_only
+                    or (answer.has_note and not answer.corrections_count
+                        and not answer.advice_count)
+                )
+                else None,
+            )
+            return sent
+        if audio.sent_chat_id is not None and audio.sent_message_id is not None:
+            voice_sent = True
+            return DeliveryReceipt(
+                Chat(id=audio.sent_chat_id, type="private"), audio.sent_message_id,
+            )
+        assert speech is not None
         if not notice_started:
             await _send_notice(message, user_id, answer, mini_app_url, notices)
-        text = answer.reply_cs
-        if uncertainty_only:
-            text += "\n\n" + uncertainty_notice(answer.interface_language)
-        if audio.reason is not None:
-            try:
-                locale = answer.interface_language
-                text_notice = limit_text(UsageLimitError(audio.reason), locale)
-                keyboard = None
-                if speech is not None and speech.claim_feedback is not None and mini_app_url:
-                    try:
-                        async with asyncio.timeout(1):
-                            requested = await speech.claim_feedback(user_id, audio.reason)
-                    except Exception:
-                        logger.warning('Failed to claim speech quota feedback invitation')
-                        requested = False
-                    if requested:
-                        text_notice += '\n\n' + feedback_text(locale)
-                        keyboard = feedback_keyboard(mini_app_url, locale, include_practice=True)
-                await message.answer(text_notice, parse_mode=None, reply_markup=keyboard)
-            except Exception:
-                logger.warning('Failed to send speech fallback notice')
-        sent = await message.answer(
-            text,
-            parse_mode=None,
-            reply_markup=build_feedback_keyboard(
-                mini_app_url,
-                answer.reply_id,
-                answer.corrections_count,
-                answer.has_note,
-                advice_count=answer.advice_count,
-                has_uncertain_speech=uncertainty_only,
-                language=answer.interface_language,
-            )
-            if (
-                notices is None
-                or uncertainty_only
-                or (answer.has_note and not answer.corrections_count and not answer.advice_count)
-            )
-            else None,
-        )
-        return sent
-    if audio.sent_chat_id is not None and audio.sent_message_id is not None:
-        return DeliveryReceipt(Chat(id=audio.sent_chat_id, type="private"), audio.sent_message_id)
-    assert speech is not None
-    if not notice_started:
-        await _send_notice(message, user_id, answer, mini_app_url, notices)
-    try:
         if not audio.file_id and not audio.mp3:
             raise TTSError("Saved audio is empty.")
         async with chat_action(message.bot, message.chat.id, action="upload_voice"):
+            if not await _may_deliver(notices, user_id, answer.reply_id):
+                return None
             sent = await message.answer_voice(
                 voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
                 **({"caption": uncertainty_notice(answer.interface_language), "parse_mode": None}
@@ -218,23 +275,21 @@ async def send_tutor_reply(
                     language=answer.interface_language,
                 ),
             )
-    except Exception:
-        try:
-            await speech.release(user_id, answer.reply_id, audio.token)
-        except StorageError:
-            logger.warning("Failed to release speech delivery: reply_id=%s", answer.reply_id)
-        raise
-    if sent.voice is not None:
-        try:
-            await speech.complete(
-                user_id,
-                answer.reply_id,
-                audio.token,
-                sent.voice.file_id,
-                sent.chat.id,
-                sent.message_id,
-            )
-        except StorageError:
-            # Do not resend an already sent Telegram message to repair a DB write.
-            logger.warning("Speech delivery recording failed: reply_id=%s", answer.reply_id)
-    return sent
+            voice_sent = True
+        if sent.voice is not None:
+            try:
+                await speech.complete(
+                    user_id,
+                    answer.reply_id,
+                    audio.token,
+                    sent.voice.file_id,
+                    sent.chat.id,
+                    sent.message_id,
+                )
+            except StorageError:
+                # Do not resend an already sent Telegram message to repair a DB write.
+                logger.warning("Speech delivery recording failed: reply_id=%s", answer.reply_id)
+        return sent
+    finally:
+        if isinstance(audio, SpeechAudio) and audio.token and not voice_sent and speech is not None:
+            await _release_claim(speech, user_id, answer.reply_id, audio.token)

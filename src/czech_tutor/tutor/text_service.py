@@ -26,6 +26,7 @@ from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend
+from czech_tutor.tutor.text_delivery import can_deliver_reply
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
 
@@ -96,6 +97,7 @@ async def process_text_message(
             answer_length: str = learner.answer_length
             interface_language = getattr(learner, "interface_language", None) or "ru"
             conversation = await get_or_create_conversation(session, telegram_user_id)
+            reset_after_id = conversation.history_reset_after_id
             if practice_context is not None and (
                 telegram_message_id >= 0
                 or telegram_chat_id != telegram_user_id
@@ -199,6 +201,11 @@ async def process_text_message(
             if saved is None:
                 await usage_guard.fail(f'llm:text:{telegram_chat_id}:{telegram_message_id}')
         raise
+    if not await can_deliver_reply(
+        session_factory, telegram_user_id, reply.id,
+        conversation_id=conversation_id, reset_after_id=reset_after_id,
+    ):
+        return None
     if clarification is not None and result.feedback_status != "clarification":
         try:
             async with session_factory.begin() as session:
