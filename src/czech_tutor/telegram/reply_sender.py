@@ -64,7 +64,6 @@ async def _send_notice(
                 answer.corrections_count,
                 answer.has_note,
                 advice_count=answer.advice_count,
-                has_uncertain_speech=answer.has_uncertain_speech,
                 language=answer.interface_language,
             ),
         )
@@ -141,6 +140,8 @@ async def send_tutor_reply(
 ) -> Message | DeliveryReceipt | None:
     audio: SpeechAudio | TextReply | None = TextReply()
     notice_started = False
+    uncertainty_only = (answer.has_uncertain_speech
+                        and not answer.corrections_count and not answer.advice_count)
     # Voice output requires a working route to its exact readable transcript.
     if speech is not None and mini_app_url:
         async with chat_action(message.bot, message.chat.id) as refresh_action:
@@ -153,7 +154,7 @@ async def send_tutor_reply(
         if not notice_started:
             await _send_notice(message, user_id, answer, mini_app_url, notices)
         text = answer.reply_cs
-        if answer.has_uncertain_speech:
+        if uncertainty_only:
             text += "\n\n" + uncertainty_notice(answer.interface_language)
         if audio.reason is not None:
             try:
@@ -182,12 +183,12 @@ async def send_tutor_reply(
                 answer.corrections_count,
                 answer.has_note,
                 advice_count=answer.advice_count,
-                has_uncertain_speech=answer.has_uncertain_speech,
+                has_uncertain_speech=uncertainty_only,
                 language=answer.interface_language,
             )
             if (
                 notices is None
-                or answer.has_uncertain_speech
+                or uncertainty_only
                 or (answer.has_note and not answer.corrections_count and not answer.advice_count)
             )
             else None,
@@ -205,14 +206,14 @@ async def send_tutor_reply(
             sent = await message.answer_voice(
                 voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
                 **({"caption": uncertainty_notice(answer.interface_language), "parse_mode": None}
-                   if answer.has_uncertain_speech else {}),
+                   if uncertainty_only else {}),
                 reply_markup=build_feedback_keyboard(
                     mini_app_url,
                     answer.reply_id,
                     answer.corrections_count,
                     answer.has_note,
                     include_reply=True,
-                    has_uncertain_speech=answer.has_uncertain_speech,
+                    has_uncertain_speech=uncertainty_only,
                     advice_count=answer.advice_count,
                     language=answer.interface_language,
                 ),

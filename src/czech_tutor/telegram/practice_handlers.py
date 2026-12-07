@@ -79,7 +79,7 @@ def _keyboard(
         params["session_id"] = str(summary.session_id)
     rows = [[InlineKeyboardButton(
         text=copy["open"], web_app=WebAppInfo(
-            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params),
+            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params) + "#practice",
         ),
     )]]
     if summary.general_feedback_requested:

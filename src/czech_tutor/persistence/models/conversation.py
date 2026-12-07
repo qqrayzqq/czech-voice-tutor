@@ -36,6 +36,7 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     history_reset_after_id: Mapped[int] = mapped_column(BigInteger, server_default="0")
 
+    # Offer attempt watermark: reset boundary or last finished practice source.
     recap_offer_reset_after_id: Mapped[int | None] = mapped_column(BigInteger)
 
     memory: Mapped[dict | None] = mapped_column(JSON)

@@ -8,12 +8,20 @@ const screens = {
 };
 const stateKey = 'cvtProfileNavigation';
 
+export function profileScreen(search, hash) {
+  const fragment = hash?.replace(/^#/, '');
+  if (Object.hasOwn(screens, fragment)) return fragment;
+  const launch = new URLSearchParams(fragment);
+  if (fragment && ![...launch.keys()].some(key => key.startsWith('tgWebApp'))) return 'profile';
+  const params = new URLSearchParams(search);
+  const requested = params.getAll('view').length === 1 ? params.get('view') : null;
+  return Object.hasOwn(screens, requested) ? requested : 'profile';
+}
+
 export function initializeProfileNavigation(telegram, { returnLink = null, onShowProfile } = {}) {
   const byId = id => document.getElementById(id);
   const buttons = Object.keys(screens).map(key => [key, byId(`nav-${key}`)]);
-  const requestedScreen = () => window.location.hash?.slice(1)
-    || new URLSearchParams(window.location.search).get('view');
-  const route = () => Object.hasOwn(screens, requestedScreen()) ? requestedScreen() : 'profile';
+  const route = () => profileScreen(window.location.search, window.location.hash);
   const params = new URLSearchParams(window.location.search);
   const feedbackEntry = params.getAll('feedback').length === 1 && params.get('feedback') === '1';
   if (feedbackEntry) window.history.replaceState(window.history.state, '', '#help');

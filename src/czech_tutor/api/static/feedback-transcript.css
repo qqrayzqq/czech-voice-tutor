@@ -98,13 +98,12 @@
 }
 .source-transcript__uncertain-word {
   display: inline-block;
-  min-width: 44px;
+  min-width: 0;
   max-width: 100%;
   min-height: 44px;
   margin: 0;
-  padding: 0 2px;
+  padding: 0;
   border: 0;
-  border-bottom: 2px dotted currentColor;
   border-radius: 2px;
   background: transparent;
   color: inherit;
@@ -117,6 +116,13 @@
   cursor: pointer;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+.source-transcript__uncertain-label {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: .18em;
+  text-decoration-skip-ink: none;
 }
 .source-transcript__uncertain-word:focus-visible,
 .source-transcript__uncertainty-summary:focus-visible {

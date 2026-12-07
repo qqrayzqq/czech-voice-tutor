@@ -115,7 +115,8 @@ export function renderSourceTranscript(element, feedback) {
   for (const change of annotations) {
     text.append(sourceText.slice(cursor, change.start));
     if (change.text !== undefined) {
-      const word = node('button', 'source-transcript__uncertain-word', change.text);
+      const word = node('button', 'source-transcript__uncertain-word');
+      word.append(node('span', 'source-transcript__uncertain-label', change.text));
       word.setAttribute('type', 'button');
       word.setAttribute('aria-describedby', explanation.id);
       word.setAttribute('aria-label', `${change.text} — ${t('Возможно, расслышано неточно')}`);

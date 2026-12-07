@@ -30,7 +30,7 @@ def recap_offer_keyboard(
             "finish_request_id": str(uuid5(NAMESPACE_URL, f"recap-offer:{reply_id}")),
         }
         action = {"web_app": WebAppInfo(
-            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params),
+            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params) + "#practice",
         )}
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
         text='Підсумок і вправа' if language == 'uk' else 'Итог и упражнение',

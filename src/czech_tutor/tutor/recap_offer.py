@@ -1,4 +1,4 @@
-"""One durable invitation attempt per reset, with no paid generation."""
+"""One durable invitation attempt per practice episode, with no paid generation."""
 
 from dataclasses import dataclass
 
@@ -48,19 +48,18 @@ async def claim_recap_offer(
     conversation = (await session.execute(select(Conversation).where(
         Conversation.telegram_user_id == user_id,
     ))).scalar_one_or_none()
-    if conversation is None or (
-        conversation.recap_offer_reset_after_id == conversation.history_reset_after_id
-    ):
+    if conversation is None:
         return None
-    finished = (await session.execute(select(PracticeSession.id).where(
+    finished = (await session.execute(select(func.max(PracticeSession.last_source_id)).where(
         PracticeSession.conversation_id == conversation.id,
         PracticeSession.telegram_user_id == user_id,
         PracticeSession.reset_after_id == conversation.history_reset_after_id,
-    ).limit(1))).scalar_one_or_none()
-    if finished is not None:
+    ))).scalar_one_or_none()
+    boundary = max(conversation.history_reset_after_id, finished or 0)
+    if conversation.recap_offer_reset_after_id == boundary:
         return None
     pairs = (await session.execute(
-        _pairs(conversation, user_id)
+        _pairs(conversation, user_id).where(Message.id > boundary)
         .order_by(Message.id.desc()).limit(5)
     )).all()
     if len(pairs) < 5 or pairs[0][1].id != reply_id:
@@ -75,9 +74,9 @@ async def claim_recap_offer(
         Conversation.id == conversation.id,
         Conversation.history_reset_after_id == conversation.history_reset_after_id,
         Conversation.recap_offer_reset_after_id.is_distinct_from(
-            conversation.history_reset_after_id,
+            boundary,
         ),
-    ).values(recap_offer_reset_after_id=conversation.history_reset_after_id)
+    ).values(recap_offer_reset_after_id=boundary)
       .returning(Conversation.id))).scalar_one_or_none()
     return RecapOffer(user_id, owner.interface_language) if changed is not None else None
 
