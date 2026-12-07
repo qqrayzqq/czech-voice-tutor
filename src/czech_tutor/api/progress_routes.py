@@ -28,6 +28,7 @@ from czech_tutor.tutor.practice_schemas import (
     PracticeSummary,
     RatePractice,
 )
+from czech_tutor.tutor.recap_offer import can_finish_from_reply
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -124,6 +125,11 @@ async def finish(
     try:
         async with request.app.state.session_factory.begin() as session:
             await _require_profile(session, user_id)
+            if action.offer_reply_id is not None and not await can_finish_from_reply(
+                session, user_id, action.offer_reply_id, request_id=str(action.request_id),
+            ):
+                raise HTTPException(409, "Practice invitation is no longer current.",
+                                    headers={"Cache-Control": "no-store"})
             result = await finish_practice(session, user_id, str(action.request_id))
             result.rating_requested = False
     except SQLAlchemyError:

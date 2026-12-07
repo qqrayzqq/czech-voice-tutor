@@ -63,3 +63,30 @@ async def get_corrections_for_message(
 
     result = await session.execute(statement)
     return list(result.scalars().all())
+
+
+async def get_voice_feedback_evidence(
+    session: AsyncSession, reply_id: int, telegram_user_id: int,
+) -> tuple[str, str | None, str | None, dict | None, str] | None:
+    """Evidence for the same owned, current source; legacy/withdrawn links fail closed."""
+    source = aliased(Message)
+    result = await session.execute(
+        select(source.text, VoiceJob.transcript, VoiceJob.confirmed_text,
+               VoiceJob.asr_metadata, VoiceJob.status)
+        .select_from(Message)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .join(source, source.id == Message.reply_to_message_id)
+        .join(VoiceJob, VoiceJob.source_message_id == source.id)
+        .where(
+            Message.id == reply_id, Message.role == 'assistant',
+            Conversation.telegram_user_id == telegram_user_id,
+            source.conversation_id == Message.conversation_id, source.role == 'user',
+            source.id > Conversation.history_reset_after_id,
+            source.feedback_status != 'superseded', Message.feedback_status != 'superseded',
+            VoiceJob.telegram_user_id == telegram_user_id,
+            VoiceJob.telegram_chat_id == telegram_user_id,
+            VoiceJob.failure_reason.is_distinct_from('context_reset'),
+        )
+    )
+    row = result.one_or_none()
+    return tuple(row) if row is not None else None

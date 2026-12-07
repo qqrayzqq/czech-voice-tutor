@@ -8,13 +8,17 @@ from uuid import UUID
 
 from aiogram.types import Chat, Message, Update, User
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id
 from czech_tutor.persistence.users import get_user
-from czech_tutor.tutor.errors import StorageError
-from czech_tutor.tutor.practice import PracticeTopic, build_practice_starter
+from czech_tutor.tutor.errors import StalePracticeError, StorageError
+from czech_tutor.tutor.practice import (
+    PracticeTopic,
+    build_practice_starter,
+    load_practice_context,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/practice")
@@ -25,6 +29,7 @@ class StartPractice(BaseModel):
 
     topic: PracticeTopic
     request_id: UUID
+    session_id: Annotated[StrictInt, Field(gt=0, le=2**63 - 1)] | None = None
 
 
 @router.post("/start")
@@ -53,7 +58,13 @@ async def start_practice(
                 )
             # The normal text workflow refreshes this value; preserve the saved identity.
             username = learner.username
-            starter = await build_practice_starter(session, user_id, command.topic)
+            if command.session_id is not None and command.topic != "next_step":
+                raise HTTPException(422, "Saved sessions are only used for next-step practice.")
+            practice_context = await load_practice_context(session, user_id)
+            starter = await build_practice_starter(
+                session, user_id, command.topic,
+                **({"session_id": command.session_id} if command.session_id is not None else {}),
+            )
             if starter is None:
                 raise HTTPException(
                     409,
@@ -69,7 +80,10 @@ async def start_practice(
         ) from None
 
     # Negative IDs form a separate namespace from real Telegram messages, in signed BIGINT.
-    digest = sha256(f"practice:{command.topic}:{command.request_id}".encode()).digest()
+    identity = f"practice:{command.topic}:{command.request_id}"
+    if command.session_id is not None:
+        identity += f":{command.session_id}"
+    digest = sha256(identity.encode()).digest()
     message_id = -(int.from_bytes(digest[:8], "big") & ((1 << 63) - 1) or 1)
     update = Update(
         update_id=message_id,
@@ -81,5 +95,11 @@ async def start_practice(
             text=starter,
         ),
     )
-    await dispatcher.feed_update(bot, update)
+    try:
+        await dispatcher.feed_update(bot, update, practice_context=practice_context)
+    except StalePracticeError:
+        raise HTTPException(
+            409, detail="Practice changed; reopen the current practice.",
+            headers={"Cache-Control": "no-store"},
+        ) from None
     return {"ok": True}

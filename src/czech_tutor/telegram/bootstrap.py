@@ -29,6 +29,7 @@ from czech_tutor.telegram.usage_handlers import create_usage_router
 from czech_tutor.telegram.voice_cards import reconcile_voice_card
 from czech_tutor.telegram.voice_handlers import VoiceActions
 from czech_tutor.tutor.access_service import AccessService
+from czech_tutor.tutor.context import PracticeContext
 from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
@@ -123,6 +124,8 @@ def create_dispatcher(
         telegram_chat_id: int,
         telegram_message_id: int,
         text: str,
+        *,
+        practice_context: PracticeContext | None = None,
     ) -> ReplyToSend | None:
         return await process_text_message(
             session_factory=session_factory,
@@ -135,6 +138,7 @@ def create_dispatcher(
             text=text,
             **usage_kwargs,
             **context_kwargs,
+            **({"practice_context": practice_context} if practice_context is not None else {}),
         )
 
     async def recap_allowed(user_id: int) -> bool:
@@ -161,6 +165,7 @@ def create_dispatcher(
             await usage_guard.delivered(owner)
         await send_recap_offer(
             session_factory, bot, telegram_chat_id, reply_id, is_allowed=recap_allowed,
+            mini_app_url=settings.mini_app_url,
         )
 
     async def process_voice(

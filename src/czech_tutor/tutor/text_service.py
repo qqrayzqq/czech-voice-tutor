@@ -18,9 +18,9 @@ from czech_tutor.persistence.messages import (
 from czech_tutor.persistence.models import User
 from czech_tutor.persistence.users import upsert_user
 from czech_tutor.persistence.voice_jobs import abandon_clarification_draft, find_voice_edit
-from czech_tutor.tutor.context import trim_history
+from czech_tutor.tutor.context import PracticeContext, trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
-from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
+from czech_tutor.tutor.errors import InputTooLongError, LLMError, StalePracticeError, StorageError
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
@@ -45,6 +45,7 @@ async def process_text_message(
     *,
     usage_guard: UsageGuard | None = None,
     context_memory: bool = False,
+    practice_context: PracticeContext | None = None,
 ) -> ReplyToSend | None:
     """Generate and save a reply for one previously unreserved Telegram input.
 
@@ -95,6 +96,15 @@ async def process_text_message(
             answer_length: str = learner.answer_length
             interface_language = getattr(learner, "interface_language", None) or "ru"
             conversation = await get_or_create_conversation(session, telegram_user_id)
+            if practice_context is not None and (
+                telegram_message_id >= 0
+                or telegram_chat_id != telegram_user_id
+                or practice_context.telegram_user_id != telegram_user_id
+                or (practice_context.conversation_id is not None
+                    and practice_context.conversation_id != conversation.id)
+                or practice_context.reset_after_id != conversation.history_reset_after_id
+            ):
+                raise StalePracticeError("Prepared practice context is no longer current.")
             message_id = await reserve_user_message(
                 session,
                 conversation.id,

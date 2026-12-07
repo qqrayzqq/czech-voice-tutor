@@ -15,7 +15,7 @@ export function newPracticeRequestId() {
 }
 
 export async function startPractice(topic, requestId, initData, {
-  fetchImpl = globalThis.fetch, timeoutMs = 200000,
+  fetchImpl = globalThis.fetch, timeoutMs = 200000, sessionId = null,
 } = {}) {
   if (!initData?.trim()) throw new PracticeError('unauthorized');
   if (!['intro', 'work', 'everyday', 'shopping', 'housing', 'health', 'transport', 'documents', 'post', 'daily', 'confidence', 'next_step'].includes(topic)) throw new PracticeError('invalid-topic');
@@ -24,7 +24,7 @@ export async function startPractice(topic, requestId, initData, {
   try {
     const response = await fetchImpl('/api/practice/start', {
       method: 'POST', headers: { 'X-Telegram-Init-Data': initData, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, request_id: requestId }),
+      body: JSON.stringify({ topic, request_id: requestId, ...(sessionId !== null ? { session_id: sessionId } : {}) }),
       cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
     });
     if (!response.ok) throw new PracticeError(response.status === 401 ? 'unauthorized' : 'unavailable');

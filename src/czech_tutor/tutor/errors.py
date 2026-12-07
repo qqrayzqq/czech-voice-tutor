@@ -28,3 +28,7 @@ class InputTooLongError(RuntimeError):
     def __init__(self, max_chars: int) -> None:
         self.max_chars = max_chars
         super().__init__(f"Input text exceeds the limit of {max_chars} characters.")
+
+
+class StalePracticeError(RuntimeError):
+    """The prepared practice belongs to a conversation that was reset."""

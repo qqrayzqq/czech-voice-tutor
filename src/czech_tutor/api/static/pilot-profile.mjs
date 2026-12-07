@@ -1,5 +1,6 @@
 import { createQuoteDisclosure } from './recap-quotes.mjs';
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
+import { practiceEntry } from './practice-entry.mjs';
 import { pilotRequest } from './pilot-client.mjs';
 import { startPractice, newPracticeRequestId } from './practice-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
@@ -74,6 +75,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const loaded = new Set();
   const busy = new Set();
   let reminders, summary, finishId;
+  const entry = practiceEntry(window.location.search);
   const nextStepRequestIds = new Map();
   let summaryRequested = false;
   let hourChoice, minuteChoice, zoneChoice;
@@ -90,7 +92,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   function stopPolling() { pollVersion++; clearTimeout(pollTimer); resolvePoll?.(); resolvePoll = null; }
   function failure(section, error) {
       if (section === 'summary') {
+      if (error.code === 'conflict') {
+        entry.finishBody = null;
+        entry.summaryPath = '/summary';
+      }
       setStatus(section, error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
+        : error.code === 'conflict' ? 'Разговор уже изменился. Обнови итоги и нажми «Подвести итоги» заново.'
         : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
       return;
     }
@@ -364,9 +371,20 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   async function load(section) {
     if (section === 'summary') stopPolling();
     await perform(section, async () => {
-      const data = demo ? structuredClone(samples[section]) : await request(`/${section}`);
+      const finishing = section === 'summary' && entry.finishBody && !demo;
+      const path = section === 'summary' ? entry.summaryPath : `/${section}`;
+      const data = demo ? structuredClone(samples[section])
+        : finishing ? await request('/finish', 'POST', entry.finishBody) : await request(path);
+      if (finishing) {
+        entry.finishBody = null;
+        if (data.session_id) entry.summaryPath = `/summary?session_id=${data.session_id}`;
+        generalFeedback?.offer(data.general_feedback_requested === true);
+      }
       if (section === 'reminders') { reminders = data; renderReminders(); }
-      if (section === 'summary') { summary = data; renderSummary(); }
+      if (section === 'summary') {
+        summary = data; renderSummary();
+        if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
+      }
       if (section !== 'summary') byId(`pilot-${section}-form`).hidden = false;
       if (section !== 'summary') byId(`pilot-${section}-retry`).hidden = !(section === 'reminders' && reminders.available === false);
       loaded.add(section);
@@ -442,7 +460,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     if (!nextStepRequestIds.has(sessionId)) nextStepRequestIds.set(sessionId, newPracticeRequestId());
     void perform('summary', async () => {
       if (demo) { setStatus('summary', 'В демо разговор не запускается.'); return; }
-      await startPractice('next_step', nextStepRequestIds.get(sessionId), telegram?.initData);
+      await startPractice('next_step', nextStepRequestIds.get(sessionId), telegram?.initData, { sessionId });
       setStatus('summary', 'Разговор открыт в чате.');
       telegram?.close();
     }, 'Открываем разговор…');

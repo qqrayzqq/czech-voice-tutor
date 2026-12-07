@@ -18,6 +18,7 @@ from czech_tutor.telegram.voice_handlers import (
     present_voice_input,
     register_voice_handlers,
 )
+from czech_tutor.tutor.context import PracticeContext
 from czech_tutor.tutor.errors import (
     InputTooLongError,
     LLMError,
@@ -202,7 +203,9 @@ def create_router(
                              parse_mode=None)
 
     @router.message(F.text)
-    async def handle_text(message: Message) -> None:
+    async def handle_text(
+        message: Message, practice_context: PracticeContext | None = None,
+    ) -> None:
         if message.text is None or message.from_user is None:
             return
         try:
@@ -229,6 +232,8 @@ def create_router(
                     message.chat.id,
                     message.message_id,
                     message.text,
+                    **({"practice_context": practice_context}
+                       if practice_context is not None else {}),
                 )
         except InputTooLongError as error:
             try:

@@ -1,3 +1,13 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PracticeContext:
+    telegram_user_id: int
+    conversation_id: int | None
+    reset_after_id: int
+
+
 def trim_history(
     turns: list[tuple[str, str]],
     max_chars: int = 6000,

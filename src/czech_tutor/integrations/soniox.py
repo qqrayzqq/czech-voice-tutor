@@ -56,7 +56,9 @@ class _TranscriptResponse(BaseModel):
     tokens: list[_TranscriptToken] = Field(default_factory=list)
 
 
-def _uncertain_words(transcript: _TranscriptResponse) -> list[int]:
+def _uncertain_words(
+    transcript: _TranscriptResponse, *, limit: int | None = 12,
+) -> list[int]:
     # Token pieces can split a word. Only report positions if the original text aligns exactly.
     raw = "".join(token.text for token in transcript.tokens)
     if raw.strip() != transcript.text:
@@ -70,7 +72,7 @@ def _uncertain_words(transcript: _TranscriptResponse) -> list[int]:
                 if any(char.isalnum() for char in piece[0]):
                     positions.add(1 + bisect_right(ends, offset + piece.start()))
         offset += len(token.text)
-    return sorted(positions)[:12]
+    return sorted(positions) if limit is None else sorted(positions)[:limit]
 
 
 class TranscriptionPending(ASRError):
@@ -205,8 +207,22 @@ async def fetch_transcript_text(
                 metadata.update(
                     mean_confidence=sum(scores) / len(scores), min_confidence=min(scores)
                 )
-                if positions := _uncertain_words(transcript):
-                    metadata["low_confidence_words_1based"] = positions
+                has_word_scores = any(
+                    t.confidence is not None and any(char.isalnum() for char in t.text)
+                    for t in transcript.tokens
+                )
+                aligned = "".join(t.text for t in transcript.tokens).strip() == transcript.text
+                if has_word_scores and aligned:
+                    metadata["uncertainty_alignment"] = "aligned"
+                    positions = _uncertain_words(transcript, limit=None)
+                    metadata["low_confidence_words_truncated"] = len(positions) > 12
+                    if positions:
+                        metadata["low_confidence_words_1based"] = positions[:12]
+                elif any(
+                    t.confidence is not None and t.confidence < 0.6
+                    and any(char.isalnum() for char in t.text) for t in transcript.tokens
+                ):
+                    metadata["uncertainty_alignment"] = "unaligned"
             return Transcript(text, metadata)
         return text
     except (httpx.HTTPError, ValueError):

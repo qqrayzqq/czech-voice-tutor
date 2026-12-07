@@ -2,19 +2,27 @@
 
 import logging
 from collections.abc import Awaitable, Callable
+from urllib.parse import urlencode
 from uuid import NAMESPACE_URL, uuid5
 
 from aiogram import F, Router
+from aiogram.enums import ParseMode
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
+)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.telegram.general_feedback import (
     claim_optional_feedback,
     feedback_keyboard,
-    feedback_text,
 )
+from czech_tutor.telegram.menu import mini_app_page
 from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.practice_progress import (
     claim_finish_notice,
@@ -29,36 +37,10 @@ from czech_tutor.tutor.recap_offer import can_finish_from_message
 logger = logging.getLogger(__name__)
 _COPY = {
     "ru": {
-        "title": "Итоги практики",
-        "partial_title": "Итоги последней части разговора",
-        "saved_ru": "Сохранённый итог на русском языке.",
-        "saved_uk": "Сохранённый итог на украинском языке.",
-        "count": "Обменов репликами: {count}.",
-        "topics": "Обсудили",
-        "successes": "Получилось",
-        "phrases": "Выражения из разговора",
-        "points": "На следующую практику",
-        "occurrences": "Встречалось в репликах: {count}.",
-        "reuse_result": "После исправления «{phrase}» появилось в новой реплике.",
-        "used_later": "Позже встретилась верная форма.",
-        "progress": "Что получилось в практике",
-        "before": "Раньше",
-        "after": "В новой реплике",
-        "next": "Дальше",
-        "short": "Разговор пока короткий: подробные выводы делать рано.",
-        "recap_unavailable": "Подробный итог сейчас недоступен. Вот опора для следующей практики.",
-        "next_phrase": "Попробуй составить свою фразу с «{phrase}».",
-        "next_hint": (
-            "Опиши по-чешски одну ситуацию: что произошло, что ты сделал и чем всё закончилось."
-        ),
-        "reuse": "В более поздней реплике ты использовал исправленное выражение: «{phrase}».",
+        "notice": "Итоги и упражнение — в разделе «Практика».",
+        "open": "Открыть итоги",
         "empty": "Пока нет завершённых обменов для итога. Начни разговор и вернись к /finish.",
-        "rating": "Удалось потренировать то, что хотелось? Можно не отвечать.",
-        "yes": "Да",
-        "partly": "Частично",
-        "no": "Нет",
         "thanks": "Спасибо за обратную связь!",
-        "continue": "Продолжить разговор",
         "resume": "Последняя реплика бота: «{excerpt}»\nМожно продолжить с этого места.",
         "resume_question": "Последний вопрос бота: «{excerpt}»\nМожно ответить на него в чате.",
         "resume_hint": "Напиши следующую реплику в чат — контекст разговора сохранён.",
@@ -67,36 +49,10 @@ _COPY = {
         "unavailable": "Не удалось открыть итоги. Попробуй немного позже.",
     },
     "uk": {
-        "title": "Підсумки практики",
-        "partial_title": "Підсумки останньої частини розмови",
-        "saved_ru": "Збережений підсумок російською мовою.",
-        "saved_uk": "Збережений підсумок українською мовою.",
-        "count": "Обмінів репліками: {count}.",
-        "topics": "Обговорили",
-        "successes": "Вдалося",
-        "phrases": "Вирази з розмови",
-        "points": "На наступну практику",
-        "occurrences": "Траплялося в репліках: {count}.",
-        "reuse_result": "Після виправлення «{phrase}» з’явилося в новій репліці.",
-        "used_later": "Пізніше трапилася правильна форма.",
-        "progress": "Що вдалося у практиці",
-        "before": "Раніше",
-        "after": "У новій репліці",
-        "next": "Далі",
-        "short": "Розмова поки коротка: докладні висновки робити рано.",
-        "recap_unavailable": (
-            "Докладний підсумок зараз недоступний. Ось опора для наступної практики."
-        ),
-        "next_phrase": "Спробуй скласти свою фразу з «{phrase}».",
-        "next_hint": "Опиши чеською одну ситуацію: що сталося, що ти зробив і чим усе закінчилося.",
-        "reuse": "У пізнішій репліці ти використав виправлений вираз: «{phrase}».",
+        "notice": "Підсумки та вправа — у розділі «Практика».",
+        "open": "Відкрити підсумки",
         "empty": "Ще немає завершених обмінів для підсумку. Почни розмову й повернись до /finish.",
-        "rating": "Вдалося потренувати те, що хотілося? Можна не відповідати.",
-        "yes": "Так",
-        "partly": "Частково",
-        "no": "Ні",
         "thanks": "Дякуємо за зворотний зв’язок!",
-        "continue": "Продовжити розмову",
         "resume": "Остання репліка бота: «{excerpt}»\nМожна продовжити з цього місця.",
         "resume_question": "Останнє запитання бота: «{excerpt}»\nМожна відповісти на нього в чаті.",
         "resume_hint": "Напиши наступну репліку в чат — контекст розмови збережено.",
@@ -107,79 +63,26 @@ _COPY = {
 }
 
 
-def _fragment(text: str, limit: int) -> str:
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
-
-
 def summary_text(summary: PracticeSummary, language: str) -> str:
     copy = _COPY.get(language, _COPY["ru"])
     if not summary.exchange_count:
         return copy["unavailable"] if summary.recap_status == "unavailable" else copy["empty"]
-    sections = [copy["partial_title"] if summary.recap_partial else copy["title"]]
-    participation = [item for item in summary.progress_observations if item.kind == "participation"]
-    if participation:
-        sections.append(_fragment(participation[0].text, 160))
-    reuse = [item for item in summary.progress_observations if item.kind == "reuse"]
-    ready = summary.recap_status == "ready"
-    if ready:
-        if summary.recap_language in {"ru", "uk"} and summary.recap_language != language:
-            sections.append(copy[f"saved_{summary.recap_language}"])
-        if summary.recap_topics:
-            sections.append(copy["topics"] + "\n" + _fragment(summary.recap_topics[0].text, 160))
-    else:
-        sections.append(copy["short"] if summary.exchange_count < 3 else
-                        copy["recap_unavailable"] if summary.recap_status == "unavailable" else
-                        copy["count"].format(count=summary.exchange_count))
-    if reuse:
-        item = reuse[0]
-        if summary.review_focus:
-            result = copy["reuse_result"].format(phrase=_fragment(item.corrected, 64))
-        else:
-            result = _fragment(item.text, 160)
-            if item.original and item.corrected:
-                result += (
-                    "\n" + _fragment(item.original, 64) + " → " + _fragment(item.corrected, 64)
-                )
-        sections.append(copy["successes"] + "\n" + result)
-    elif ready and summary.recap_successes:
-        sections.append(copy["successes"] + "\n" + _fragment(summary.recap_successes[0].text, 160))
-    elif summary.repeated_phrases:
-        sections.append(copy["successes"] + "\n" + copy["reuse"].format(
-            phrase=_fragment(summary.repeated_phrases[0].phrase, 64),
-        ))
-    if summary.review_focus:
-        sections.append(copy["points"] + "\n" + "\n".join(
-            f"• {_fragment(item.original, 64)} → {_fragment(item.corrected, 64)}"
-            + "\n" + copy["occurrences"].format(count=item.occurrences)
-            + (" " + copy["used_later"] if item.used_later else "")
-            + ("\n" + _fragment(item.explanation, 100) if item.explanation else "")
-            for item in summary.review_focus[:2]
-        ))
-    elif not ready and summary.practice_points:
-        sections.append(copy["points"] + "\n" + "\n".join(
-            f"• {_fragment(item.original, 64)} → {_fragment(item.corrected, 64)}"
-            for item in summary.practice_points[:2]
-        ))
-    next_step = summary.recap_next_step
-    if not next_step:
-        phrase = (summary.practice_points[0].corrected if summary.practice_points else
-                  summary.repeated_phrases[0].phrase if summary.repeated_phrases else "")
-        next_step = copy["next_phrase"].format(phrase=_fragment(phrase, 100)) if phrase else (
-            copy["next_hint"]
-        )
-    tail = copy["next"] + "\n" + _fragment(next_step, 240)
-    body = "\n\n".join(sections)
-    # Leave room for the optional rating question appended by the handler.
-    return body[:1120 - len(tail) - 2].rstrip() + "\n\n" + tail
+    return copy["notice"]
 
 
 def _keyboard(
-    summary: PracticeSummary, language: str, mini_app_url: str | None = None,
+    summary: PracticeSummary, language: str, mini_app_url: str,
 ) -> InlineKeyboardMarkup:
     copy = _COPY.get(language, _COPY["ru"])
-    rows = [[InlineKeyboardButton(text=copy["continue"], callback_data="practice:continue")]]
-    if summary.general_feedback_requested and mini_app_url:
+    params = {"view": "practice", "lang": "uk" if language == "uk" else "ru"}
+    if summary.session_id is not None:
+        params["session_id"] = str(summary.session_id)
+    rows = [[InlineKeyboardButton(
+        text=copy["open"], web_app=WebAppInfo(
+            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params),
+        ),
+    )]]
+    if summary.general_feedback_requested:
         rows.extend(feedback_keyboard(mini_app_url, language).inline_keyboard)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -268,21 +171,20 @@ def create_practice_router(
                 result.general_feedback_requested = await claim_optional_feedback(
                     session_factory, user_id,
                 )
-            text = summary_text(result, locale)
-            if result.general_feedback_requested:
-                text += "\n\n" + feedback_text(locale)
             await message.answer(
-                text,
+                summary_text(result, locale) if mini_app_url or not result.exchange_count
+                else copy["unavailable"],
                 parse_mode=None,
                 reply_markup=(
-                    _keyboard(result, locale, mini_app_url) if result.exchange_count else None
+                    _keyboard(result, locale, mini_app_url)
+                    if result.exchange_count and mini_app_url else None
                 ),
             )
         except SQLAlchemyError:
             logger.warning("Failed to finish practice")
             if not send_empty:
                 return copy["unavailable"]
-            await message.answer(copy["unavailable"], parse_mode=None)
+            await message.answer(copy["unavailable"], parse_mode=ParseMode.HTML)
         return None
 
     @router.message(Command("finish"), allowed)

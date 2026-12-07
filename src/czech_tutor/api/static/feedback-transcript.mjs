@@ -31,9 +31,43 @@ export function buildTranscriptChanges(feedback) {
   return result;
 }
 
+export function buildTranscriptUncertainty(feedback) {
+  const empty = { status: null, ranges: [], listTruncated: null };
+  const metadata = feedback?.speech_uncertainty;
+  if (feedback?.source_type !== 'voice' || feedback.feedback_status === 'superseded'
+    || typeof feedback.source_text !== 'string' || !feedback.source_text
+    || !metadata || !['uncertain', 'unmapped'].includes(metadata.status)
+    || !Array.isArray(metadata.words)
+    || (metadata.list_truncated !== null && typeof metadata.list_truncated !== 'boolean')) return empty;
+
+  if (metadata.status === 'unmapped') {
+    return metadata.words.length ? empty : { ...empty, status: 'unmapped', listTruncated: metadata.list_truncated };
+  }
+  if (!metadata.words.length) return empty;
+  // Match Python's Unicode whitespace used by the server's word positions.
+  const sourceWords = [...feedback.source_text.matchAll(/[^\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/gu)];
+  const positions = new Set();
+  const ranges = [];
+  for (const word of metadata.words) {
+    if (!word || !Number.isSafeInteger(word.position) || word.position <= 0
+      || typeof word.text !== 'string' || !word.text || positions.has(word.position)) return empty;
+    const sourceWord = sourceWords[word.position - 1];
+    if (!sourceWord || sourceWord[0] !== word.text) return empty;
+    positions.add(word.position);
+    ranges.push({ start: sourceWord.index, end: sourceWord.index + word.text.length, text: word.text });
+  }
+  return { status: 'uncertain', ranges: ranges.sort((left, right) => left.start - right.start),
+    listTruncated: metadata.list_truncated };
+}
+
 export function renderSourceTranscript(element, feedback) {
   if (!element) return;
-  const { sourceText, changes, unplacedCount } = buildTranscriptChanges(feedback);
+  const source = buildTranscriptChanges(feedback);
+  const { sourceText } = source;
+  const uncertainty = buildTranscriptUncertainty(feedback);
+  const changes = source.changes.filter(change => !uncertainty.ranges.some(word =>
+    change.start < word.end && word.start < change.end));
+  const unplacedCount = source.unplacedCount + source.changes.length - changes.length;
   element.replaceChildren();
   element.hidden = !sourceText;
   if (!sourceText) return;
@@ -52,6 +86,19 @@ export function renderSourceTranscript(element, feedback) {
   element.setAttribute('aria-labelledby', heading.id);
   element.append(heading);
 
+  let explanation;
+  let uncertaintyDetails;
+  if (uncertainty.status) {
+    uncertaintyDetails = node('details', 'source-transcript__uncertainty');
+    const summary = node('summary', 'source-transcript__uncertainty-summary', t('Не всё удалось расслышать'));
+    explanation = node('p', 'source-transcript__uncertainty-explanation', t(uncertainty.ranges.length
+      ? 'Выделенные слова могли распознаться неточно. Это не оценка твоего чешского. Разбор этих мест и соседних фраз может быть неполным.'
+      : 'Часть слов могла распознаться неточно. Это не оценка твоего чешского. Не удалось выделить конкретные слова. Разбор некоторых мест и соседних фраз может быть неполным.'));
+    explanation.id = `${element.id || 'source-transcript'}-uncertainty-explanation`;
+    uncertaintyDetails.append(summary, explanation);
+    element.append(uncertaintyDetails);
+  }
+
   if (changes.length) {
     const legend = node('p', 'source-transcript__legend');
     legend.setAttribute('aria-hidden', 'true');
@@ -64,8 +111,21 @@ export function renderSourceTranscript(element, feedback) {
   text.setAttribute('translate', 'no');
   text.setAttribute('dir', 'auto');
   let cursor = 0;
-  for (const change of changes) {
+  const annotations = [...changes, ...uncertainty.ranges].sort((left, right) => left.start - right.start);
+  for (const change of annotations) {
     text.append(sourceText.slice(cursor, change.start));
+    if (change.text !== undefined) {
+      const word = node('button', 'source-transcript__uncertain-word', change.text);
+      word.setAttribute('type', 'button');
+      word.setAttribute('aria-describedby', explanation.id);
+      word.setAttribute('aria-label', `${change.text} — ${t('Возможно, расслышано неточно')}`);
+      const explain = () => { uncertaintyDetails.open = true; };
+      word.addEventListener('focus', explain);
+      word.addEventListener('click', explain);
+      text.append(word);
+      cursor = change.end;
+      continue;
+    }
     const pair = node('span', 'source-transcript__change');
     pair.append(node('span', 'source-transcript__sr', `${t('Было:')} `),
       node('del', 'source-transcript__old', change.original),

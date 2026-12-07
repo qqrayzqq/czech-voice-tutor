@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from czech_tutor.persistence.models import Conversation, Message
-from czech_tutor.persistence.models.practice import PracticeSession
+from czech_tutor.persistence.models.practice import PracticeFinishRequest, PracticeSession
 from czech_tutor.persistence.users import get_user
 
 
@@ -107,3 +107,40 @@ async def can_finish_from_message(
         _pairs(conversation, user_id).order_by(Message.id.desc()).limit(1),
     )).first()
     return pair is not None and pair[1].telegram_message_id < offer_message_id
+
+
+async def can_finish_from_reply(
+    session: AsyncSession, user_id: int, reply_id: int, *, request_id: str | None = None,
+) -> bool:
+    """Accept current offers or retries of their already-finished request in this reset."""
+    if user_id <= 0 or reply_id <= 0 or await get_user(session, user_id, lock=True) is None:
+        return False
+    conversation = (await session.execute(select(Conversation).where(
+        Conversation.telegram_user_id == user_id,
+    ))).scalar_one_or_none()
+    if conversation is None:
+        return False
+    if request_id is not None:
+        previous = (await session.execute(select(PracticeSession.id)
+            .join(PracticeFinishRequest, PracticeFinishRequest.session_id == PracticeSession.id)
+            .join(Message, Message.reply_to_message_id == PracticeSession.last_source_id)
+            .where(
+                PracticeFinishRequest.telegram_user_id == user_id,
+                PracticeFinishRequest.request_id == request_id,
+                PracticeSession.telegram_user_id == user_id,
+                PracticeSession.conversation_id == conversation.id,
+                PracticeSession.reset_after_id == conversation.history_reset_after_id,
+                Message.id == reply_id, Message.conversation_id == conversation.id,
+                Message.role == 'assistant', Message.telegram_chat_id == user_id,
+                Message.telegram_message_id > 0, Message.feedback_status != 'superseded',
+            ))).scalar_one_or_none()
+        if previous is not None:
+            return True
+    latest_input = (await session.execute(select(Message.id).where(
+        Message.conversation_id == conversation.id, Message.role == 'user',
+        Message.id > conversation.history_reset_after_id,
+    ).order_by(Message.id.desc()).limit(1))).scalar_one_or_none()
+    pair = (await session.execute(
+        _pairs(conversation, user_id).order_by(Message.id.desc()).limit(1),
+    )).first()
+    return pair is not None and pair[0].id == latest_input and pair[1].id == reply_id

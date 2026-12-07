@@ -5,10 +5,12 @@ from czech_tutor.persistence.feedback_queries import (
     get_corrections_for_message,
     get_feedback_source,
     get_reply_for_user,
+    get_voice_feedback_evidence,
 )
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.schemas import Correction, ReplyFeedback
+from czech_tutor.tutor.speech_uncertainty import SpeechUncertainty, describe_speech_uncertainty
 
 
 def translation_texts(feedback: ReplyFeedback) -> dict[str, str]:
@@ -45,6 +47,12 @@ async def load_reply_feedback(
             await get_corrections_for_message(session, source_message_id) if learner_source else []
         )
         user = await get_user(session, telegram_user_id)
+        uncertainty = None
+        if learner_source and source[1]:
+            evidence = await get_voice_feedback_evidence(session, reply_id, telegram_user_id)
+            uncertainty = (describe_speech_uncertainty(*evidence)
+                           if evidence is not None and evidence[0] == source[0]
+                           else SpeechUncertainty(status='unavailable'))
     except SQLAlchemyError as error:
         raise StorageError("Failed to load reply feedback.") from error
 
@@ -54,6 +62,7 @@ async def load_reply_feedback(
     return ReplyFeedback(
         reply_id=reply.id,
         source_text=source[0],
+        speech_uncertainty=uncertainty,
         source_type=("voice" if source[1] else "text") if learner_source else None,
         reply_cs=reply.text,
         note_ru=(reply.note_ru or "")

@@ -77,3 +77,53 @@
 @media (max-width: 420px) {
   .source-transcript { padding: 18px 16px; }
 }
+.source-transcript__uncertainty {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: .875rem;
+  line-height: 1.65;
+}
+.source-transcript__uncertainty-summary {
+  min-height: 44px;
+  padding: 10px 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: .25em;
+  overflow-wrap: anywhere;
+}
+.source-transcript__uncertainty-explanation {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.source-transcript__uncertain-word {
+  display: inline-block;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px dotted currentColor;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.source-transcript__uncertain-word:focus-visible,
+.source-transcript__uncertainty-summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.source-transcript__uncertain-word:active,
+.source-transcript__uncertainty-summary:active {
+  opacity: .7;
+}

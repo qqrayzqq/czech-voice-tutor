@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from czech_tutor.tutor.speech_uncertainty import SpeechUncertainty
 from czech_tutor.tutor.translation import SentenceRange
 
 DIACRITICS_EXPLANATION_UK = "Виправлено пропущені або неправильні діакритичні знаки."
@@ -83,6 +84,7 @@ class ReplyToSend(BaseModel):
     corrections_count: int
     has_note: bool = False
     advice_count: int = 0
+    has_uncertain_speech: bool = False
     feedback_status: Literal["evaluated", "not_evaluated", "clarification", "superseded"] = (
         "evaluated"
     )
@@ -104,6 +106,7 @@ class ReplyFeedback(BaseModel):
     reply_id: int
     source_text: str = ""
     source_type: Literal["text", "voice"] | None = None
+    speech_uncertainty: SpeechUncertainty | None = None
     reply_cs: str
     note_ru: str
     corrections: list[Correction]

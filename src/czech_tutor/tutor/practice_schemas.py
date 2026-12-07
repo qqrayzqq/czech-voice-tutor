@@ -18,6 +18,7 @@ class GoalPreference(BaseModel):
 class FinishPractice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
+    offer_reply_id: Annotated[StrictInt, Field(gt=0, le=2**63 - 1)] | None = None
 
 
 class RatePractice(BaseModel):

@@ -16,21 +16,25 @@ def build_feedback_keyboard(
     has_note: bool = False,
     *,
     include_reply: bool = False,
+    has_uncertain_speech: bool = False,
     advice_count: int = 0,
     language: str = "ru",
 ) -> InlineKeyboardMarkup | None:
     """Build a WebApp button using a page URL without query parameters or a fragment."""
     if not mini_app_url or (
-        corrections_count == 0 and advice_count == 0 and not has_note and not include_reply
+        corrections_count == 0 and advice_count == 0 and not has_note
+        and not include_reply and not has_uncertain_speech
     ):
         return None
 
-    tab = "reply" if include_reply else "corrections"
+    tab = "reply" if include_reply and not has_uncertain_speech else "corrections"
     url = f"{mini_app_url}?reply_id={reply_id}&tab={tab}" + (
         f"&lang={language}" if language != "ru" else ""
     )
     web_app = WebAppInfo(url=url)
-    if include_reply:
+    if has_uncertain_speech:
+        button = InlineKeyboardButton(text=ui("uncertain_review", language), web_app=web_app)
+    elif include_reply:
         button = InlineKeyboardButton(text=ui("transcript", language), web_app=web_app)
     elif advice_count and corrections_count == 0:
         button = InlineKeyboardButton(text=ui("advice", language), web_app=web_app)
@@ -44,7 +48,13 @@ def build_feedback_keyboard(
             text=ui("review", language),
             web_app=web_app,
         )
-    return InlineKeyboardMarkup(inline_keyboard=[[button]])
+    rows = [[button]]
+    if has_uncertain_speech and include_reply:
+        rows.append([InlineKeyboardButton(
+            text=ui("transcript", language),
+            web_app=WebAppInfo(url=url.replace("tab=corrections", "tab=reply")),
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_voice_confirmation_keyboard(

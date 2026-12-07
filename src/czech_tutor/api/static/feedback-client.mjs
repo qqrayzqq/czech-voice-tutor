@@ -30,6 +30,15 @@ function validateFeedback(data, replyId) {
       && (item.kind === undefined || ['error', 'advice'].includes(item.kind)))) {
     throw new FeedbackError('invalid-response');
   }
+  const uncertainty = data.speech_uncertainty;
+  if (uncertainty !== undefined && uncertainty !== null && (
+    !['uncertain', 'unmapped', 'unavailable', 'not_flagged', 'confirmed'].includes(uncertainty.status)
+    || !Array.isArray(uncertainty.words)
+    || (uncertainty.list_truncated !== null && typeof uncertainty.list_truncated !== 'boolean')
+    || !uncertainty.words.every(word => word && Number.isSafeInteger(word.position)
+      && word.position > 0 && typeof word.text === 'string' && Boolean(word.text)))) {
+    throw new FeedbackError('invalid-response');
+  }
   return data;
 }
 
@@ -103,6 +112,7 @@ export function feedbackHeading(feedback, tab) {
     title: 'Разбор ответа', description: 'Есть совет по формулировке.',
   };
   return {
-    title: 'Разбор ответа', description: 'Бот не отметил ошибок.',
+    title: 'Разбор ответа', description: feedback.source_type === 'voice'
+      ? 'В этом разборе исправлений нет.' : 'Бот не отметил ошибок.',
   };
 }

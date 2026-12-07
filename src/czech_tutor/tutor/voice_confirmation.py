@@ -11,6 +11,7 @@ import httpx
 from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from czech_tutor.integrations.openai_chat import generate_reply
 from czech_tutor.persistence import voice_jobs as jobs
@@ -33,6 +34,7 @@ from czech_tutor.tutor.prompts import EDUCATIONAL_GRAMMAR_CHECK, build_system_pr
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend, TutorReply, clean_tutor_reply
+from czech_tutor.tutor.speech_uncertainty import describe_speech_uncertainty
 from czech_tutor.tutor.spoken_numbers import spoken_count_edit
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
@@ -124,6 +126,7 @@ async def _claim_saved_reply_in_session(
         or job.failure_reason == "context_reset"
     ):
         return None
+    source = aliased(Message)
     counts = (
         select(
             func.count().filter(MessageCorrection.kind == "error").label("errors"),
@@ -133,16 +136,22 @@ async def _claim_saved_reply_in_session(
         .subquery()
     )
     result = await session.execute(
-        select(Message, User.interface_language, counts.c.errors, counts.c.advice)
+        select(Message, User.interface_language, counts.c.errors, counts.c.advice, source.text)
         .select_from(Message)
         .outerjoin(User, User.telegram_user_id == user_id)
         .join(counts, true())
-        .where(Message.reply_to_message_id == job.source_message_id)
+        .join(source, source.id == Message.reply_to_message_id)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(Message.reply_to_message_id == job.source_message_id,
+               Message.role == 'assistant', source.role == 'user',
+               source.conversation_id == Message.conversation_id,
+               Conversation.telegram_user_id == user_id,
+               source.id > Conversation.history_reset_after_id)
     )
     saved_reply = result.one_or_none()
     if saved_reply is None:
         return None
-    saved, locale, corrections_count, advice_count = saved_reply
+    saved, locale, corrections_count, advice_count, source_text = saved_reply
     if saved.telegram_message_id is not None:
         return None
     now = datetime.now(UTC)
@@ -172,6 +181,9 @@ async def _claim_saved_reply_in_session(
             interface_language=locale,
             clarification_count=job.clarification_count,
         )
+    uncertainty = describe_speech_uncertainty(
+        source_text, job.transcript, job.confirmed_text, job.asr_metadata, job.status,
+    ) if saved.feedback_status != 'superseded' else None
     return VoiceReply(
         job.id,
         token,
@@ -184,6 +196,7 @@ async def _claim_saved_reply_in_session(
             feedback_language=saved.feedback_language,
             interface_language=locale,
             has_note=bool(saved.note_ru and saved.note_ru.strip()),
+            has_uncertain_speech=bool(uncertainty and uncertainty.needs_notice),
         ),
         job.revision,
         fallback_input=fallback,

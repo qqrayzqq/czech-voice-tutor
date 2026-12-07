@@ -5,9 +5,12 @@ import re
 from difflib import SequenceMatcher
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from czech_tutor.tutor.practice_progress import load_summary
+from czech_tutor.persistence.models import Conversation
+from czech_tutor.tutor.context import PracticeContext
+from czech_tutor.tutor.practice_progress import load_finished_summary, load_summary
 from czech_tutor.tutor.practice_recap import attach_cached_recap
 from czech_tutor.tutor.practice_schemas import PracticePoint, ReviewFocus
 
@@ -93,27 +96,29 @@ def build_next_step_starter(step: str, focus: ReviewFocus | PracticePoint | None
     )
     if "review_focus" in data:
         rules += (
-            "The target construction takes priority over next_step. Choose a different setting "
-            "with a different practical goal. "
-            "Practise the exact pattern: keep unchanged prepositions/conjunctions as cues. "
-            "Use this compact task format: Situace: bare-word setting and goal; "
+            "The target construction takes priority over next_step. Use a different setting "
+            "with a different practical goal. Practise the exact pattern: "
+            "keep unchanged prepositions/conjunctions as cues. "
+            "FIRST task format only: Situace: bare-word setting and goal; "
             "Vazba: construction name; Osoba: requested person in Czech (only if specified); "
             'Slova: lemmas. Finish with exactly "Co řekneš?" '
-            "Explicitly name the construction with uninflected lexical cues only. "
+            "Explicitly name the construction with uninflected lexical cues. "
             "Require target_construction and target_person when present. "
-            "Before an attempt never give newly corrected inflections or auxiliary forms; "
-            "keep the scene free of target examples. "
-            "A grammatically correct alternative is not an error: you MUST acknowledge it AND ask "
-            "for the same target again; never say the target is unnecessary. "
-            "After correct target use, acknowledge this attempt and STOP the drill; do not assign "
-            "another exercise unless asked. If I change goals or stop, respect that.\n"
+            "Before the first attempt hide newly corrected inflections or auxiliary forms. "
+            "A grammatically correct alternative is not an error: acknowledge it. "
+            "On attempts NEVER repeat the task format. First miss: one specific clue. "
+            "Second: a closer clue or one blank. Third: a complete correct sentence and why; "
+            "then STOP the drill without another request. Give the answer sooner if asked. "
+            "After correct target use STOP. Respect a goal change or stop.\n"
         )
     else:
         rules += (
             "Without focus, preserve the communicative goal and topic of next_step, not an "
             "unrelated situation. Do not invent a grammatical target. After my answer, acknowledge "
             "what is correct; ask only for a missing part of this task. Once complete, STOP the "
-            "drill. If I change goals or stop, respect that.\n"
+            "drill. Do not repeat the full task. After a first miss give one clue, after a second "
+            "a closer clue, and after a third give the answer and explain it, then end the drill. "
+            "Give the answer sooner if asked. If I change goals or stop, respect that.\n"
         )
     starter = rules + json.dumps(data, ensure_ascii=False)
     if "review_focus" in data and len(starter) > 2000:
@@ -130,10 +135,13 @@ async def build_practice_starter(
     session: AsyncSession,
     user_id: int,
     topic: PracticeTopic,
+    *, session_id: int | None = None,
 ) -> str | None:
     if topic != "next_step":
         return PRACTICE_STARTERS[topic]
-    summary = await attach_cached_recap(session, user_id, await load_summary(session, user_id))
+    summary = (await load_finished_summary(session, user_id, session_id)
+               if session_id is not None else await load_summary(session, user_id))
+    summary = await attach_cached_recap(session, user_id, summary)
     step = summary.recap_next_step.strip()
     if not summary.source_message_ids or not 1 <= len(step) <= 240:
         return None
@@ -141,3 +149,14 @@ async def build_practice_starter(
     if focus is None:
         focus = next(iter(summary.review_focus or summary.practice_points), None)
     return build_next_step_starter(step, focus)
+
+
+async def load_practice_context(session: AsyncSession, user_id: int) -> PracticeContext:
+    conversation = (await session.execute(
+        select(Conversation).where(Conversation.telegram_user_id == user_id)
+    )).scalar_one_or_none()
+    return PracticeContext(
+        user_id,
+        conversation.id if conversation is not None else None,
+        conversation.history_reset_after_id if conversation is not None else 0,
+    )
