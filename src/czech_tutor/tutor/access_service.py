@@ -18,8 +18,8 @@ class AccessService:
         *,
         allowed_user_ids: frozenset[int],
         admin_user_ids: frozenset[int],
-        max_users: int = 11,
-        max_trials: int = 11,
+        max_users: int = 15,
+        max_trials: int = 15,
     ):
         self.session_factory = session_factory
         self.allowed_user_ids = allowed_user_ids
