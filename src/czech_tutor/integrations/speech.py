@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import unicodedata
 
 import httpx
 import lameenc
@@ -23,6 +24,15 @@ SPEECH_VOICES = (
     "vincent",
 )
 MAX_SPEECH_CHARS = 4000
+_SPOKEN_ACRONYMS = {
+    "ČSSZ": "čé es es zet",
+    "OSSZ": "ó es es zet",
+    "VZP": "vé zet pé",
+    "DPH": "dé pé há",
+    "OSVČ": "ó es vé čé",
+    "ČR": "čé er",
+}
+_ACRONYM_PATTERN = re.compile(r"(?<!\w)(?:" + "|".join(_SPOKEN_ACRONYMS) + r")(?!\w)")
 MAX_PCM_BYTES = 44100 * 2 * 180
 MAX_MP3_BYTES = 2 * 1024 * 1024
 PCM_CHUNK_BYTES = 64 * 1024
@@ -37,6 +47,23 @@ def validate_spoken_text(value: str) -> None:
         or re.search(r"[\[\]`]|https?://|www\.", value, re.IGNORECASE)
     ):
         raise TTSError("Reply is unsuitable for speech.")
+
+
+def _prepare_spoken_text(value: str) -> str:
+    validate_spoken_text(value)
+    # Exact tokens only: preserve the saved reply and never guess unknown abbreviations.
+    def pronounce(match: re.Match[str]) -> str:
+        # Python's \w omits combining marks and invisible joiners attached to a token.
+        for position in (match.start() - 1, match.end()):
+            if 0 <= position < len(value):
+                category = unicodedata.category(value[position])
+                if category.startswith("M") or category == "Cf":
+                    return match[0]
+        return _SPOKEN_ACRONYMS[match[0]]
+
+    spoken = _ACRONYM_PATTERN.sub(pronounce, value)
+    validate_spoken_text(spoken)
+    return spoken
 
 
 def _create_mp3_encoder() -> lameenc.Encoder:
@@ -86,7 +113,7 @@ async def synthesize_speech(
     voice: str,
 ) -> bytes:
     """Never retry an ambiguous paid POST; callers persist its reservation first."""
-    validate_spoken_text(text)
+    text = _prepare_spoken_text(text)
     if voice not in SPEECH_VOICES or not api_key:
         raise TTSError("Invalid speech configuration.")
     try:
