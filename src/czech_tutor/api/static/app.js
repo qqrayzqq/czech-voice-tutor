@@ -1,7 +1,7 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
 import { initializePilotReport } from './pilot-report.mjs';
-import { bindExplicitDisclosure, createVisibleEventTracker } from './pilot-client.mjs';
+import { createVisibleEventTracker } from './pilot-client.mjs';
 import { renderSourceTranscript } from './feedback-transcript.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
 import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
@@ -90,21 +90,6 @@ function recordVisibleTab() {
   void trackOpen(index === 0 ? 'feedback_tab_opened' : 'answer_tab_opened', context);
 }
 
-function explanationDisclosure(element, label, source) {
-  const details = document.createElement('details');
-  const summary = document.createElement('summary');
-  summary.textContent = label;
-  summary.className = 'explanation-label';
-  element.replaceWith(details);
-  details.append(summary, element);
-  bindExplicitDisclosure(details, () => {
-    if (!panels[0].hidden) {
-      void trackOpen('hint_opened', { reply_id: currentFeedback.reply_id, source });
-    }
-  });
-  return details;
-}
-
 function renderFeedback(feedback) {
   currentFeedback = feedback;
   reportController = initializePilotReport({ replyId: feedback.reply_id, initData: telegram?.initData, demo });
@@ -135,10 +120,6 @@ function renderFeedback(feedback) {
       const explanation = card.querySelector('.explanation');
       const paragraph = explanation.querySelector('p');
       paragraph.lang = feedback.feedback_language || 'ru';
-      const details = explanationDisclosure(paragraph, t('Почему так'), `correction.${index}.explanation`);
-      explanation.querySelector('.explanation-label').remove();
-      // Keep the existing spacing while making reading the explanation explicit.
-      details.querySelector('summary').className = 'explanation-label';
       list.append(card);
     });
   }
@@ -167,11 +148,6 @@ function renderFeedback(feedback) {
   if (showNote) {
     translationElements.push({ element: byId('note-text'), text: feedback.note_ru,
       source: 'note', latinOnly: true });
-    if (byId('note-text').parentElement.tagName !== 'DETAILS') {
-      const label = byId('note-card').querySelector('h2');
-      explanationDisclosure(byId('note-text'), label.textContent, 'note');
-      label.hidden = true;
-    }
   }
   if (demo || feedback.translation_available) {
     closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo,
