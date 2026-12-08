@@ -14,7 +14,7 @@ from czech_tutor.config import Settings
 from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.models import Conversation, Message, VoiceJob
 from czech_tutor.persistence.users import get_user, upsert_user
-from czech_tutor.telegram.access_handlers import create_access_router
+from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID, create_access_router
 from czech_tutor.telegram.general_feedback import claim_quota_feedback
 from czech_tutor.telegram.handlers import create_router
 from czech_tutor.telegram.localization import ui
@@ -30,6 +30,7 @@ from czech_tutor.telegram.usage_handlers import create_usage_router
 from czech_tutor.telegram.voice_cards import reconcile_voice_card
 from czech_tutor.telegram.voice_handlers import VoiceActions
 from czech_tutor.tutor.access_service import AccessService
+from czech_tutor.tutor.beta_observability import record_incident
 from czech_tutor.tutor.context import PracticeContext
 from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
@@ -445,6 +446,7 @@ def create_dispatcher(
     dispatcher['recap_service'] = recap_service
     dispatcher.include_router(create_pilot_admin_router(
         session_factory, admin_user_ids=settings.admin_user_ids,
+        mini_app_url=settings.mini_app_url,
     ))
     dispatcher.include_router(create_practice_router(
         session_factory, settings.allowed_user_ids,
@@ -465,6 +467,7 @@ def create_dispatcher(
         ))
         dispatcher.include_router(create_usage_router(
             usage_guard, access.is_allowed, load_language, settings.admin_user_ids,
+            legacy_admin_commands=not bool(settings.mini_app_url),
         ))
 
         @dispatcher.errors(ExceptionTypeFilter(SQLAlchemyError, StorageError))
@@ -507,6 +510,16 @@ def create_dispatcher(
         finally:
             await release_request(session_factory, user_id, token)
 
+    async def track_request_incident(
+        user_id: int, code: str, message_id: int | None, event_key: str,
+    ) -> bool:
+        return await record_incident(
+            session_factory, user_id, "request", code,
+            severity="error" if code == "storage_failed" else "warning",
+            outcome={"busy": "rejected", "storage_failed": "failed"}.get(code, "unknown"),
+            telegram_message_id=message_id, event_key=f"request:{event_key}:{code}",
+        )
+
     dispatcher.include_router(create_recovery_router(
         settings.allowed_user_ids,
         lambda user_id, username, chat_id, message_id: claim_text_recovery(
@@ -517,6 +530,7 @@ def create_dispatcher(
             lambda user_id, username, key: acquire_request(session_factory, user_id, username, key),
             lambda user_id, token: release_request(session_factory, user_id, token),
             read_language=preferences.language,
+            on_incident=track_request_incident if settings.pilot_enabled else None,
         ),
         is_allowed=recap_allowed, load_language=load_language, mini_app_url=settings.mini_app_url,
     ))
@@ -526,6 +540,7 @@ def create_dispatcher(
             reply_to_text,
             confirm_reply_sent,
             settings.mini_app_url,
+            **({"observability_factory": session_factory} if settings.pilot_enabled else {}),
             admin_user_ids=settings.admin_user_ids,
             voice_actions=voice_actions,
             speech_actions=speech_actions,
@@ -536,6 +551,7 @@ def create_dispatcher(
             reset_context=reset_context,
             request_guard=RequestGuardActions(
                 acquire_processing, release_processing,
+                on_incident=track_request_incident if settings.pilot_enabled else None,
                 on_limit=lambda user_id, reason: track_quota_limit(
                     session_factory, user_id, reason,
                 ),
@@ -546,7 +562,8 @@ def create_dispatcher(
                 read_language=preferences.language,
                 after_release=memory_service.compact if memory_service is not None else None,
                 **({'budget_warnings': usage_guard.take_budget_warnings,
-                    'admin_user_ids': settings.admin_user_ids} if usage_guard else {}),
+                    'admin_user_ids': (frozenset({PILOT_REVIEWER_ID}) if settings.mini_app_url
+                                       else settings.admin_user_ids)} if usage_guard else {}),
             ),
             **({'has_access': access.is_allowed, 'pilot_enabled': True} if access else {}),
         )

@@ -105,6 +105,8 @@ def create_usage_router(
     has_access: Callable[[int], Awaitable[bool]],
     load_language: Callable[[int], Awaitable[str]],
     admin_user_ids: frozenset[int],
+    *,
+    legacy_admin_commands: bool = True,
 ) -> Router:
     router = Router(name='pilot_usage')
     router.message.filter(F.chat.type == 'private')
@@ -118,13 +120,14 @@ def create_usage_router(
         await message.answer(snapshot_text(await guard.snapshot(user_id),
                                             await load_language(user_id)), parse_mode=None)
 
-    @router.message(Command('pilot_budget'), F.from_user.id.in_(admin_user_ids))
-    async def budget(message: Message) -> None:
-        snap = await guard.snapshot(message.from_user.id)
-        await message.answer(
-            ui("budget_balance", await load_language(message.from_user.id),
-               day=snap.daily_budget_remaining_micro / 1_000_000,
-               month=snap.monthly_budget_remaining_micro / 1_000_000), parse_mode=None,
-        )
+    if legacy_admin_commands:
+        @router.message(Command('pilot_budget'), F.from_user.id.in_(admin_user_ids))
+        async def budget(message: Message) -> None:
+            snap = await guard.snapshot(message.from_user.id)
+            await message.answer(
+                ui("budget_balance", await load_language(message.from_user.id),
+                   day=snap.daily_budget_remaining_micro / 1_000_000,
+                   month=snap.monthly_budget_remaining_micro / 1_000_000), parse_mode=None,
+            )
 
     return router

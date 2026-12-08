@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Бета-панель · Česky spolu</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./typography.css">
+  <link rel="stylesheet" href="./admin.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script type="module" src="./admin.mjs"></script>
+</head>
+<body>
+  <a class="br-skip" href="#br-view">К содержимому</a>
+  <div id="beta-room">
+    <header class="br-top">
+      <div class="br-brand"><span class="br-mark" aria-hidden="true">č</span><div>Česky spolu<span class="br-brand-caption">Панель закрытой беты</span></div></div>
+      <div class="br-top-actions"><span class="br-owner"><svg aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg>Только владелец · 685080601</span><button type="button" class="br-button" id="br-refresh" disabled>Обновить</button></div>
+    </header>
+    <div class="br-shell">
+      <aside class="br-side">
+        <nav aria-label="Разделы бета-панели">
+          <button type="button" class="br-nav" data-page="overview" aria-current="page"><svg aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Обзор</span></button>
+          <button type="button" class="br-nav" data-page="users"><svg aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Участники</span><b class="br-count" id="br-pending-count">—</b></button>
+          <button type="button" class="br-nav" data-page="issues"><svg aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Обращения</span><b class="br-count" id="br-report-count">—</b></button>
+          <button type="button" class="br-nav" data-page="costs"><svg aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg><span>Расходы</span></button>
+          <button type="button" class="br-nav" data-page="system"><svg aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Система</span></button>
+        </nav>
+        <p class="br-side-foot">Рабочая очередь беты.<br>Данные доступны только вам.</p>
+      </aside>
+      <main class="br-main" id="br-main">
+        <div id="br-sync" class="br-sync" role="status" aria-live="polite">Подключаем панель…</div>
+        <div id="br-notice" class="br-notice" role="status" aria-live="polite" hidden></div>
+        <div id="br-view" tabindex="-1" aria-busy="true"><section class="br-state" role="status"><div class="br-loader" aria-hidden="true"></div><h1>Загружаем бета-панель</h1><p>Проверяем доступ и получаем текущее состояние.</p></section></div>
+        <noscript><section class="br-state"><h2>Включите JavaScript</h2><p>Для безопасного открытия панели нужен Telegram и JavaScript.</p></section></noscript>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

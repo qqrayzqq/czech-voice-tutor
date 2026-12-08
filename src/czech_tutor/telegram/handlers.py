@@ -18,6 +18,11 @@ from czech_tutor.telegram.voice_handlers import (
     present_voice_input,
     register_voice_handlers,
 )
+from czech_tutor.tutor.beta_observability import (
+    IncomingEventMiddleware,
+    SessionFactory,
+    record_incident,
+)
 from czech_tutor.tutor.context import PracticeContext
 from czech_tutor.tutor.errors import (
     InputTooLongError,
@@ -49,6 +54,7 @@ def create_router(
     admin_user_ids: frozenset[int] = frozenset(),
     preferences: ChatPreferences | None = None,
     load_usage: Callable[[int], Awaitable[UsageSnapshot]] | None = None,
+    observability_factory: SessionFactory | None = None,
 ) -> Router:
     router = Router(name="local_text_bot")
 
@@ -67,6 +73,12 @@ def create_router(
         F.message.chat.type == ChatType.PRIVATE,
         allowed,
     )
+    if observability_factory is not None:
+        router.message.middleware(IncomingEventMiddleware(
+            observability_factory, excluded_user_ids=admin_user_ids,
+            excluded_texts=(frozenset(LANGUAGES) | frozenset(LEVELS))
+            if preferences is not None else frozenset(),
+        ))
     if request_guard is not None:
         router.message.middleware(RequestGuardMiddleware(request_guard))
         router.callback_query.middleware(RequestGuardMiddleware(request_guard))
@@ -196,6 +208,7 @@ def create_router(
         speech_actions,
         load_language,
         notice_actions,
+        observability_factory,
     )
 
     @router.message(F.text.startswith("/"), flags={"concurrency_exempt": True})
@@ -243,6 +256,10 @@ def create_router(
                        if practice_context is not None else {}),
                 )
         except InputTooLongError as error:
+            await record_incident(
+                observability_factory, message.from_user.id, "text", "input_limit",
+                outcome="rejected", telegram_message_id=message.message_id,
+            )
             try:
                 await message.answer(
                     ui(
@@ -262,12 +279,21 @@ def create_router(
                 raise
             return outcome("unavailable")
         except EmptyVoiceTextError:
+            await record_incident(
+                observability_factory, message.from_user.id, "text", "empty_input",
+                outcome="rejected", telegram_message_id=message.message_id,
+            )
             await message.answer(
                 ui("empty_text", await language(message.from_user.id)),
                 parse_mode=None,
             )
             return outcome("unavailable")
-        except (LLMError, StorageError):
+        except (LLMError, StorageError) as error:
+            await record_incident(
+                observability_factory, message.from_user.id, "text",
+                "llm_failed" if isinstance(error, LLMError) else "storage_failed",
+                severity="error", outcome="failed", telegram_message_id=message.message_id,
+            )
             try:
                 await message.answer(
                     ui("error", await language(message.from_user.id)),
@@ -295,6 +321,7 @@ def create_router(
                 mini_app_url,
                 speech_actions,
                 notice_actions,
+                observability_factory,
             )
         except Exception:
             logger.warning("Failed to send tutor reply: reply_id=%s", answer.reply_id)
@@ -304,6 +331,9 @@ def create_router(
         try:
             await confirm_reply_sent(answer.reply_id, sent.chat.id, sent.message_id)
         except StorageError:
+            await record_incident(observability_factory, message.from_user.id, "delivery",
+                                  "receipt_unknown", reply_id=answer.reply_id,
+                                  telegram_message_id=sent.message_id)
             logger.warning(
                 "Telegram reply delivery is unconfirmed: reply_id=%s "
                 "telegram_chat_id=%s telegram_message_id=%s",

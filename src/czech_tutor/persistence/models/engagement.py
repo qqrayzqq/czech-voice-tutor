@@ -49,7 +49,9 @@ class ProductEvent(Base):
         CheckConstraint(
             "name IN ('reply_delivered', 'practice_started', 'practice_finished', "
             "'feedback_opened', 'translation_requested', 'quota_reached', 'report_submitted', "
-            "'reminder_sent', 'reminder_opened')",
+            "'reminder_sent', 'reminder_opened', 'text_received', 'voice_received', "
+            "'feedback_tab_opened', 'answer_tab_opened', 'hint_opened', "
+            "'summary_opened', 'summary_details_opened')",
             name="ck_product_events_name",
         ),
         CheckConstraint("length(key) BETWEEN 1 AND 128", name="ck_product_events_key"),

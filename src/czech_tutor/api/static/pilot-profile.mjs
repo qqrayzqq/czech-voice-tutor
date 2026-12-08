@@ -1,7 +1,7 @@
 import { createQuoteDisclosure } from './recap-quotes.mjs';
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { practiceEntry } from './practice-entry.mjs';
-import { pilotRequest } from './pilot-client.mjs';
+import { bindExplicitDisclosure, createVisibleEventTracker, pilotRequest } from './pilot-client.mjs';
 import { startPractice, newPracticeRequestId, practiceErrorMessage } from './practice-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
@@ -72,6 +72,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const byId = id => document.getElementById(id);
   const quotes = createQuoteDisclosure(byId('pilot-summary'), { t });
   const request = (path, method, body) => pilotRequest(path, telegram?.initData, { method, body });
+  const trackOpen = createVisibleEventTracker({ initData: telegram?.initData, demo });
   const loaded = new Set();
   const busy = new Set();
   let reminders, summary, finishId;
@@ -243,9 +244,15 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const wasOpen = key === detailsKey && parent.querySelector('details')?.open;
     parent.replaceChildren();
     const details = document.createElement('details');
+    const sessionId = summary.session_id;
     details.open = Boolean(wasOpen);
     detailsKey = key;
     addText(details, 'summary', t('Примеры и подробности'));
+    bindExplicitDisclosure(details, () => {
+      if (!parent.hidden && !byId('panel-practice').hidden) {
+        void trackOpen('summary_details_opened', { session_id: sessionId });
+      }
+    });
     const hasGenerated = includeGenerated && (compact.topics.length || summary.recap_successes?.length || summary.recap_phrases?.length);
     parent.hidden = !(hasGenerated || compact.observations.length || compact.allReview.length || summary.practice_points?.length || summary.recap_next_step);
     if (parent.hidden) return;
@@ -359,6 +366,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     byId('pilot-finish').textContent = t('Подвести итоги');
     byId('pilot-summary-retry').hidden = empty;
     quotes.refresh();
+    recordVisibleSummary();
+  }
+  function recordVisibleSummary() {
+    if (!summary?.session_id || byId('panel-practice').hidden) return;
+    if (byId('pilot-summary-content').hidden && byId('pilot-summary-points').hidden) return;
+    void trackOpen('summary_opened', { session_id: summary.session_id });
   }
   function renderNextStepAvailability() {
     const button = byId('pilot-next-step');
@@ -402,11 +415,13 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   }
   byId('pilot-summary-retry').addEventListener('click', () => load('summary'));
   const loadVisibleSummary = () => {
+    recordVisibleSummary();
     if (!byId('panel-practice').hidden && !summaryRequested) { summaryRequested = true; void load('summary'); }
   };
   document.addEventListener('click', loadVisibleSummary);
   window.addEventListener('hashchange', loadVisibleSummary);
   window.addEventListener('popstate', loadVisibleSummary);
+  document.addEventListener('visibilitychange', recordVisibleSummary);
   loadVisibleSummary();
   byId('pilot-reminders-form').addEventListener('change', () => { setStatus('reminders', ''); renderReminderAvailability(); });
   byId('pilot-reminders-form').addEventListener('submit', event => {

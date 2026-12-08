@@ -19,6 +19,7 @@ from czech_tutor.telegram.keyboards import (
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.voice_cards import MissingVoiceCard, render_voice_card
+from czech_tutor.tutor.beta_observability import SessionFactory, record_incident
 from czech_tutor.tutor.errors import (
     ActiveVoiceJobError,
     ASRError,
@@ -269,12 +270,14 @@ async def _send_voice_reply(
     mini_app_url: str | None,
     speech_actions: SpeechActions | None = None,
     notice_actions: NoticeActions | None = None,
+    observability_factory: SessionFactory | None = None,
 ) -> None:
     answer = result.reply
     await clear_obsolete_controls(message, user_id, actions)
     try:
         sent = await send_tutor_reply(
-            message, user_id, answer, mini_app_url, speech_actions, notice_actions
+            message, user_id, answer, mini_app_url, speech_actions, notice_actions,
+            observability_factory,
         )
     except Exception:
         logger.warning("Failed to send saved voice reply: reply_id=%s", answer.reply_id)
@@ -298,6 +301,9 @@ async def _send_voice_reply(
     try:
         await confirm_reply_sent(answer.reply_id, sent.chat.id, sent.message_id)
     except StorageError:
+        await record_incident(observability_factory, user_id, "delivery", "receipt_unknown",
+                              reply_id=answer.reply_id, job_id=result.job_id,
+                              telegram_message_id=sent.message_id)
         logger.warning("Telegram voice reply delivery is unconfirmed: reply_id=%s", answer.reply_id)
 
     if result.fallback_input is not None:
@@ -321,13 +327,42 @@ def register_voice_handlers(
     speech_actions: SpeechActions | None = None,
     load_language: Callable[[int], Awaitable[str]] | None = None,
     notice_actions: NoticeActions | None = None,
+    observability_factory: SessionFactory | None = None,
 ) -> None:
+    async def incident(message: Message, code: str, *, user_id: int | None = None,
+                       job_id: int | None = None) -> None:
+        await record_incident(
+            observability_factory, user_id or message.chat.id, "voice", code,
+            outcome="rejected" if code in {"duration_limit", "size_limit", "active_job"}
+            else "failed", job_id=job_id, telegram_message_id=message.message_id,
+            event_key=f"voice:{user_id or message.chat.id}:{job_id}:{code}" if job_id else None,
+        )
+
+    async def failure(message: Message, error: Exception, *, user_id: int | None = None,
+                      job_id: int | None = None) -> None:
+        code = ("no_speech" if isinstance(error, EmptyVoiceTextError)
+                else "asr_failed" if isinstance(error, ASRError)
+                else "llm_failed" if isinstance(error, LLMError)
+                else "storage_failed" if isinstance(error, StorageError)
+                else "input_limit" if isinstance(error, InputTooLongError)
+                else "processing_failed")
+        await incident(message, code, user_id=user_id, job_id=job_id)
+        await _voice_error(message, error, await locale(user_id or message.chat.id))
+
     async def locale(user_id: int) -> str:
         return await load_language(user_id) if load_language else "ru"
 
     async def present(
         message: Message, voice: VoiceInput | None, user_id: int, *, restore: bool = False
     ) -> None:
+        if voice is not None:
+            code = {
+                "empty": "no_speech", "too_long": "input_limit", "asr_error": "asr_failed",
+                "upload_failed": "asr_failed", "submission_uncertain": "asr_failed",
+                "generation_failed": "llm_failed", "generation_interrupted": "processing_failed",
+            }.get(voice.failure_reason)
+            if code is not None:
+                await incident(message, code, user_id=user_id, job_id=voice.job_id)
         if (
             voice is not None
             and voice.status == "awaiting_confirmation"
@@ -345,6 +380,7 @@ def register_voice_handlers(
                     mini_app_url,
                     speech_actions,
                     notice_actions,
+                    observability_factory,
                 )
             return
         await present_voice_input(
@@ -378,21 +414,24 @@ def register_voice_handlers(
                 restore=True,
             )
         except (ASRError, StorageError, LLMError) as error:
-            await _voice_error(message, error, await locale(message.chat.id))
+            await failure(message, error)
 
     @router.message(F.voice)
     async def handle_voice(message: Message) -> None:
         if message.voice is None or message.from_user is None:
             return
         if actions is None:
+            await incident(message, "not_connected")
             await not_connected(message)
             return
         if message.voice.duration > MAX_VOICE_SECONDS:
+            await incident(message, "duration_limit")
             await message.answer(
                 ui("duration", await locale(message.from_user.id)), parse_mode=None
             )
             return
         if message.voice.file_size is not None and message.voice.file_size > MAX_VOICE_BYTES:
+            await incident(message, "size_limit")
             await message.answer(ui("size", await locale(message.from_user.id)), parse_mode=None)
             return
         try:
@@ -400,15 +439,18 @@ def register_voice_handlers(
                 await message.bot.download(message.voice.file_id, destination=buffer)
                 audio_bytes = buffer.getvalue()
         except _VoiceFileTooLarge:
+            await incident(message, "size_limit")
             await message.answer(ui("size", await locale(message.from_user.id)), parse_mode=None)
             return
         except Exception:
+            await incident(message, "download_failed")
             logger.warning("Failed to download voice: telegram_message_id=%s", message.message_id)
             await message.answer(
                 ui("download", await locale(message.from_user.id)), parse_mode=None
             )
             return
         if not audio_bytes:
+            await incident(message, "empty_audio")
             await message.answer(
                 ui("no_audio", await locale(message.from_user.id)), parse_mode=None
             )
@@ -433,15 +475,19 @@ def register_voice_handlers(
                     async with voice_cleanup(actions, message.from_user.id):
                         await present(message, voice, message.from_user.id)
         except ActiveVoiceJobError:
+            await incident(message, "active_job")
             await message.answer(ui("active", await locale(message.from_user.id)), parse_mode=None)
             try:
                 await present(
                     message, await actions.load(message.from_user.id, None), message.from_user.id
                 )
             except (ASRError, StorageError, LLMError) as error:
-                await _voice_error(message, error, await locale(message.chat.id))
+                await failure(message, error)
         except (ASRError, StorageError, LLMError, InputTooLongError, EmptyVoiceTextError) as error:
-            await _voice_error(message, error, await locale(message.chat.id))
+            await failure(message, error)
+        except Exception:
+            await incident(message, "processing_failed")
+            raise
 
     @router.callback_query(F.data.startswith("voice:"))
     async def handle_voice_callback(callback: CallbackQuery) -> None:
@@ -533,11 +579,12 @@ def register_voice_handlers(
                             mini_app_url,
                             speech_actions,
                             notice_actions,
+                            observability_factory,
                         )
                         return
             else:
                 return
         except (InputTooLongError, EmptyVoiceTextError, LLMError, ASRError, StorageError) as error:
-            await _voice_error(message, error, await locale(message.chat.id))
+            await failure(message, error, user_id=callback.from_user.id, job_id=job_id)
             return
         return

@@ -27,3 +27,36 @@ export async function pilotRequest(path, initData, {
     throw new PilotError(controller.signal.aborted ? 'timeout' : 'network');
   } finally { clearTimeout(timer); }
 }
+
+// A successful download is not an opening. Call only after visible render/disclosure.
+export function createVisibleEventTracker({ initData, demo = false,
+  isVisible = () => !globalThis.document?.hidden
+    && !Object.hasOwn(globalThis.document?.documentElement?.dataset || {}, 'uiPending'),
+  day = () => new Date().toISOString().slice(0, 10), request = pilotRequest,
+} = {}) {
+  const recorded = new Set();
+  return async (name, context) => {
+    if (demo || !initData || !isVisible()) return false;
+    const key = JSON.stringify([day(), name, context]);
+    if (recorded.has(key)) return false;
+    recorded.add(key);
+    try {
+      await request('/api/events', initData, { method: 'POST', body: { name, ...context } });
+      return true;
+    } catch {
+      recorded.delete(key);
+      return false;
+    }
+  };
+}
+
+export function bindExplicitDisclosure(details, onOpen) {
+  let requested = false;
+  details.querySelector('summary').addEventListener('click', () => {
+    requested = !details.open;
+  });
+  details.addEventListener('toggle', () => {
+    if (details.open && requested) onOpen();
+    requested = false;
+  });
+}

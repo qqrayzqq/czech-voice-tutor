@@ -67,52 +67,68 @@ class AccessService:
     ) -> str:
         if admin_id not in self.admin_user_ids:
             return "forbidden"
+        async with self.session_factory.begin() as session:
+            return await self.review_in_session(
+                session, target, allow_readmission=allow_readmission
+            )
+
+    async def review_in_session(
+        self,
+        session: AsyncSession,
+        target: int,
+        *,
+        allow_readmission: bool = False,
+    ) -> str:
+        """Transaction-local admission; caller must authorize the actor before calling."""
         if target in self.allowed_user_ids or target in self.admin_user_ids:
             return "trusted"
-        async with self.session_factory.begin() as session:
-            await access.lock_admissions(session)
-            row = await access.get_access(session, target)
-            if row is None:
-                return "not_found"
-            if row.status == "approved":
-                return "already_approved"
-            if row.status == "revoked" and not allow_readmission:
-                return "revoked"
-            trusted = set(self.allowed_user_ids) - set(self.admin_user_ids)
-            admitted = await access.admitted_ids(session)
-            if (
-                target not in admitted
-                and len((admitted | trusted) - set(self.admin_user_ids)) >= self.max_users
-            ):
-                return "user_capacity"
-            active = (await access.approved_ids(session) | trusted) - set(self.admin_user_ids)
-            now = datetime.now(ZoneInfo("Europe/Prague"))
-            if (
-                await access.active_trial_count(
-                    session,
-                    (admitted | trusted | {target}) - set(self.admin_user_ids),
-                    now,
-                    active | {target},
-                )
-                > self.max_trials
-            ):
-                return "trial_capacity"
-            row.status = "approved"
-            row.admitted_at = row.admitted_at or now
-            return "approved"
+        await access.lock_admissions(session)
+        row = await access.get_access(session, target)
+        if row is None:
+            return "not_found"
+        if row.status == "approved":
+            return "already_approved"
+        if row.status == "revoked" and not allow_readmission:
+            return "revoked"
+        trusted = set(self.allowed_user_ids) - set(self.admin_user_ids)
+        admitted = await access.admitted_ids(session)
+        if (
+            target not in admitted
+            and len((admitted | trusted) - set(self.admin_user_ids)) >= self.max_users
+        ):
+            return "user_capacity"
+        active = (await access.approved_ids(session) | trusted) - set(self.admin_user_ids)
+        now = datetime.now(ZoneInfo("Europe/Prague"))
+        if (
+            await access.active_trial_count(
+                session,
+                (admitted | trusted | {target}) - set(self.admin_user_ids),
+                now,
+                active | {target},
+            )
+            > self.max_trials
+        ):
+            return "trial_capacity"
+        row.status = "approved"
+        row.admitted_at = row.admitted_at or now
+        return "approved"
 
     async def revoke(self, admin_id: int, target: int) -> str:
         if admin_id not in self.admin_user_ids:
             return "forbidden"
+        async with self.session_factory.begin() as session:
+            return await self.revoke_in_session(session, target)
+
+    async def revoke_in_session(self, session: AsyncSession, target: int) -> str:
+        """Transaction-local revocation; caller must authorize the actor before calling."""
         if target in self.allowed_user_ids or target in self.admin_user_ids:
             return "trusted"
-        async with self.session_factory.begin() as session:
-            await access.lock_admissions(session)
-            row = await access.get_access(session, target)
-            if row is None:
-                return "not_found"
-            row.status = "revoked"
-            return "revoked"
+        await access.lock_admissions(session)
+        row = await access.get_access(session, target)
+        if row is None:
+            return "not_found"
+        row.status = "revoked"
+        return "revoked"
 
     async def list_requests(self, admin_id: int) -> list[tuple[int, str, str | None]]:
         if admin_id not in self.admin_user_ids:

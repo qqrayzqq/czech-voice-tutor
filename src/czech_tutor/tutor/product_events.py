@@ -22,6 +22,13 @@ EventName = Literal[
     "report_submitted",
     "reminder_sent",
     "reminder_opened",
+    "text_received",
+    "voice_received",
+    "feedback_tab_opened",
+    "answer_tab_opened",
+    "hint_opened",
+    "summary_opened",
+    "summary_details_opened",
 ]
 EVENT_NAMES = frozenset(EventName.__args__)
 _KEY = re.compile(r"[a-zA-Z0-9:_.-]{1,128}\Z")
@@ -29,8 +36,13 @@ _KEY = re.compile(r"[a-zA-Z0-9:_.-]{1,128}\Z")
 
 class ClientEventCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    name: Literal["feedback_opened", "translation_requested", "reminder_opened"]
+    name: Literal[
+        "feedback_opened", "translation_requested", "reminder_opened",
+        "feedback_tab_opened", "answer_tab_opened", "hint_opened",
+        "summary_opened", "summary_details_opened",
+    ]
     reply_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
+    session_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
     source: str = Field(
         default="reply",
         max_length=80,
@@ -40,13 +52,24 @@ class ClientEventCommand(BaseModel):
 
     @model_validator(mode="after")
     def validate_context(self):
-        if self.name == "reminder_opened":
+        if self.name in {"summary_opened", "summary_details_opened"}:
+            if (self.session_id is None or self.reply_id is not None
+                    or self.reminder_token is not None or self.source != "reply"):
+                raise ValueError("Summary events require only a session identifier.")
+        elif self.session_id is not None:
+            raise ValueError("Only summary events accept a session identifier.")
+        elif self.name == "reminder_opened":
             if self.reminder_token is None or self.reply_id is not None or self.source != "reply":
                 raise ValueError("Reminder events require only a delivery token.")
         elif self.reply_id is None or self.reminder_token is not None:
             raise ValueError("Reply events require a reply identifier.")
-        if self.name == "feedback_opened" and self.source != "reply":
-            raise ValueError("Feedback events do not accept a translation source.")
+        if self.name in {"feedback_opened", "feedback_tab_opened", "answer_tab_opened"}:
+            if self.source != "reply":
+                raise ValueError("Tab events do not accept a translation source.")
+        if self.name == "hint_opened" and not (
+            self.source == "note" or re.fullmatch(r"correction\.\d+\.explanation", self.source)
+        ):
+            raise ValueError("Hint events require an explanation source.")
         return self
 
 
@@ -114,6 +137,32 @@ async def record_client_event(
 ) -> bool:
     """Resolve client references and derive bounded identities on the server."""
     now = (now or datetime.now(UTC)).astimezone(UTC)
+    if command.session_id is not None:
+        from czech_tutor.persistence.models.practice import PracticeSession
+        from czech_tutor.persistence.models.practice_recap import PracticeRecap
+
+        saved = (await session.execute(select(PracticeSession).where(
+            PracticeSession.id == command.session_id,
+            PracticeSession.telegram_user_id == user_id,
+        ))).scalar_one_or_none()
+        if saved is None:
+            return False
+        content = saved.summary or {}
+        has_content = any(content.get(key) for key in (
+            "practice_points", "review_focus", "progress_observations", "recap_next_step",
+        ))
+        if not has_content:
+            has_content = (await session.execute(select(PracticeRecap.session_id).where(
+                PracticeRecap.session_id == saved.id,
+                PracticeRecap.telegram_user_id == user_id,
+                PracticeRecap.state == "ready", PracticeRecap.result.is_not(None),
+            ))).scalar_one_or_none() is not None
+        if not has_content:
+            return False
+        return await record_product_event(
+            session, user_id, command.name,
+            f"session:{saved.id}:{now.date().isoformat()}", now=now,
+        )
     if command.name == "reminder_opened":
         from czech_tutor.persistence.models.reminder import ReminderDelivery
 
@@ -133,7 +182,7 @@ async def record_client_event(
         )
     if not await owned_delivered_reply(session, user_id, command.reply_id):
         return False
-    if command.name == "translation_requested":
+    if command.name in {"translation_requested", "hint_opened"}:
         from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
 
         feedback = await load_reply_feedback(session, command.reply_id, user_id)

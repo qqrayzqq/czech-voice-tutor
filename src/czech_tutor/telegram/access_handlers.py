@@ -7,7 +7,14 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, User
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    User,
+    WebAppInfo,
+)
 
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import mini_app_page
@@ -125,6 +132,16 @@ def parse_user_id(value: str | None) -> int | None:
     return number if 0 < number < 2**63 else None
 
 
+
+async def send_approval_notice(bot: Bot, target: int, language: str = "ru") -> None:
+    """Send the committed admission notice once; caller records an unknown receipt on failure."""
+    locale = language if language in {"ru", "uk"} else "ru"
+    await bot.send_message(
+        target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_level", locale),
+        reply_markup=choice_keyboard(LEVELS, 3), parse_mode=None,
+    )
+
+
 def create_access_router(
     service: AccessService, read_language: Callable[[int, str], Awaitable[str]] | None = None,
     mini_app_url: str | None = None,
@@ -141,6 +158,18 @@ def create_access_router(
     async def denied(message: Message) -> bool:
         return message.from_user is not None and not await service.is_allowed(message.from_user.id)
 
+    def retired_command_text(actor_id: int, chat_id: int | None, locale: str) -> str:
+        if actor_id == chat_id == PILOT_REVIEWER_ID:
+            return "Управление бета-тестом перенесено в /admin."
+        return _COPY[locale]["forbidden"]
+
+    async def redirect_legacy_command(message: Message) -> None:
+        actor_id = message.from_user.id if message.from_user is not None else 0
+        await message.answer(
+            retired_command_text(actor_id, message.chat.id, await language(message)),
+            parse_mode=None,
+        )
+
     async def notify_reviewer(bot: Bot, user: User) -> None:
         if PILOT_REVIEWER_ID not in service.admin_user_ids:
             logger.warning("Pilot reviewer is not a configured administrator")
@@ -151,9 +180,15 @@ def create_access_router(
         try:
             await bot.send_message(
                 PILOT_REVIEWER_ID, copy["request"].format(name=name, id=user.id), parse_mode=None,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [admit_button(user.id, copy["admit"])]
-                ]),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(
+                        text="Открыть заявку" if locale == "ru" else "Відкрити заявку",
+                        web_app=WebAppInfo(url=mini_app_page(mini_app_url, "admin.html")
+                            + f"?view=participants&filter=pending&participant={user.id}"),
+                    )
+                ]]) if mini_app_url else InlineKeyboardMarkup(inline_keyboard=[[
+                    admit_button(user.id, copy["admit"]),
+                ]]),
                 disable_web_page_preview=True,
             )
         except TelegramAPIError:
@@ -167,10 +202,7 @@ def create_access_router(
             return status
         locale = await read_language(target, "ru") if read_language else "ru"
         try:
-            await bot.send_message(
-                target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_level", locale),
-                reply_markup=choice_keyboard(LEVELS, 3), parse_mode=None,
-            )
+            await send_approval_notice(bot, target, locale)
         except TelegramAPIError:
             logger.warning("Failed to deliver pilot approval")
             return "notice_failed"
@@ -215,6 +247,10 @@ def create_access_router(
     async def admit_callback(callback: CallbackQuery) -> None:
         admin = callback.from_user.id
         locale = await language(callback)
+        if mini_app_url:
+            chat_id = callback.message.chat.id if isinstance(callback.message, Message) else None
+            await callback.answer(retired_command_text(admin, chat_id, locale), show_alert=True)
+            return
         if admin not in service.admin_user_ids:
             await callback.answer(_COPY[locale]["forbidden"], show_alert=True)
             return
@@ -258,6 +294,9 @@ def create_access_router(
 
     @router.message(Command("pilot_requests"))
     async def list_requests(message: Message) -> None:
+        if mini_app_url:
+            await redirect_legacy_command(message)
+            return
         if message.from_user is None or message.from_user.id not in service.admin_user_ids:
             await message.answer(_COPY[await language(message)]["forbidden"], parse_mode=None)
             return
@@ -276,6 +315,9 @@ def create_access_router(
 
     @router.message(Command("admit", "revoke"))
     async def admission(message: Message, command: CommandObject) -> None:
+        if mini_app_url:
+            await redirect_legacy_command(message)
+            return
         if message.from_user is None or message.from_user.id not in service.admin_user_ids:
             await message.answer(_COPY[await language(message)]["forbidden"], parse_mode=None)
             return

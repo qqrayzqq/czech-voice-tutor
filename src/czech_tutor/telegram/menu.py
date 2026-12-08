@@ -35,15 +35,7 @@ _DESCRIPTIONS = {
         "Видалити навчальну історію з підтвердженням",
     ),
     "start": ("Начало работы и обновление меню", "Початок роботи й оновлення меню"),
-    "pilot_budget": ("Админ: общий бюджет пилота", "Адмін: загальний бюджет пілоту"),
-    "pilot_requests": ("Админ: заявки на доступ", "Адмін: заявки на доступ"),
-    "admit": ("Админ: допустить пользователя по ID", "Адмін: допустити користувача за ID"),
-    "revoke": ("Админ: отозвать доступ по ID", "Адмін: відкликати доступ за ID"),
-    "pilot_reports": (
-        "Админ: отзывы и сообщения о проблемах", "Адмін: відгуки й повідомлення про проблеми",
-    ),
-    "pilot_stats": ("Админ: статистика пилота", "Адмін: статистика пілоту"),
-    "pilot_feedback": ("Админ: общие отзывы о боте", "Адмін: загальні відгуки про бота"),
+    "admin": ("Бета-панель", "Бета-панель"),
 }
 
 
@@ -63,10 +55,8 @@ def command_list(
     if pilot_enabled:
         names.append("delete_history")
     names.extend(("help", "start"))
-    if is_admin and pilot_enabled:
-        names.extend(("pilot_budget", "pilot_requests", "admit", "revoke"))
-        if is_reviewer:
-            names.extend(("pilot_reports", "pilot_stats", "pilot_feedback"))
+    if is_reviewer and pilot_enabled and mini_app_url:
+        names.append("admin")
     return [BotCommand(command=name, description=_DESCRIPTIONS[name][language == "uk"])
             for name in names]
 
@@ -88,10 +78,13 @@ def profile_keyboard(mini_app_url: str, language: str) -> InlineKeyboardMarkup:
 
 
 def _chat_menu_button(
-    mini_app_url: str | None, language: str,
+    mini_app_url: str | None, language: str, *, is_reviewer: bool = False,
 ) -> MenuButtonWebApp | MenuButtonCommands:
     if not mini_app_url:
         return MenuButtonCommands()
+    if is_reviewer:
+        return MenuButtonWebApp(text="Бета-панель",
+                                web_app=WebAppInfo(url=mini_app_page(mini_app_url, "admin.html")))
     return MenuButtonWebApp(text=ui("profile", language),
                             web_app=WebAppInfo(url=_profile_url(mini_app_url, language)))
 
@@ -105,7 +98,7 @@ async def set_command_menu(
     # Admission imports this module for links; defer the shared identity to avoid a cycle.
     from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID
 
-    is_reviewer = is_admin and user_id == PILOT_REVIEWER_ID
+    is_reviewer = user_id == PILOT_REVIEWER_ID
     try:
         async with asyncio.timeout(5):
             await bot.set_my_commands(
@@ -115,7 +108,8 @@ async def set_command_menu(
                 scope=BotCommandScopeChat(chat_id=user_id), language_code="",
             )
             await bot.set_chat_menu_button(
-                chat_id=user_id, menu_button=_chat_menu_button(mini_app_url, language),
+                chat_id=user_id, menu_button=_chat_menu_button(
+                    mini_app_url, language, is_reviewer=is_reviewer and pilot_enabled),
             )
         return True
     except Exception:
@@ -137,7 +131,10 @@ async def configure_commands(
         )
     await bot.set_chat_menu_button(menu_button=_chat_menu_button(settings.mini_app_url, "ru"))
     failed = 0
-    for user_id in sorted(settings.allowed_user_ids | settings.admin_user_ids):
+    from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID
+
+    owners = {PILOT_REVIEWER_ID} if settings.pilot_enabled and settings.mini_app_url else set()
+    for user_id in sorted(settings.allowed_user_ids | settings.admin_user_ids | owners):
         success = await set_command_menu(
             bot, user_id, settings.mini_app_url, await load_language(user_id),
             is_admin=user_id in settings.admin_user_ids, pilot_enabled=settings.pilot_enabled,

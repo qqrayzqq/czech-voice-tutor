@@ -1,7 +1,6 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path as FilePath
 from typing import Annotated
 
@@ -13,6 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
+from czech_tutor.api.beta_routes import router as beta_router
 from czech_tutor.api.dependencies import get_current_user_id, verify_telegram_webhook
 from czech_tutor.api.engagement_routes import router as engagement_router
 from czech_tutor.api.practice_routes import router as practice_router
@@ -25,11 +25,12 @@ from czech_tutor.persistence.connection import (
     create_database_engine,
     create_session_factory,
 )
+from czech_tutor.persistence.users import get_user
+from czech_tutor.telegram.access_handlers import send_approval_notice
 from czech_tutor.telegram.bootstrap import create_dispatcher
 from czech_tutor.telegram.menu import set_command_menu
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
-from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.profile_service import (
     load_profile,
     load_profile_usage,
@@ -73,6 +74,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.recap_service = (
                 dispatcher['recap_service'] if settings.pilot_enabled else None
             )
+            async def beta_notify_admitted(user_id: int) -> None:
+                async with app.state.session_factory() as session:
+                    profile = await get_user(session, user_id)
+                    language = profile.interface_language if profile is not None else "ru"
+                await send_approval_notice(bot, user_id, language)
+
+            app.state.beta_notify_admitted = beta_notify_admitted
             yield
     finally:
         try:
@@ -83,6 +91,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(lifespan=lifespan)
+
+    @app.middleware("http")
+    async def private_beta_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/admin/beta/"):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    app.include_router(beta_router)
     app.include_router(voice_router)
     app.include_router(practice_router)
     app.include_router(translation_router)
@@ -117,10 +134,6 @@ def create_app() -> FastAPI:
             )
         if feedback is None:
             raise HTTPException(404, detail="Reply not found.")
-        await best_effort_event(
-            session_factory, telegram_user_id, "feedback_opened",
-            f"reply:{reply_id}:reply:{datetime.now(UTC).date().isoformat()}", reply_id=reply_id,
-        )
         settings = getattr(request.app.state, "settings", None)
         if getattr(settings, "deepl_api_key", None):
             return feedback.model_copy(update={

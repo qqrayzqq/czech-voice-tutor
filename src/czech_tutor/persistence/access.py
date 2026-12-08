@@ -88,6 +88,7 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
     from sqlalchemy import delete, or_, update
 
     from czech_tutor.persistence.models import (
+        BetaParticipantNote,
         CompactionJob,
         Conversation,
         Message,
@@ -208,6 +209,8 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
         delete(CompactionJob).where(CompactionJob.conversation_id.in_(conversation_ids))
     )
     await session.execute(delete(Conversation).where(Conversation.telegram_user_id == user_id))
+    # Owner free-text notes may refer to erased learning content; audit IDs stay content-free.
+    await session.execute(delete(BetaParticipantNote).where(BetaParticipantNote.user_id == user_id))
     await session.execute(delete(DeleteConfirmation).where(DeleteConfirmation.user_id == user_id))
     await release_request_lease(session, user_id, token)
     return "deleted"

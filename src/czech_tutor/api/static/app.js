@@ -1,6 +1,7 @@
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
 import { initializePilotReport } from './pilot-report.mjs';
+import { bindExplicitDisclosure, createVisibleEventTracker } from './pilot-client.mjs';
 import { renderSourceTranscript } from './feedback-transcript.mjs';
 import { initializeLocalization, setLanguage, getLanguage, t } from './localization.mjs';
 import { initializeMiniApp, initialFeedbackTab, revealMiniApp, buildMiniAppLink } from './mini-app-ui.mjs';
@@ -10,6 +11,7 @@ const byId = id => document.getElementById(id);
 const telegram = initializeMiniApp();
 const urlParams = new URLSearchParams(window.location.search);
 const demo = urlParams.get('demo') === '1';
+const trackOpen = createVisibleEventTracker({ initData: telegram?.initData, demo });
 const tabs = [byId('corrections-tab'), byId('reply-tab')];
 const panels = [byId('corrections-panel'), byId('reply-panel')];
 let pending = false;
@@ -76,6 +78,31 @@ function activateTab(index, focus = false) {
   syncTabHistory(index);
   updateNavigation(index);
   if (focus) tabs[index].focus();
+  recordVisibleTab();
+}
+
+function recordVisibleTab() {
+  if (!currentFeedback || byId('feedback').hidden) return;
+  const index = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+  if (index < 0 || panels[index].hidden) return;
+  const context = { reply_id: currentFeedback.reply_id };
+  void trackOpen('feedback_opened', context);
+  void trackOpen(index === 0 ? 'feedback_tab_opened' : 'answer_tab_opened', context);
+}
+
+function explanationDisclosure(element, label, source) {
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = label;
+  summary.className = 'explanation-label';
+  element.replaceWith(details);
+  details.append(summary, element);
+  bindExplicitDisclosure(details, () => {
+    if (!panels[0].hidden) {
+      void trackOpen('hint_opened', { reply_id: currentFeedback.reply_id, source });
+    }
+  });
+  return details;
 }
 
 function renderFeedback(feedback) {
@@ -105,7 +132,13 @@ function renderFeedback(feedback) {
         translationElements.push({ element, text, source: `correction.${index}.${field}`,
           latinOnly: field === 'explanation' });
       }
-      card.querySelector('.explanation p').lang = feedback.feedback_language || 'ru';
+      const explanation = card.querySelector('.explanation');
+      const paragraph = explanation.querySelector('p');
+      paragraph.lang = feedback.feedback_language || 'ru';
+      const details = explanationDisclosure(paragraph, t('Почему так'), `correction.${index}.explanation`);
+      explanation.querySelector('.explanation-label').remove();
+      // Keep the existing spacing while making reading the explanation explicit.
+      details.querySelector('summary').className = 'explanation-label';
       list.append(card);
     });
   }
@@ -131,8 +164,15 @@ function renderFeedback(feedback) {
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
   byId('note-card').hidden = !showNote;
-  if (showNote) translationElements.push({ element: byId('note-text'), text: feedback.note_ru,
-    source: 'note', latinOnly: true });
+  if (showNote) {
+    translationElements.push({ element: byId('note-text'), text: feedback.note_ru,
+      source: 'note', latinOnly: true });
+    if (byId('note-text').parentElement.tagName !== 'DETAILS') {
+      const label = byId('note-card').querySelector('h2');
+      explanationDisclosure(byId('note-text'), label.textContent, 'note');
+      label.hidden = true;
+    }
+  }
   if (demo || feedback.translation_available) {
     closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo,
       elements: translationElements });
@@ -204,6 +244,7 @@ async function start() {
     byId('main-content').setAttribute('aria-busy', 'false');
     updateNavigation();
     revealMiniApp();
+    recordVisibleTab();
   }
 }
 
@@ -218,6 +259,7 @@ tabs.forEach((tab, index) => {
     activateTab(target, true);
   });
 });
+document.addEventListener('visibilitychange', recordVisibleTab);
 byId('retry-button').addEventListener('click', start);
 byId('demo-badge').hidden = !demo;
 start();

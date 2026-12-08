@@ -23,6 +23,7 @@ from czech_tutor.tutor.usage_policy import BudgetWarning, UsageLimitError
 logger = logging.getLogger(__name__)
 BUDGET_WARNING_SECONDS = 3
 LIMIT_EVENT_SECONDS = 1
+INCIDENT_SECONDS = 0.25
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class RequestGuardActions:
     on_limit: Callable[[int, str], Awaitable[object]] | None = None
     mini_app_url: str | None = None
     claim_feedback: Callable[[int, str], Awaitable[bool]] | None = None
+    on_incident: Callable[[int, str, int | None, str], Awaitable[object]] | None = None
 
     async def language(self, user_id: int, code: str | None = None) -> str:
         fallback = telegram_language(code)
@@ -100,6 +102,24 @@ async def _record_limit(actions: RequestGuardActions, user_id: int, reason: str)
             await actions.on_limit(user_id, reason)
     except Exception:
         logger.warning('Failed to record usage limit event')
+
+
+async def _record_guard_incident(
+    actions: RequestGuardActions, event: Message | CallbackQuery, code: str, request_key: str,
+) -> None:
+    if actions.on_incident is None or event.from_user is None:
+        return
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if (not isinstance(message, Message) or message.chat.type != "private"
+            or message.chat.id != event.from_user.id or message.message_id <= 0):
+        return
+    try:
+        async with asyncio.timeout(INCIDENT_SECONDS):
+            await actions.on_incident(
+                event.from_user.id, code, message.message_id, request_key,
+            )
+    except Exception:
+        logger.warning("Request incident recording unavailable")
 
 
 async def _release(actions: RequestGuardActions, user_id: int, token: str) -> bool:
@@ -195,6 +215,8 @@ class RequestGuardMiddleware(BaseMiddleware):
         try:
             claim = await self.actions.acquire(user.id, user.username, request_key)
         except UsageLimitError as error:
+            if error.reason == "concurrency":
+                await _record_guard_incident(self.actions, event, "busy", request_key)
             locale = await self.actions.language(user.id, user.language_code)
             feedback_requested = await _claim_limit_feedback(
                 self.actions, event, user.id, error.reason,
@@ -204,11 +226,16 @@ class RequestGuardMiddleware(BaseMiddleware):
             await _record_limit(self.actions, user.id, error.reason)
             return outcome("limit")
         except (StorageError, SQLAlchemyError):
+            await _record_guard_incident(self.actions, event, "storage_failed", request_key)
             locale = await self.actions.language(user.id, user.language_code)
             await _notify(event, "request_unavailable", locale)
             return outcome("unavailable")
+        except TimeoutError:
+            await _record_guard_incident(self.actions, event, "timed_out", request_key)
+            raise
         if claim.status != "acquired":
             if claim.status == "busy":
+                await _record_guard_incident(self.actions, event, "busy", request_key)
                 await _notify(event, "request_busy", claim.interface_language)
             elif isinstance(event, CallbackQuery):
                 try:
@@ -223,6 +250,8 @@ class RequestGuardMiddleware(BaseMiddleware):
                 async with deadline:
                     return await handler(event, data)
             except UsageLimitError as error:
+                if error.reason == "concurrency":
+                    await _record_guard_incident(self.actions, event, "busy", request_key)
                 feedback_requested = await _claim_limit_feedback(
                     self.actions, event, user.id, error.reason,
                 )
@@ -232,12 +261,14 @@ class RequestGuardMiddleware(BaseMiddleware):
                 await _record_limit(self.actions, user.id, error.reason)
                 return outcome("limit")
             except SQLAlchemyError:
+                await _record_guard_incident(self.actions, event, 'storage_failed', request_key)
                 logger.warning('Usage storage is unavailable')
                 await _notify(event, 'request_unavailable', claim.interface_language)
                 return outcome("unavailable")
             except TimeoutError:
                 if not deadline.expired():
                     raise
+                await _record_guard_incident(self.actions, event, "timed_out", request_key)
                 logger.warning("Request processing deadline exceeded")
                 await _notify(event, "request_timeout", claim.interface_language)
                 return outcome("unavailable")

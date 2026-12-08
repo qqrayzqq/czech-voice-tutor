@@ -1,5 +1,6 @@
 """Authenticated reminder settings and a secret-protected hosted scheduler endpoint."""
 
+import asyncio
 import logging
 from secrets import compare_digest
 from typing import Annotated
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id
+from czech_tutor.tutor.beta_admin import prune_incidents
 from czech_tutor.tutor.reminder_schemas import (
     ReminderSettings,
     SnoozeReminders,
@@ -129,7 +131,15 @@ async def scheduled_run(request: Request, response: Response) -> dict[str, int]:
         return user_id in (settings.allowed_user_ids | settings.admin_user_ids)
 
     try:
-        return await run_reminders(sessions, bot, is_allowed=allowed, usage_guard=guard)
+        result = await run_reminders(sessions, bot, is_allowed=allowed, usage_guard=guard)
     except SQLAlchemyError:
         logger.warning("Failed to start scheduled reminders")
         raise _unavailable() from None
+
+    try:
+        async with asyncio.timeout(1):
+            await prune_incidents(sessions)
+    except Exception:
+        # Diagnostics retention must not change reminder delivery outcomes.
+        logger.warning("Failed to prune beta incident history")
+    return result

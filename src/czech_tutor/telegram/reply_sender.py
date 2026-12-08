@@ -11,6 +11,7 @@ from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.general_feedback import feedback_keyboard, feedback_text
 from czech_tutor.telegram.keyboards import build_feedback_keyboard
 from czech_tutor.telegram.usage_handlers import limit_text
+from czech_tutor.tutor.beta_observability import SessionFactory, record_incident
 from czech_tutor.tutor.errors import StorageError, TTSError
 from czech_tutor.tutor.feedback_notice import notice_text
 from czech_tutor.tutor.schemas import ReplyToSend
@@ -54,6 +55,7 @@ async def _send_notice(
     answer: ReplyToSend,
     mini_app_url: str | None,
     actions: NoticeActions | None,
+    observability_factory: SessionFactory | None = None,
 ) -> None:
     text = notice_text(answer)
     if actions is None or text is None:
@@ -81,6 +83,8 @@ async def _send_notice(
     except Exception:
         # The reserved attempt remains sending if Telegram's result is uncertain.
         # Continue with the main reply; recovery must not duplicate this notice.
+        await record_incident(observability_factory, user_id, "delivery", "notice_unknown",
+                              reply_id=answer.reply_id)
         logger.warning("Feedback notice delivery incomplete: reply_id=%s", answer.reply_id)
 
 
@@ -121,6 +125,7 @@ async def _prepare_audio(
     speech: SpeechActions,
     notices: NoticeActions | None,
     refresh_action: Callable[[], None],
+    observability_factory: SessionFactory | None = None,
 ) -> tuple[SpeechAudio | TextReply | None, bool]:
     """Overlap notices only after a new committed synthesis reservation; always join them."""
     notice_task: asyncio.Task[None] | None = None
@@ -128,7 +133,9 @@ async def _prepare_audio(
 
     async def notice_and_resume_status() -> None:
         try:
-            await _send_notice(message, user_id, answer, mini_app_url, notices)
+            await _send_notice(
+                message, user_id, answer, mini_app_url, notices, observability_factory,
+            )
         finally:
             refresh_action()
 
@@ -145,7 +152,12 @@ async def _prepare_audio(
                 audio = await speech.prepare_with_notice(user_id, answer.reply_id, on_reserved)
             else:
                 audio = await speech.prepare(user_id, answer.reply_id)
-        except (TTSError, StorageError):
+        except (TTSError, StorageError) as error:
+            await record_incident(
+                observability_factory, user_id, "speech",
+                "synthesis_failed" if isinstance(error, TTSError) else "storage_failed",
+                outcome="fallback_text", reply_id=answer.reply_id,
+            )
             logger.warning(
                 "Speech unavailable; delivering saved text: reply_id=%s", answer.reply_id
             )
@@ -175,11 +187,13 @@ async def send_tutor_reply(
     mini_app_url: str | None,
     speech: SpeechActions | None = None,
     notices: NoticeActions | None = None,
+    observability_factory: SessionFactory | None = None,
 ) -> Message | DeliveryReceipt | None:
     if not await _may_deliver(notices, user_id, answer.reply_id):
         return None
     audio: SpeechAudio | TextReply | None = TextReply()
     voice_sent = False
+    main_send_started = False
     try:
         notice_started = False
         uncertainty_only = (answer.has_uncertain_speech
@@ -190,7 +204,8 @@ async def send_tutor_reply(
                 if not await _may_deliver(notices, user_id, answer.reply_id):
                     return None
                 audio, notice_started = await _prepare_audio(
-                    message, user_id, answer, mini_app_url, speech, notices, refresh_action
+                    message, user_id, answer, mini_app_url, speech, notices, refresh_action,
+                    observability_factory,
                 )
         if audio is None:
             return None
@@ -198,11 +213,15 @@ async def send_tutor_reply(
             return None
         if isinstance(audio, TextReply):
             if not notice_started:
-                await _send_notice(message, user_id, answer, mini_app_url, notices)
+                await _send_notice(
+                    message, user_id, answer, mini_app_url, notices, observability_factory,
+                )
             text = answer.reply_cs
             if uncertainty_only:
                 text += "\n\n" + uncertainty_notice(answer.interface_language)
             if audio.reason is not None:
+                await record_incident(observability_factory, user_id, "speech", "quota_fallback",
+                                      outcome="fallback_text", reply_id=answer.reply_id)
                 try:
                     locale = answer.interface_language
                     text_notice = limit_text(UsageLimitError(audio.reason), locale)
@@ -226,6 +245,7 @@ async def send_tutor_reply(
                     logger.warning('Failed to send speech fallback notice')
             if not await _may_deliver(notices, user_id, answer.reply_id):
                 return None
+            main_send_started = True
             sent = await message.answer(
                 text,
                 parse_mode=None,
@@ -254,12 +274,15 @@ async def send_tutor_reply(
             )
         assert speech is not None
         if not notice_started:
-            await _send_notice(message, user_id, answer, mini_app_url, notices)
+            await _send_notice(
+                message, user_id, answer, mini_app_url, notices, observability_factory,
+            )
         if not audio.file_id and not audio.mp3:
             raise TTSError("Saved audio is empty.")
         async with chat_action(message.bot, message.chat.id, action="upload_voice"):
             if not await _may_deliver(notices, user_id, answer.reply_id):
                 return None
+            main_send_started = True
             sent = await message.answer_voice(
                 voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
                 **({"caption": uncertainty_notice(answer.interface_language), "parse_mode": None}
@@ -288,8 +311,16 @@ async def send_tutor_reply(
                 )
             except StorageError:
                 # Do not resend an already sent Telegram message to repair a DB write.
+                await record_incident(observability_factory, user_id, "delivery",
+                                      "speech_receipt_unknown", reply_id=answer.reply_id,
+                                      telegram_message_id=sent.message_id)
                 logger.warning("Speech delivery recording failed: reply_id=%s", answer.reply_id)
         return sent
+    except Exception:
+        if main_send_started and not voice_sent:
+            await record_incident(observability_factory, user_id, "delivery", "send_unknown",
+                                  reply_id=answer.reply_id)
+        raise
     finally:
         if isinstance(audio, SpeechAudio) and audio.token and not voice_sent and speech is not None:
             await _release_claim(speech, user_id, answer.reply_id, audio.token)

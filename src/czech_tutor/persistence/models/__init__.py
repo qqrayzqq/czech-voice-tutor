@@ -7,6 +7,13 @@ from czech_tutor.persistence.models.access import (
     DeletedInput,
 )
 from czech_tutor.persistence.models.base import Base
+from czech_tutor.persistence.models.beta import (
+    BetaAdminAction,
+    BetaIncident,
+    BetaParticipantNote,
+    BetaReportReview,
+    BetaTrackingState,
+)
 from czech_tutor.persistence.models.compaction_job import CompactionJob
 from czech_tutor.persistence.models.conversation import Conversation
 from czech_tutor.persistence.models.correction import MessageCorrection
@@ -37,6 +44,11 @@ from czech_tutor.persistence.models.user import User
 from czech_tutor.persistence.models.voice_job import VoiceEditInput, VoiceJob
 
 __all__ = [
+    "BetaAdminAction",
+    "BetaIncident",
+    "BetaParticipantNote",
+    "BetaReportReview",
+    "BetaTrackingState",
     "GeneralFeedback",
     "GeneralFeedbackPrompt",
     "LearnerReport",

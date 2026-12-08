@@ -99,6 +99,13 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .explanation { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding-top: 17px; margin-top: 17px; border-top: 1px solid var(--line); }
 .explanation-label { color: var(--muted); font-size: 11px; padding-top: 2px; }
 .explanation p { font-size: 13px; line-height: 1.75; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.explanation > details { grid-column: 1 / -1; min-width: 0; }
+.explanation summary, .note-card summary { min-height: 44px; cursor: pointer; display: list-item; padding: 11px 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.explanation summary::marker, .note-card summary::marker { color: var(--green); }
+.explanation details[open] p { padding-top: 8px; }
+.explanation summary:focus-visible, .note-card summary:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+.note-card > div { min-width: 0; flex: 1; }
+
 .review-note { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 11px; line-height: 1.7; margin: 18px 5px 0; }
 .review-note .icon { width: 14px; height: 14px; margin-top: 2px; }
 .reply-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 27px; }
