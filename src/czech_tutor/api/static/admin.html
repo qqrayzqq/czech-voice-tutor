@@ -22,14 +22,16 @@
     </header>
     <div class="br-shell">
       <aside class="br-side">
-        <nav aria-label="Разделы бета-панели">
-          <button type="button" class="br-nav" data-page="overview" aria-current="page"><svg aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Обзор</span></button>
-          <button type="button" class="br-nav" data-page="users"><svg aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Участники</span><b class="br-count" id="br-pending-count">—</b></button>
-          <button type="button" class="br-nav" data-page="issues"><svg aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Обращения</span><b class="br-count" id="br-report-count">—</b></button>
-          <button type="button" class="br-nav" data-page="costs"><svg aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg><span>Расходы</span></button>
-          <button type="button" class="br-nav" data-page="system"><svg aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Система</span></button>
-        </nav>
-        <p class="br-side-foot">Рабочая очередь беты.<br>Данные доступны только вам.</p>
+        <div class="br-side-inner">
+          <nav aria-label="Разделы бета-панели">
+            <button type="button" class="br-nav" data-page="overview" aria-current="page"><svg aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Обзор</span></button>
+            <button type="button" class="br-nav" data-page="users"><svg aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Участники</span><b class="br-count" id="br-pending-count">—</b></button>
+            <button type="button" class="br-nav" data-page="issues"><svg aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Обращения</span><b class="br-count" id="br-report-count">—</b></button>
+            <button type="button" class="br-nav" data-page="costs"><svg aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg><span>Расходы</span></button>
+            <button type="button" class="br-nav" data-page="system"><svg aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Система</span></button>
+          </nav>
+          <p class="br-side-foot">Рабочая очередь беты.<br>Данные доступны только вам.</p>
+        </div>
       </aside>
       <main class="br-main" id="br-main">
         <div id="br-sync" class="br-sync" role="status" aria-live="polite">Подключаем панель…</div>
