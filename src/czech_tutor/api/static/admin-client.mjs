@@ -2,7 +2,7 @@
 export class AdminError extends Error {
   constructor(code, ambiguous = false) { super(`Admin request: ${code}`); this.name = 'AdminError'; this.code = code; this.ambiguous = ambiguous; }
 }
-export const STAT_LABELS = Object.freeze({ incoming_text:'Входящие текстовые', incoming_voice:'Входящие голосовые', incoming_messages:'Всего входящих', assistant_replies:'Доставлено ответов', speech_generated:'Озвучек создано', speech_delivered:'Озвучек доставлено', feedback_opened:'Открыт разбор', answer_tab_opened:'Открыта вкладка ответа', feedback_tab_opened:'Открыта вкладка разбора', hint_opened:'Прежние раскрытия пояснений', practice_finished:'Завершено практик', summary_opened:'Открыты итоги', summary_details_opened:'Открыты подробности итогов', translation_requested:'Запрошено переводов', reminder_opened:'Открыто напоминаний' });
+export const STAT_LABELS = Object.freeze({ incoming_text:'Входящие текстовые', incoming_voice:'Входящие голосовые', incoming_messages:'Всего входящих', assistant_replies:'Доставлено ответов', speech_generated:'Озвучек создано', speech_delivered:'Озвучек доставлено', feedback_opened:'Открыт разбор с ошибками', answer_tab_opened:'Открыта вкладка ответа', feedback_tab_opened:'Открыта вкладка разбора', hint_opened:'Прежние раскрытия пояснений', practice_finished:'Завершено практик', summary_opened:'Открыты итоги', summary_details_opened:'Открыты подробности итогов', translation_requested:'Запрошено переводов', reminder_opened:'Открыто напоминаний' });
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const id = value => Number.isSafeInteger(value) && value > 0;

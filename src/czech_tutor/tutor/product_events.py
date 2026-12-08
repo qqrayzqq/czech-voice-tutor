@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from czech_tutor.persistence.beta import feedback_error_reply_exists
 from czech_tutor.persistence.models import Conversation, Message, User
 from czech_tutor.persistence.models.engagement import ProductEvent
 
@@ -111,7 +112,15 @@ async def record_product_event(
     ).scalar_one_or_none()
     if owner is None:
         return False
-    if reply_id is not None and not await owned_delivered_reply(session, user_id, reply_id):
+    if name == "feedback_tab_opened":
+        if reply_id is None:
+            return False
+        eligible = (await session.execute(
+            select(feedback_error_reply_exists(user_id, reply_id))
+        )).scalar_one()
+        if not eligible:
+            return False
+    elif reply_id is not None and not await owned_delivered_reply(session, user_id, reply_id):
         return False
     result = await session.execute(
         insert(ProductEvent)

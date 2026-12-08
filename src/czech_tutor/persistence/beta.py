@@ -18,6 +18,7 @@ from czech_tutor.persistence.models import (
     GeneralFeedback,
     LearnerReport,
     Message,
+    MessageCorrection,
     ProductEvent,
     ReplyAudio,
     UsageAccount,
@@ -63,6 +64,8 @@ EVENT_COUNTERS = {
         "assistant_replies",
         "speech_generated",
         "speech_delivered",
+        "feedback_opened",
+        "feedback_tab_opened",
     )
 } | {"text_received": "incoming_text", "voice_received": "incoming_voice"}
 
@@ -103,6 +106,50 @@ def report_snapshot(report: LearnerReport, review: BetaReportReview | None = Non
         "version": review.version if review else 0,
         "updated_at": iso(review.updated_at) if review else None,
     }
+
+
+def feedback_error_reply_exists(user_id, reply_id):
+    """Strict error-tab eligibility as SQL metadata only, for intake and old-row projection."""
+    reply, source = aliased(Message), aliased(Message)
+    has_error = (
+        select(MessageCorrection.id)
+        .where(
+            MessageCorrection.message_id == source.id,
+            MessageCorrection.kind == "error",
+        )
+        .exists()
+    )
+    return (
+        select(reply.id)
+        .select_from(reply)
+        .join(
+            Conversation,
+            Conversation.id == reply.conversation_id,
+        )
+        .join(
+            source,
+            and_(
+                source.id == reply.reply_to_message_id,
+                source.conversation_id == reply.conversation_id,
+            ),
+        )
+        .where(
+            Conversation.telegram_user_id == user_id,
+            reply.id == reply_id,
+            reply.role == "assistant",
+            reply.telegram_chat_id == user_id,
+            reply.telegram_message_id > 0,
+            reply.feedback_status == "evaluated",
+            source.role == "user",
+            source.telegram_chat_id == user_id,
+            source.telegram_message_id > 0,
+            source.text != "",
+            ~func.ltrim(source.text).like("/%"),
+            source.feedback_status != "superseded",
+            has_error,
+        )
+        .exists()
+    )
 
 
 def real_input(source):
@@ -175,6 +222,25 @@ async def stats_for(
     for user_id, name, count in rows:
         if name in EVENT_COUNTERS:
             stats[user_id][EVENT_COUNTERS[name]] = count
+    # Legacy feedback_opened mixed the answer page with error feedback. Only a genuine
+    # visible error tab qualifies, including when projecting pre-existing event rows.
+    error_opens = (
+        await session.execute(
+            select(
+                ProductEvent.user_id,
+                func.count(),
+            )
+            .where(
+                *event_filter,
+                ProductEvent.name == "feedback_tab_opened",
+                feedback_error_reply_exists(ProductEvent.user_id, ProductEvent.reply_id),
+            )
+            .group_by(ProductEvent.user_id)
+        )
+    ).all()
+    for user_id, count in error_opens:
+        stats[user_id]["feedback_opened"] = count
+        stats[user_id]["feedback_tab_opened"] = count
     practice = practice_query()
     conditions = [
         practice.c.user_id.in_(user_ids),

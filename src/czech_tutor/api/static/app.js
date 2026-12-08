@@ -86,8 +86,11 @@ function recordVisibleTab() {
   const index = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
   if (index < 0 || panels[index].hidden) return;
   const context = { reply_id: currentFeedback.reply_id };
-  void trackOpen('feedback_opened', context);
-  void trackOpen(index === 0 ? 'feedback_tab_opened' : 'answer_tab_opened', context);
+  if (index === 1) {
+    void trackOpen('answer_tab_opened', context);
+  } else if (feedbackPresentation(currentFeedback).errors.length) {
+    void trackOpen('feedback_tab_opened', context);
+  }
 }
 
 function renderFeedback(feedback) {
