@@ -32,7 +32,8 @@ export async function pilotRequest(path, initData, {
 export function createVisibleEventTracker({ initData, demo = false,
   isVisible = () => !globalThis.document?.hidden
     && !Object.hasOwn(globalThis.document?.documentElement?.dataset || {}, 'uiPending'),
-  day = () => new Date().toISOString().slice(0, 10), request = pilotRequest,
+  day = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()), request = pilotRequest,
 } = {}) {
   const recorded = new Set();
   return async (name, context) => {

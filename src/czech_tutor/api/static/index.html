@@ -102,13 +102,14 @@
           <summary>Сообщить о проблеме</summary>
           <div class="pilot-body">
             <form id="pilot-report-form">
+              <p id="pilot-report-context" class="pilot-note"></p>
               <label>Что пошло не так?<select name="kind">
-                <option value="correction">Спорное исправление</option><option value="hint">Непонятная подсказка</option>
+                <option value="answer">Проблема с ответом бота</option><option value="correction">Спорное исправление</option><option value="hint">Непонятная подсказка</option>
                 <option value="translation">Проблема с переводом</option><option value="voice">Проблема с голосом</option>
                 <option value="interface">Неудобство интерфейса</option>
               </select></label>
               <label>Комментарий. Необязательно.<textarea name="comment" maxlength="1000" rows="3"></textarea></label>
-              <p class="pilot-note">Нужный ответ прикрепится автоматически. Обращение увидит автор проекта.</p>
+              <p class="pilot-note">Нужный ответ и вкладка прикрепятся автоматически. Автор увидит обращение, связанную реплику и разбор.</p>
               <div class="pilot-actions"><button type="submit">Отправить сообщение</button></div>
               <p id="pilot-report-status" class="pilot-status" role="status" aria-live="polite"></p>
             </form>

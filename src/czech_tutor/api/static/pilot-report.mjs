@@ -8,10 +8,10 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
   const form = document.getElementById('pilot-report-form');
   const status = document.getElementById('pilot-report-status');
   const submit = form.querySelector('button[type="submit"]');
-  const defaultKind = form.elements.kind.value;
-  const newState = () => ({ open: false, kind: defaultKind, comment: '', pending: null,
+  const defaultKind = origin => origin === 'reply' ? 'answer' : 'correction';
+  const newState = origin => ({ open: false, kind: defaultKind(origin), comment: '', pending: null,
     sending: false, success: false, message: '', error: false });
-  const states = { corrections: newState(), reply: newState() };
+  const states = { corrections: newState('corrections'), reply: newState('reply') };
   let view = 'corrections';
 
   const success = document.createElement('div');
@@ -41,6 +41,8 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
   }
   function render() {
     const state = states[view];
+    const context = document.getElementById('pilot-report-context');
+    if (context) context.textContent = t(view === 'reply' ? 'Обращение о тексте этого ответа' : 'Обращение о разборе этого ответа');
     details.open = state.open;
     form.elements.kind.value = state.kind;
     form.elements.comment.value = state.comment;
@@ -56,7 +58,7 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
     again.textContent = t('Отправить ещё');
   }
   again.onclick = () => {
-    Object.assign(states[view], newState(), { open: true });
+    Object.assign(states[view], newState(view), { open: true });
     render();
     form.elements.kind.focus();
   };
@@ -69,7 +71,7 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
     const state = states[origin];
     if (state.sending || state.success || !form.reportValidity()) return;
     rememberDraft();
-    const value = { kind: state.kind, comment: state.comment.trim() };
+    const value = { kind: state.kind, comment: state.comment.trim(), origin_view: origin };
     const signature = JSON.stringify(value);
     if (!state.pending || state.pending.signature !== signature) state.pending = {
       signature, body: { ...value, request_id: crypto.randomUUID() },
@@ -81,7 +83,7 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
         method: 'POST', body: state.pending.body,
       });
       if (demo) state.message = 'В демо отзыв не отправлен.';
-      else Object.assign(state, { kind: defaultKind, comment: '', pending: null, success: true, message: '' });
+      else Object.assign(state, { kind: defaultKind(origin), comment: '', pending: null, success: true, message: '' });
     } catch (error) {
       state.error = true;
       state.message = error.code === 'unauthorized'

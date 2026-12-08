@@ -1,8 +1,9 @@
 """Small, deduplicated pilot counters; never store conversation text here."""
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
@@ -32,6 +33,7 @@ EventName = Literal[
     "summary_details_opened",
 ]
 EVENT_NAMES = frozenset(EventName.__args__)
+_PRAGUE = ZoneInfo("Europe/Prague")
 _KEY = re.compile(r"[a-zA-Z0-9:_.-]{1,128}\Z")
 
 
@@ -137,6 +139,49 @@ async def record_product_event(
     return result.scalar_one_or_none() is not None
 
 
+async def _record_daily_client_event(
+    session: AsyncSession,
+    user_id: int,
+    name: EventName,
+    prefix: str,
+    now: datetime,
+    *,
+    reply_id: int | None = None,
+) -> bool:
+    """Use a Prague day identity and recognize immutable legacy UTC identities."""
+    day = now.astimezone(_PRAGUE).date()
+    start = datetime.combine(day, time.min, tzinfo=_PRAGUE).astimezone(UTC)
+    end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=_PRAGUE).astimezone(UTC)
+    key = f"{prefix}:prague:{day.isoformat()}"
+    # A Prague day crosses at most two UTC dates, including on 23/25-hour DST days.
+    # Exact keys preserve source/session boundaries; timestamps decide legacy day membership.
+    compatible_keys = {
+        key,
+        f"{prefix}:{start.date().isoformat()}",
+        f"{prefix}:{(end - timedelta(microseconds=1)).date().isoformat()}",
+    }
+    recorded = (
+        await session.execute(
+            select(ProductEvent.id)
+            .where(
+                ProductEvent.user_id == user_id,
+                ProductEvent.name == name,
+                ProductEvent.reply_id == reply_id
+                if reply_id is not None
+                else ProductEvent.reply_id.is_(None),
+                ProductEvent.key.in_(compatible_keys),
+                ProductEvent.created_at >= start,
+                ProductEvent.created_at < end,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if recorded is not None:
+        return False
+    # Concurrent current writers converge on this canonical unique identity.
+    return await record_product_event(session, user_id, name, key, reply_id=reply_id, now=now)
+
+
 async def record_client_event(
     session: AsyncSession,
     user_id: int,
@@ -168,9 +213,12 @@ async def record_client_event(
             ))).scalar_one_or_none() is not None
         if not has_content:
             return False
-        return await record_product_event(
-            session, user_id, command.name,
-            f"session:{saved.id}:{now.date().isoformat()}", now=now,
+        return await _record_daily_client_event(
+            session,
+            user_id,
+            command.name,
+            f"session:{saved.id}",
+            now,
         )
     if command.name == "reminder_opened":
         from czech_tutor.persistence.models.reminder import ReminderDelivery
@@ -197,9 +245,13 @@ async def record_client_event(
         feedback = await load_reply_feedback(session, command.reply_id, user_id)
         if feedback is None or not translation_texts(feedback).get(command.source, "").strip():
             return False
-    key = f"reply:{command.reply_id}:{command.source}:{now.date().isoformat()}"
-    return await record_product_event(
-        session, user_id, command.name, key, reply_id=command.reply_id, now=now
+    return await _record_daily_client_event(
+        session,
+        user_id,
+        command.name,
+        f"reply:{command.reply_id}:{command.source}",
+        now,
+        reply_id=command.reply_id,
     )
 
 

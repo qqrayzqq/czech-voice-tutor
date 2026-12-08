@@ -1,5 +1,5 @@
-import { loadDashboard, loadParticipant, saveNote, saveReport, changeAccess, STAT_LABELS } from './admin-client.mjs';
-import { ACCESS_LABELS, REVIEW_LABELS, escapeHTML as esc, createDraft, filterParticipants, createDiagnostic, choiceMarkup, mountChoice, reportKindLabel, incidentCategoryLabel, incidentPresentation, participantName, createBetaSummary } from './admin-controls.mjs';
+import { loadDashboard, loadParticipant, loadReportContext, saveNote, saveReport, changeAccess, STAT_LABELS } from './admin-client.mjs';
+import { ACCESS_LABELS, REVIEW_LABELS, escapeHTML as esc, createDraft, filterParticipants, createDiagnostic, choiceMarkup, mountChoice, reportKindLabel, reportOriginLabel, incidentCategoryLabel, incidentPresentation, participantName, createBetaSummary } from './admin-controls.mjs';
 const rangeOptions=[{value:'1',label:'Сегодня'},{value:'7',label:'7 дней'},{value:'30',label:'30 дней'}];
 const filterOptions=[{value:'all',label:'Все участники'},{value:'approved',label:'Допущенные'},{value:'idle',label:'Без практики 3 дня'},{value:'revoked',label:'Доступ отозван'},{value:'trusted',label:'Доверенный доступ'}];
 const reviewOptions=Object.entries(REVIEW_LABELS).map(([value,label])=>({value,label}));
@@ -32,7 +32,7 @@ export function createAdminState(query='') {
   const params=new URLSearchParams(query);
   const user=params.get('participant'); const validUser=/^[1-9]\d{0,15}$/.test(user||'')&&Number.isSafeInteger(Number(user));
   const users=params.get('view')==='participants';
-  return {page:users?'users':'overview',user:users&&validUser?Number(user):null,issue:null,event:null,sub:'reports',filter:users&&params.get('filter')==='pending'?'pending':'all',search:'',issueFilter:'all',incidentFilter:'all',days:7,data:null,detail:null,detailError:null,detailLoading:false,error:null,fatal:null,refreshing:false,stale:false,loadedAt:0,writing:false,confirm:null,accessPending:null,noteDrafts:new Map(),reportDrafts:new Map(),uncertainNotes:new Set(),uncertainReports:new Set(),diagnosticComment:false,summaryComments:false};
+  return {reportContext:null,contextLoading:false,contextError:null,page:users?'users':'overview',user:users&&validUser?Number(user):null,issue:null,event:null,sub:'reports',filter:users&&params.get('filter')==='pending'?'pending':'all',search:'',issueFilter:'all',incidentFilter:'all',days:7,data:null,detail:null,detailError:null,detailLoading:false,error:null,fatal:null,refreshing:false,stale:false,loadedAt:0,writing:false,confirm:null,accessPending:null,noteDrafts:new Map(),reportDrafts:new Map(),uncertainNotes:new Set(),uncertainReports:new Set(),diagnosticComment:false,summaryComments:false};
 }
 function overview(s) {
   const d=s.data,o=d.overview;
@@ -80,7 +80,7 @@ function userDetail(s) {
     `<section class="br-section"><h2>Обращения участника</h2>${bounded(p,'reports')}${reportRows(s,p.reports)}</section><section class="br-section"><h2>Отзывы участника</h2>${bounded(p,'feedback')}${feedbackRows(s,p.feedback)}</section><section class="br-section"><h2>История событий</h2>${p.timeline_truncated?'<p class="br-warning">История событий ограничена последними записями.</p>':''}${p.timeline.length?`<ul class="br-timeline">${p.timeline.map(row=>`<li><time>${esc(date(row.created_at))}</time>${esc(eventLabels[row.name]||row.name)}${row.reply_id?` · ответ ${esc(row.reply_id)}`:''}${row.job_id?` · задание ${esc(row.job_id)}`:''}</li>`).join('')}</ul>`:empty('Событий за выбранный период нет.')}<p class="br-note">Новые типы событий доступны с начала отслеживания, прежние могут быть старше. Полные диалоги и аудио не загружаются.</p></section>`;
 }
 function reportRows(s,rows) {
-  return rows.length?rows.map(row=>`<article class="br-review"><div class="br-section-head"><div class="br-inline">${pill(REVIEW_LABELS[row.status],row.status==='new'?'warn':row.status==='done'?'neutral':'')}<span class="br-muted">№${row.id} · ${esc(reportKindLabel(row.kind))}</span></div><span class="br-muted">${esc(date(row.created_at))}</span></div><h3>${esc(name(person(s,row.user_id)))}</h3><p>${esc(row.comment||'Без комментария')}</p>${button('Разобрать обращение',`data-issue="${row.id}"`,'flat')}</article>`).join(''):empty('Обращений в этом списке нет.');
+  return rows.length?rows.map(row=>`<article class="br-review"><div class="br-section-head"><div class="br-inline">${pill(REVIEW_LABELS[row.status],row.status==='new'?'warn':row.status==='done'?'neutral':'')}<span class="br-muted">№${row.id} · ${esc(reportKindLabel(row.kind))}</span></div><span class="br-muted">${esc(date(row.created_at))}</span></div><h3>${esc(name(person(s,row.user_id)))}</h3><p>${esc(row.comment||'Без комментария')}</p><p class="br-note">Ответ №${esc(row.reply_id??'не указан')} · Вкладка: ${esc(reportOriginLabel(row.origin_view))}</p>${button('Разобрать обращение',`data-issue="${row.id}"`,'flat')}</article>`).join(''):empty('Обращений в этом списке нет.');
 }
 function feedbackRows(s,rows) {
   return rows.length?rows.map(row=>`<article class="br-review"><div class="br-inline">${pill(/^[1-5]$/.test(row.value)?`${row.value} из 5`:`Оценка ответа: ${row.value}`,'neutral')}<b>${esc(name(person(s,row.user_id)))}</b><span class="br-muted">${esc(date(row.created_at))}</span></div><p>${esc(row.comment||'Без комментария')}</p>${button('Карточка участника',`data-user="${row.user_id}"`,'flat')}</article>`).join(''):empty('Отзывов пока нет.');
@@ -94,13 +94,24 @@ function reportById(s,id) { return s.data?.reports.find(row=>row.id===id)||s.det
 function diagnosticSection(s,kind,id) {
   return `<section class="br-diagnostic"><h3>Диагностика этого случая</h3><p class="br-note br-gap">Файл JSON сохранится только на ваше устройство: категория, идентификаторы и состояние. Его можно передать для расследования вручную. Диалоги, аудио и данные авторизации не включаются.</p><label class="br-check"><input type="checkbox" id="br-include-comment" ${s.diagnosticComment?'checked':''}><span>Включить явный комментарий из связанного обращения для расследования</span></label>${button('Скачать JSON этого случая',`data-export="${kind}" data-id="${id}"`)}</section>`;
 }
+function linkedReportContext(s,row) {
+  const context=s.reportContext?.report_id===row.id && s.reportContext.user_id===row.user_id && s.reportContext.reply_id===row.reply_id?s.reportContext:null;
+  const title='<h3>Связанный ответ и разбор</h3>';
+  if(s.contextLoading)return `<section class="br-box">${title}<p class="br-note br-gap" role="status">Загружаем этот случай…</p></section>`;
+  const error=s.contextError?`<p class="br-warning">${s.contextError==='not-found'?'Связанный ответ больше недоступен. История могла быть удалена.':'Не удалось загрузить связанный ответ. Попробуйте ещё раз.'}</p>`:'';
+  if(!context)return `<section class="br-box">${title}<p class="br-note br-gap">По запросу покажем реплику участника, ответ бота и сохранённый разбор только этого обращения. Эти тексты не входят в JSON-выгрузки.</p>${error}<div class="br-gap">${button('Показать связанный ответ и разбор','data-do="load-report-context"')}</div></section>`;
+  const textBlock=(label,value)=>value?`<div class="br-gap"><strong>${esc(label)}</strong><p class="br-feedback-comment">${esc(value)}</p></div>`:'';
+  const status=({evaluated:'Оценён',not_evaluated:'Без оценки',clarification:'Уточнение',superseded:'Оценка отозвана'})[context.feedback_status];
+  return `<section class="br-box">${title}<p class="br-note br-gap">Ответ №${context.reply_id} · ${esc(status)}. Только этот случай; тексты не включаются в экспорт.</p>${context.truncated?'<p class="br-warning">Длинные фрагменты сокращены. Показан не весь текст.</p>':''}${textBlock('Реплика участника',context.source_text)}${textBlock('Ответ бота',context.reply_cs)}${textBlock('Общее пояснение',context.note_ru)}${context.corrections.map(item=>`<div class="br-review"><strong>${item.kind==='advice'?'Совет':'Исправление'}</strong>${textBlock('Было',item.original)}${textBlock('Стало',item.corrected)}${textBlock('Почему',item.explanation_ru)}</div>`).join('')}<div class="br-gap">${button('Скрыть тексты этого случая','data-do="hide-report-context"','flat')}</div></section>`;
+}
 function issueDetail(s) {
   const row=reportById(s,s.issue);
   if(!row) return heading('Обращение недоступно','Оно могло не войти в последние 100 записей. Откройте карточку участника.')+button('К обращениям','data-do="back-issues"');
   const draft=reportDraft(s,row),value=JSON.parse(draft.text),busy=disabled(s);
   const incidents=[...s.data.incidents,...(s.detail?.incidents||[])].filter(item=>item.user_id===row.user_id&&row.reply_id!==null&&item.reply_id===row.reply_id);
   return `<div class="br-back">${button('К обращениям','data-do="back-issues"','flat')}</div>`+heading(`Обращение №${row.id}`,`${reportKindLabel(row.kind)} · ${date(row.created_at)}`,pill(REVIEW_LABELS[row.status],row.status==='new'?'warn':''))+
-    `<section class="br-box"><div class="br-section-head"><h3>Комментарий участника</h3>${button(name(person(s,row.user_id)),`data-user="${row.user_id}"`,'flat')}</div><p class="br-feedback-comment">${esc(row.comment||'Без комментария')}</p><p class="br-note br-gap">Связанный ответ: ${row.reply_id??'не указан'}. Исходный комментарий остаётся неизменным.</p></section>`+
+    `<section class="br-box"><div class="br-section-head"><h3>Комментарий участника</h3>${button(name(person(s,row.user_id)),`data-user="${row.user_id}"`,'flat')}</div><p class="br-feedback-comment">${esc(row.comment||'Без комментария')}</p><p class="br-note br-gap">Связанный ответ: ${row.reply_id??'не указан'}. Вкладка: ${esc(reportOriginLabel(row.origin_view))}. Исходный комментарий остаётся неизменным.</p></section>`+
+    linkedReportContext(s,row)+
     `<section class="br-box"><h3>Разбор владельца</h3>${choiceMarkup('br-review-status','Статус',reviewOptions,value.status,s.writing)}<label class="br-gap">Внутренняя заметка<textarea id="br-issue-note" maxlength="2000" ${s.writing?'disabled':''}>${esc(value.note)}</textarea></label>${draftConflict(draft,'report')}${s.uncertainReports.has(row.id)?'<p class="br-warning">Сохранение не подтверждено. Нажмите «Обновить», чтобы сверить версию. Ваш черновик сохранён.</p>':''}<div class="br-inline br-gap">${button('Сохранить изменения',`data-do="save-report" ${busy||draft.conflict||s.uncertainReports.has(row.id)?'disabled':''}`,'primary')}${button('Удалить внутреннюю заметку',`data-do="clear-report-note" ${busy?'disabled':''}`)}</div><p class="br-note br-gap">Статус «Закрыто» отмечает решение владельца; он не доказывает исправление автоматически.</p></section>`+
     `<section class="br-box"><h3>Связанные технические события</h3>${incidents.length?incidents.map(item=>task(incidentPresentation(item).title,incidentPresentation(item).category,`data-event="${item.id}"`,'Подробности')).join(''):empty('В загруженной ленте связанных событий нет. Отсутствие ошибки не доказывает правильное произношение.')}${diagnosticSection(s,'report',row.id)}</section>`;
 }
@@ -128,18 +139,18 @@ export function renderAdminView(s) {
   return overview(s);
 }
 
-export function startAdmin({documentImpl=document,windowImpl=window,api={loadDashboard,loadParticipant,saveNote,saveReport,changeAccess}}={}) {
+export function startAdmin({documentImpl=document,windowImpl=window,api={loadDashboard,loadParticipant,loadReportContext,saveNote,saveReport,changeAccess}}={}) {
   const root=documentImpl.querySelector('#beta-room'); if(!root) return;
   const view=root.querySelector('#br-view'),sync=root.querySelector('#br-sync'),notice=root.querySelector('#br-notice'),refresh=root.querySelector('#br-refresh');
   const telegram=windowImpl.Telegram?.WebApp;
   const auth=typeof telegram?.initData==='string'?telegram.initData:'';
   const s=createAdminState(windowImpl.location.search);
-  let choices=[],detailEpoch=0,refreshEpoch=0;
+  let choices=[],detailEpoch=0,refreshEpoch=0,contextEpoch=0;
   try { telegram?.ready?.(); telegram?.expand?.(); } catch { /* Optional host integration. */ }
   function tell(message,error=false) {notice.textContent=message;notice.hidden=!message;notice.dataset.error=String(error);}
   function fatal(error) {
     if(!['unauthorized','forbidden'].includes(error?.code)) return false;
-    s.fatal=error.code;s.data=null;s.detail=null;s.confirm=null;s.accessPending=null;s.noteDrafts.clear();s.reportDrafts.clear();s.uncertainNotes.clear();s.uncertainReports.clear();detailEpoch++;refreshEpoch++;tell('');return true;
+    resetContext();s.fatal=error.code;s.data=null;s.detail=null;s.confirm=null;s.accessPending=null;s.noteDrafts.clear();s.reportDrafts.clear();s.uncertainNotes.clear();s.uncertainReports.clear();detailEpoch++;refreshEpoch++;tell('');return true;
   }
   function render(focus=false) {
     const active=documentImpl.activeElement;const activeId=view.contains(active)?active?.id:null;
@@ -165,6 +176,20 @@ export function startAdmin({documentImpl=document,windowImpl=window,api={loadDas
     if(focus) view.focus({preventScroll:true});
     else if(activeId) {const replacement=documentImpl.getElementById(activeId);replacement?.focus({preventScroll:true});if(selection&&replacement?.setSelectionRange)replacement.setSelectionRange(...selection);}
   }
+  function resetContext() {
+    contextEpoch++;s.reportContext=null;s.contextLoading=false;s.contextError=null;
+  }
+  async function getReportContext() {
+    const row=reportById(s,s.issue);if(!row||s.fatal||s.contextLoading)return;
+    const epoch=++contextEpoch;s.contextLoading=true;s.contextError=null;render();
+    try {
+      const result=await api.loadReportContext(row.id,auth);
+      if(epoch!==contextEpoch||s.fatal||s.issue!==row.id)return;
+      if(result.user_id!==row.user_id||result.reply_id!==row.reply_id){s.contextError='invalid-response';return;}
+      s.reportContext=result;
+    } catch(error) {if(!fatal(error)&&epoch===contextEpoch)s.contextError=error.code||'unavailable';}
+    finally {if(epoch===contextEpoch)s.contextLoading=false;render();}
+  }
   function observe() {
     for(const p of s.data?.participants||[])s.noteDrafts.get(p.id)?.observe(p.note);
     for(const row of s.data?.reports||[])s.reportDrafts.get(row.id)?.observe({text:JSON.stringify({status:row.status,note:row.review_note}),version:row.version});
@@ -173,15 +198,15 @@ export function startAdmin({documentImpl=document,windowImpl=window,api={loadDas
     const user=s.user;if(!user||s.fatal||!s.data)return;
     const epoch=++detailEpoch;s.detailLoading=true;s.detailError=null;render();
     try {const result=await api.loadParticipant(user,s.days,auth);if(epoch!==detailEpoch||s.user!==user||s.fatal)return;s.detail=result;s.noteDrafts.get(user)?.observe(result.note);s.uncertainNotes.delete(user);for(const row of result.reports)s.reportDrafts.get(row.id)?.observe({text:JSON.stringify({status:row.status,note:row.review_note}),version:row.version});}
-    catch(error) {if(epoch!==detailEpoch)return;if(!fatal(error))s.detailError=error.code||'unavailable';}
+    catch(error) {if(!fatal(error)&&epoch===detailEpoch)s.detailError=error.code||'unavailable';}
     finally {if(epoch===detailEpoch)s.detailLoading=false;render();}
   }
   async function refreshData() {
     if(s.refreshing||s.writing||s.fatal)return;
     if(!auth){fatal({code:'unauthorized'});render();return;}
-    const epoch=++refreshEpoch;s.refreshing=true;s.error=null;render();
+    resetContext();const epoch=++refreshEpoch;s.refreshing=true;s.error=null;render();
     try {const result=await api.loadDashboard(s.days,auth);if(epoch!==refreshEpoch||s.fatal)return;s.data=result;s.loadedAt=Date.now();s.stale=false;observe();for(const row of result.reports)s.uncertainReports.delete(row.id);}
-    catch(error) {if(epoch!==refreshEpoch)return;if(!fatal(error)){s.error=error.code||'unavailable';s.stale=Boolean(s.data);tell('Не удалось обновить данные. Сохранён предыдущий снимок.',true);}}
+    catch(error) {if(!fatal(error)&&epoch===refreshEpoch){s.error=error.code||'unavailable';s.stale=Boolean(s.data);tell('Не удалось обновить данные. Сохранён предыдущий снимок.',true);}}
     finally {if(epoch===refreshEpoch)s.refreshing=false;render();}
     if(s.user&&!s.fatal)await getDetail();
     else if(s.issue&&!s.fatal){
@@ -194,7 +219,7 @@ export function startAdmin({documentImpl=document,windowImpl=window,api={loadDas
     }
   }
   function navigate(page,{user=null,issue=null,event=null}={}) {
-    detailEpoch++;s.detailLoading=false;s.page=page;s.user=user;s.issue=issue;s.event=event;s.confirm=null;s.diagnosticComment=false;tell('');render(true);
+    resetContext();detailEpoch++;s.detailLoading=false;s.page=page;s.user=user;s.issue=issue;s.event=event;s.confirm=null;s.diagnosticComment=false;tell('');render(true);
     if(user)getDetail();
   }
   async function performAccess() {
@@ -259,12 +284,14 @@ export function startAdmin({documentImpl=document,windowImpl=window,api={loadDas
     if(b.dataset.user){navigate('users',{user:Number(b.dataset.user)});return;}
     if(b.dataset.issue){navigate('issues',{issue:Number(b.dataset.issue)});return;}
     if(b.dataset.event){navigate('system',{event:Number(b.dataset.event)});view.querySelector('#br-selected-incident')?.scrollIntoView({block:'start'});return;}
-    if(b.dataset.sub){s.sub=b.dataset.sub;s.issue=null;render();view.querySelector(`[data-sub="${s.sub}"]`)?.focus();return;}
+    if(b.dataset.sub){resetContext();s.sub=b.dataset.sub;s.issue=null;render();view.querySelector(`[data-sub="${s.sub}"]`)?.focus();return;}
     if(b.dataset.usersSegment){s.filter=b.dataset.usersSegment;render();view.querySelector(`[data-users-segment="${s.filter}"]`)?.focus();return;}
     if(b.dataset.exportSummary){exportSummary();return;}
     if(b.dataset.export){exportCase(b.dataset.export,Number(b.dataset.id));return;}
     const action=b.dataset.do;
     if(['admit','revoke','confirm-access','retry-access','save-note','save-report'].includes(action)&&s.data&&Date.now()-s.loadedAt>60000){s.stale=true;render();tell('Снимок устарел. Обновите данные перед сохранением.',true);return;}
+    if(action==='load-report-context')getReportContext();
+    if(action==='hide-report-context'){resetContext();render();}
     if(action==='retry')refreshData();
     if(action==='pending'){s.filter='pending';navigate('users');}
     if(action==='feedback'){s.sub='feedback';navigate('issues');}

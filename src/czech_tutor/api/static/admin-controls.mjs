@@ -19,7 +19,7 @@ export function filterParticipants(rows, filter, search, generatedAt) {
 }
 const pick = (source, fields) => Object.fromEntries(fields.filter(key=>Object.hasOwn(source,key)).map(key=>[key,source[key]]));
 const incidentFields=['id','user_id','category','code','severity','outcome','reply_id','job_id','telegram_message_id','created_at'];
-const reportFields=['id','user_id','reply_id','kind','created_at','status'];
+const reportFields=['id','user_id','reply_id','kind','origin_view','created_at','status'];
 export function createDiagnostic(kind, selectedId, data, includeComment=false) {
   if(!['incident','report'].includes(kind)) throw new Error('Invalid diagnostic selection');
   const selected=(kind==='incident'?data.incidents:data.reports).find(row=>row.id===selectedId);
@@ -35,7 +35,7 @@ export function choiceMarkup(id,label,options,value,disabled=false) {
 }
 export function mountChoice(root, options, value, onChange) { return initializeChoice(root,{options,value:String(value),onChange}); }
 
-const REPORT_KIND_LABELS = Object.freeze({correction:'Исправления',hint:'Подсказки',translation:'Перевод',voice:'Голос',interface:'Интерфейс'});
+const REPORT_KIND_LABELS = Object.freeze({answer:'Ответ бота',correction:'Исправления',hint:'Подсказки',translation:'Перевод',voice:'Голос',interface:'Интерфейс'});
 const INCIDENT_CATEGORY_LABELS = Object.freeze({request:'Обработка запроса',voice:'Входящие голосовые',text:'Текстовые сообщения',speech:'Озвучка ответа',delivery:'Доставка в Telegram',asr:'Распознавание голоса',tts:'Озвучка ответа',llm:'Подготовка ответа',storage:'Сохранение данных'});
 const INCIDENT_CODE_LABELS = Object.freeze({
   'request.busy':'Предыдущий запрос ещё обрабатывается',
@@ -69,6 +69,7 @@ const INCIDENT_CODE_LABELS = Object.freeze({
   'delivery.speech_receipt_unknown':'Не удалось сохранить подтверждение доставки озвучки',
 });
 const INCIDENT_OUTCOME_LABELS=Object.freeze({rejected:'Сообщение отклонено',fallback_text:'Переход к тексту',failed:'Обработка не завершена',unknown:'Результат не подтверждён',accepted:'Принято API'});
+export function reportOriginLabel(view) { return ({corrections:'Разбор',reply:'Текст ответа'})[view] || 'Не указана (старое обращение)'; }
 export function reportKindLabel(kind) { return REPORT_KIND_LABELS[kind] || 'Другое обращение'; }
 export function incidentCategoryLabel(category) { return INCIDENT_CATEGORY_LABELS[category] || 'Другой этап'; }
 export function incidentPresentation(incident) {

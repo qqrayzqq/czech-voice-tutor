@@ -24,6 +24,7 @@ from czech_tutor.tutor.beta_admin import (
     save_note,
     save_review,
 )
+from czech_tutor.tutor.beta_report_context import load_report_context
 from czech_tutor.tutor.errors import MiniAppAuthError, StorageError
 
 logger = logging.getLogger(__name__)
@@ -153,3 +154,11 @@ async def participant_access(request: Request, user_id: UserId, body: AccessEdit
     sessions, access, _ = components(request)
     notify = getattr(request.app.state, "beta_notify_admitted", None)
     return await change_access(sessions, access, user_id, body.action, str(body.request_id), notify)
+
+
+@router.get("/reports/{report_id}/context")
+async def report_context(request: Request, report_id: Annotated[int, Path(gt=0)]):
+    sessions = getattr(request.app.state, "session_factory", None)
+    if sessions is None:
+        raise HTTPException(503, "Beta administration is temporarily unavailable.")
+    return await load_report_context(sessions, report_id)

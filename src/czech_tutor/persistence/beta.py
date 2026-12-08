@@ -99,6 +99,7 @@ def report_snapshot(report: LearnerReport, review: BetaReportReview | None = Non
         "user_id": report.user_id,
         "reply_id": report.reply_id,
         "kind": report.kind,
+        "origin_view": getattr(report, "origin_view", None),
         "comment": report.comment,
         "created_at": iso(report.created_at),
         "status": review.status if review else "new",

@@ -23,8 +23,11 @@ class LearnerReport(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="uq_learner_reports_request"),
         CheckConstraint(
-            "kind IN ('correction', 'hint', 'translation', 'voice', 'interface')",
+            "kind IN ('correction', 'hint', 'translation', 'voice', 'interface', 'answer')",
             name="ck_learner_reports_kind",
+        ),
+        CheckConstraint(
+            "origin_view IN ('corrections', 'reply')", name="ck_learner_reports_origin"
         ),
         CheckConstraint("length(comment) <= 1000", name="ck_learner_reports_comment"),
         Index("ix_learner_reports_user_created", "user_id", "created_at"),
@@ -38,6 +41,7 @@ class LearnerReport(Base):
     )
     request_id: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)
+    origin_view: Mapped[str | None] = mapped_column(Text)
     comment: Mapped[str] = mapped_column(Text, server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

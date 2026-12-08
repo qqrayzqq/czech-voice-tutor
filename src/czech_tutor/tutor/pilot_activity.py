@@ -8,7 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
 from czech_tutor.persistence.models import Conversation, Message
-from czech_tutor.tutor.product_events import EventName, record_product_event
+from czech_tutor.tutor.product_events import (
+    ClientEventCommand,
+    EventName,
+    record_client_event,
+    record_product_event,
+)
 
 logger = logging.getLogger(__name__)
 ACTIVITY_TIMEOUT_SECONDS = 1
@@ -26,6 +31,18 @@ async def best_effort_event(
                 await record_product_event(session, user_id, name, key, reply_id=reply_id)
     except Exception:
         logger.warning('Failed to record pilot activity')
+
+
+async def best_effort_client_event(
+    sessions, user_id: int, command: ClientEventCommand,
+) -> None:
+    """Use the shared owned-context and calendar-day rules after successful interactions."""
+    try:
+        async with asyncio.timeout(ACTIVITY_TIMEOUT_SECONDS):
+            async with sessions.begin() as session:
+                await record_client_event(session, user_id, command)
+    except Exception:
+        logger.warning("Failed to record pilot client activity")
 
 
 async def track_quota_limit(

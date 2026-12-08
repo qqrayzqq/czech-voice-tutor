@@ -17,7 +17,8 @@ from czech_tutor.tutor.product_events import owned_delivered_reply, record_produ
 class ReportCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     request_id: UUID
-    kind: Literal["correction", "hint", "translation", "voice", "interface"]
+    kind: Literal["correction", "hint", "translation", "voice", "interface", "answer"]
+    origin_view: Literal["corrections", "reply"] | None = None
     comment: str = Field(default="", max_length=1000)
 
     @field_validator("comment")
@@ -52,6 +53,7 @@ class ReportReview:
     kind: str
     comment: str
     created_at: datetime
+    origin_view: str | None = None
 
 
 async def reports_for_review(session: AsyncSession, *, limit: int = 10) -> list[ReportReview]:
@@ -59,8 +61,8 @@ async def reports_for_review(session: AsyncSession, *, limit: int = 10) -> list[
     rows = (await session.execute(
         select(LearnerReport).order_by(LearnerReport.id.desc()).limit(max(1, min(limit, 20)))
     )).scalars().all()
-    return [ReportReview(row.id, row.user_id, row.reply_id, row.kind, row.comment, row.created_at)
-            for row in rows]
+    return [ReportReview(row.id, row.user_id, row.reply_id, row.kind, row.comment, row.created_at,
+                         getattr(row, "origin_view", None)) for row in rows]
 
 
 async def submit_report(
@@ -77,8 +79,9 @@ async def submit_report(
                                     LearnerReport.request_id == str(command.request_id))
     )).scalar_one_or_none()
     if previous is not None:
-        if (previous.reply_id, previous.kind, previous.comment) != (
-            reply_id, command.kind, command.comment,
+        if (previous.reply_id, previous.kind, previous.comment,
+            getattr(previous, "origin_view", None)) != (
+            reply_id, command.kind, command.comment, command.origin_view,
         ):
             raise ReportConflict("Report request identity is already in use.")
         return ReportResult(previous.id, False)
@@ -94,7 +97,7 @@ async def submit_report(
         raise ReportLimit("Daily report limit reached.")
     report = LearnerReport(user_id=user_id, reply_id=reply_id,
                            request_id=str(command.request_id), kind=command.kind,
-                           comment=command.comment, created_at=now)
+                           origin_view=command.origin_view, comment=command.comment, created_at=now)
     session.add(report)
     await session.flush()
     await record_product_event(session, user_id, "report_submitted", f"report:{report.id}",
