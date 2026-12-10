@@ -11,7 +11,9 @@ class User(Base):
 
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("interface_language IN ('ru', 'uk')", name="ck_users_interface_language"),
+        CheckConstraint(
+            "interface_language IN ('ru', 'uk', 'en')", name="ck_users_interface_language"
+        ),
         CheckConstraint(
             "language_level IN ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')",
             name="ck_users_language_level",

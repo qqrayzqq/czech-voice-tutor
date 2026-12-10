@@ -14,20 +14,45 @@ _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|
 # Match the tutor's stock UI direction only at a sentence boundary.
 _REVIEW_NOTICE = re.compile(
     r'(?:^|(?<=[.!?“”»"])\s+)(?:oprav[uy] najdeš v (?:přehledu|rozboru)|'
-    r'v (?:přehledu|rozboru) najdeš oprav[uy])(?:[.!](?=\s|$)|$)', re.IGNORECASE,
+    r"v (?:přehledu|rozboru) najdeš oprav[uy])(?:[.!](?=\s|$)|$)",
+    re.IGNORECASE,
 )
 _COUNT_INTRO = re.compile(
     r"^(?:Našel|Našla) jsem (?P<count>\d+|jednu|dvě|tři|čtyři|pět|šest|sedm|osm|devět|deset) "
     r"(?:gramatick(?:ou|é|ých) )?chyb(?:u|y)?\.(?=\s|$)"
 )
-_NUMBERS = dict(zip(
-    ("jednu", "dvě", "tři", "čtyři", "pět", "šest", "sedm", "osm", "devět", "deset"),
-    range(1, 11), strict=True,
-))
-_ABBREVIATIONS = frozenset((
-    "ing", "mgr", "bc", "dr", "mudr", "phdr", "doc", "prof", "např", "tzn", "tj", "tzv",
-    "č", "str", "odst", "ul", "hod", "min", "resp", "atd", "apod",
-))
+_NUMBERS = dict(
+    zip(
+        ("jednu", "dvě", "tři", "čtyři", "pět", "šest", "sedm", "osm", "devět", "deset"),
+        range(1, 11),
+        strict=True,
+    )
+)
+_ABBREVIATIONS = frozenset(
+    (
+        "ing",
+        "mgr",
+        "bc",
+        "dr",
+        "mudr",
+        "phdr",
+        "doc",
+        "prof",
+        "např",
+        "tzn",
+        "tj",
+        "tzv",
+        "č",
+        "str",
+        "odst",
+        "ul",
+        "hod",
+        "min",
+        "resp",
+        "atd",
+        "apod",
+    )
+)
 _SPECIAL_TASK = re.compile(
     r"přelož|překlad|перевед|перевести|переклад|переклади|\btranslat|"
     r"цитир|цитат|процит|\bcituj\b|\bcitaci\b|\bquot|\bkód|\bkódu\b|\bcode\b|код[ау]?\b",
@@ -54,16 +79,31 @@ _SENTENCE_REQUEST = re.compile(
 _REQUEST_VERB = re.compile(
     r"napiš|napište|odpověz|odpovězte|vysvětli|prosím|chci|dej mi|"
     r"ответь|отвечай|напиши|объясни|поясни|пожалуйста|хочу|відповідай|будь ласка|"
-    r"\banswer\b|\bwrite\b|\bexplain\b|\bplease\b", re.IGNORECASE,
+    r"\banswer\b|\bwrite\b|\bexplain\b|\bplease\b",
+    re.IGNORECASE,
 )
 _DEPENDENT_TAIL = re.compile(
     r"\b(?:ale|avšak|však|jen|pouze|pokud|když|jestli|bez|nicméně|pozor|"
-    r"nikdy|ne\w*|závisí|záleží|podmín\w*|výjim\w*)\b", re.IGNORECASE,
+    r"nikdy|ne\w*|závisí|záleží|podmín\w*|výjim\w*)\b",
+    re.IGNORECASE,
 )
-_NON_NEGATIVE_NE = frozenset((
-    "nebo", "než", "nejlépe", "nejlepší", "nejsnazší", "nejvíc", "nejvíce", "nejméně",
-    "nejbližší", "největší", "nejmenší", "nejdřív", "nejdříve",
-))
+_NON_NEGATIVE_NE = frozenset(
+    (
+        "nebo",
+        "než",
+        "nejlépe",
+        "nejlepší",
+        "nejsnazší",
+        "nejvíc",
+        "nejvíce",
+        "nejméně",
+        "nejbližší",
+        "největší",
+        "nejmenší",
+        "nejdřív",
+        "nejdříve",
+    )
+)
 _ASSESSMENT_REQUEST = re.compile(
     r"zkontroluj|oprav|gramatik|chyby|проверь|исправь|перевір|помил|\bcheck\b|\bcorrect\b",
     re.IGNORECASE,
@@ -79,7 +119,10 @@ _STYLE_ONLY_REASON = re.compile(
     r"(?:у цьому (?:значенні|контексті) )?природніше сказати|"
     r"так звучит естественнее|так звучить природніше|"
     r"оба варианта (?:допустимы|правильные|правильны)|"
-    r"обидва варіанти (?:допустимі|правильні))\s*:?[.!]?"
+    r"обидва варіанти (?:допустимі|правильні)|"
+    r"both (?:variants|forms|options) are (?:acceptable|correct|valid)|"
+    r"(?:this|that|it) sounds more natural|(?:in this (?:context|meaning),? )?"
+    r"(?:it is|it[’']s) more natural to say)\s*:?[.!]?"
 )
 
 
@@ -130,8 +173,10 @@ def _sentence_ends(text: str) -> list[int] | None:
             continue
         if char == ".":
             if (
-                index and index + 1 < len(text)
-                and text[index - 1].isdigit() and text[index + 1].isdigit()
+                index
+                and index + 1 < len(text)
+                and text[index - 1].isdigit()
+                and text[index + 1].isdigit()
             ):
                 continue
             previous = re.search(r"([^\W\d_]+)$", text[:index])
@@ -148,7 +193,7 @@ def _sentence_ends(text: str) -> list[int] | None:
         if not following or following[0].isupper():
             if not ends or end != ends[-1]:
                 ends.append(end)
-    if stack or not ends or text[ends[-1]:].strip():
+    if stack or not ends or text[ends[-1] :].strip():
         return None
     return ends
 
@@ -161,15 +206,16 @@ def _limit_ordinary_reply(text: str, latest_text: str, answer_length: str) -> st
     if ends is None or len(ends) <= limit:
         return text
     if (
-        len(ends) == limit + 1 and text.rstrip().endswith("?")
-        and text[:ends[0]].strip().casefold().rstrip(".!") in {"ahoj", "dobrý den", "dobrý večer"}
+        len(ends) == limit + 1
+        and text.rstrip().endswith("?")
+        and text[: ends[0]].strip().casefold().rstrip(".!") in {"ahoj", "dobrý den", "dobrý večer"}
     ):
-        return text[ends[0]:].lstrip()
+        return text[ends[0] :].lstrip()
     for index in range(limit, len(ends)):
-        qualifiers = _DEPENDENT_TAIL.finditer(text[ends[index - 1]:ends[index]])
+        qualifiers = _DEPENDENT_TAIL.finditer(text[ends[index - 1] : ends[index]])
         if any(match.group().casefold() not in _NON_NEGATIVE_NE for match in qualifiers):
             return text
-    return text[:ends[limit - 1]].rstrip()
+    return text[: ends[limit - 1]].rstrip()
 
 
 def enforce_reply_quality(
@@ -187,13 +233,18 @@ def enforce_reply_quality(
     )
     corrections = [
         correction.model_copy(update={"explanation_ru": hint})
-        if _clearly_latin_prose(
+        if reply.feedback_language != "en"
+        and _clearly_latin_prose(
             correction.explanation_ru, (correction.original, correction.corrected)
         )
         else correction
         for correction in map(_style_only_advice, reply.corrections)
     ]
-    note = "" if _clearly_latin_prose(reply.note_ru) else reply.note_ru
+    note = (
+        ""
+        if reply.feedback_language != "en" and _clearly_latin_prose(reply.note_ru)
+        else reply.note_ru
+    )
     text = reply.reply_cs
     error = next((item for item in corrections if item.kind == "error"), None)
     if (
@@ -210,18 +261,18 @@ def enforce_reply_quality(
     ):
         count_text = intro.group("count")
         count = (
-            (count_text.lstrip("0") or "0")
-            if count_text.isdigit() else str(_NUMBERS[count_text])
+            (count_text.lstrip("0") or "0") if count_text.isdigit() else str(_NUMBERS[count_text])
         )
         errors = sum(correction.kind == "error" for correction in corrections)
         if count != str(errors):
-            text = text[intro.end():].lstrip()
+            text = text[intro.end() :].lstrip()
     if _REVIEW_NOTICE.search(text):
         quotes = [quote.span() for quote in _QUOTED.finditer(text)]
         cleaned = _REVIEW_NOTICE.sub(
-            lambda match: match[0] if any(
-                start <= match.start() < end for start, end in quotes
-            ) else "", text,
+            lambda match: (
+                match[0] if any(start <= match.start() < end for start, end in quotes) else ""
+            ),
+            text,
         ).strip()
         if cleaned or not _SPECIAL_TASK.search(latest_text):
             text = cleaned
@@ -234,7 +285,12 @@ def enforce_reply_quality(
     # CEFR complexity cannot be safely repaired by slicing words or clauses.
     # language_level is accepted for the common profile-aware service API.
     text = _limit_ordinary_reply(text, latest_text, answer_length)
-    return reply.model_copy(update={
-        "reply_cs": text, "note_ru": note, "corrections": corrections,
-        "replaces_previous": reply.replaces_previous and explicitly_disputes_previous(latest_text),
-    })
+    return reply.model_copy(
+        update={
+            "reply_cs": text,
+            "note_ru": note,
+            "corrections": corrections,
+            "replaces_previous": reply.replaces_previous
+            and explicitly_disputes_previous(latest_text),
+        }
+    )

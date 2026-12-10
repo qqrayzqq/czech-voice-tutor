@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from czech_tutor.tutor.speech_uncertainty import SpeechUncertainty
 from czech_tutor.tutor.translation import SentenceRange
 
+DIACRITICS_EXPLANATION_EN = "Missing or incorrect diacritics have been corrected."
+
 DIACRITICS_EXPLANATION_UK = "Виправлено пропущені або неправильні діакритичні знаки."
 
 DIACRITICS_EXPLANATION_RU = "Исправлены пропущенные или неверные диакритические знаки."
@@ -56,7 +58,7 @@ class TutorReply(BaseModel):
     corrections: list[Correction]
     diacritics: list[ShortEdit] = Field(default_factory=list)
     feedback_status: Literal["evaluated", "not_evaluated", "clarification"] = "evaluated"
-    feedback_language: Literal["ru", "uk"] = "ru"
+    feedback_language: Literal["ru", "uk", "en"] = "ru"
     replaces_previous: bool = False
 
     @field_validator("reply_cs")
@@ -88,8 +90,8 @@ class ReplyToSend(BaseModel):
     feedback_status: Literal["evaluated", "not_evaluated", "clarification", "superseded"] = (
         "evaluated"
     )
-    feedback_language: Literal["ru", "uk"] = "ru"
-    interface_language: Literal["ru", "uk"] = "ru"
+    feedback_language: Literal["ru", "uk", "en"] = "ru"
+    interface_language: Literal["ru", "uk", "en"] = "ru"
 
 
 class ReplyFeedback(BaseModel):
@@ -114,8 +116,8 @@ class ReplyFeedback(BaseModel):
     feedback_status: Literal["evaluated", "not_evaluated", "clarification", "superseded"] = (
         "evaluated"
     )
-    feedback_language: Literal["ru", "uk"] = "ru"
-    interface_language: Literal["ru", "uk"] = "ru"
+    feedback_language: Literal["ru", "uk", "en"] = "ru"
+    interface_language: Literal["ru", "uk", "en"] = "ru"
     translation_available: bool = False
     translation_sentences: list[SentenceRange] = Field(default_factory=list)
     translation_sources: dict[str, list[SentenceRange]] = Field(default_factory=dict)
@@ -150,7 +152,7 @@ class ProfileSettings(BaseModel):
     language_level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None
     answer_length: Literal["short", "medium", "long"]
     response_mode: Literal["text", "voice"]
-    interface_language: Literal["ru", "uk"] = "ru"
+    interface_language: Literal["ru", "uk", "en"] = "ru"
     usage: ProfileUsage | None = None
 
 
@@ -158,7 +160,7 @@ class UpdateInterfaceLanguage(BaseModel):
     """Persist the authenticated learner's interface/explanation language."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
-    interface_language: Literal["ru", "uk"]
+    interface_language: Literal["ru", "uk", "en"]
 
 
 class UpdateResponseMode(BaseModel):
@@ -254,6 +256,10 @@ def build_diacritics_correction(
         original=" · ".join(edit.original for edit in edits),
         corrected=" · ".join(edit.corrected for edit in edits),
         explanation_ru=(
-            DIACRITICS_EXPLANATION_UK if feedback_language == "uk" else DIACRITICS_EXPLANATION_RU
+            DIACRITICS_EXPLANATION_EN
+            if feedback_language == "en"
+            else DIACRITICS_EXPLANATION_UK
+            if feedback_language == "uk"
+            else DIACRITICS_EXPLANATION_RU
         ),
     )

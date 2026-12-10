@@ -15,7 +15,9 @@ class PracticeRecap(Base):
             "state IN ('pending', 'submitted', 'ready', 'unavailable')",
             name="ck_practice_recap_state",
         ),
-        CheckConstraint("interface_language IN ('ru', 'uk')", name="ck_practice_recap_language"),
+        CheckConstraint(
+            "interface_language IN ('ru', 'uk', 'en')", name="ck_practice_recap_language"
+        ),
     )
 
     session_id: Mapped[int] = mapped_column(

@@ -142,13 +142,16 @@ def _build_dialogue_examples(level: str | None, length: str, locale: str) -> str
     sentence_count = {"short": 2, "medium": 4, "long": 6}[length]
     profile_reply = " ".join(_LEVEL_EXAMPLE_SENTENCES[level or "A2"][:sentence_count])
     ambiguity_note = (
-        "Подлежащее не названо. Эта фраза может относиться к другому человеку."
+        "The subject is omitted. This phrase may refer to another person."
+        if locale == "en"
+        else "Подлежащее не названо. Эта фраза может относиться к другому человеку."
         if locale == "ru"
         else "Підмет не названо. Ця фраза може стосуватися іншої людини."
     )
     examples = (
         (
-            "Conversation, current saved profile. Input: Jak si mám najít čas na češtinu vedle práce?",
+            "Conversation, current saved profile. Input: Jak si mám najít čas na "
+            "češtinu vedle práce?",
             profile_reply,
             "evaluated",
             "",
@@ -185,8 +188,8 @@ def _build_dialogue_examples(level: str | None, length: str, locale: str) -> str
         }
         rendered.append(description + "\nOutput: " + json.dumps(output, ensure_ascii=False))
     return (
-        "Complete examples illustrate decisions; never copy their facts into the current conversation.\n\n"
-        + "\n\n".join(rendered)
+        "Complete examples illustrate decisions; never copy their facts into the "
+        "current conversation.\n\n" + "\n\n".join(rendered)
     )
 
 
@@ -197,8 +200,11 @@ _LEVEL_INSTRUCTIONS: dict[str | None, str] = {
     ),
     "A1": (
         "Selected learner level: A1. Use very common everyday words and independent "
-        "sentences, usually six to ten words each. Answer the actual question in simple words first. "
-        "Avoid subordinate-clause chains and abstract nouns. Prefer concrete daily words over formal labels even when describing yourself; for example, nikde nebydlím is simpler than nemám skutečné bydliště. In short mode choose one "
+        "sentences, usually six to ten words each. Answer the actual question in "
+        "simple words first. "
+        "Avoid subordinate-clause chains and abstract nouns. Prefer concrete daily "
+        "words over formal labels even when describing yourself; for example, nikde "
+        "nebydlím is simpler than nemám skutečné bydliště. In short mode choose one "
         "useful action and one brief reason or next step. A detailed background does not "
         "require repeating every fact or giving a weekly schedule. Explain symbols or "
         "technical words using a concrete everyday example when necessary."
@@ -235,7 +241,10 @@ _LEVEL_INSTRUCTIONS: dict[str | None, str] = {
 _LENGTH_INSTRUCTIONS: dict[str, str] = {
     "short": (
         "Preferred reply length: short. Usually 1–2 sentences in reply_cs. "
-        "For ordinary conversation select only the one or two most useful points, even when the input contains many facts. Use at most two complete sentences, normally 20–40 words total and fewer for beginners. Do not write a full schedule or cover every background detail. "
+        "For ordinary conversation select only the one or two most useful points, "
+        "even when the input contains many facts. Use at most two complete "
+        "sentences, normally 20–40 words total and fewer for beginners. Do not "
+        "write a full schedule or cover every background detail. "
         "Never pack a long list or several conditional clauses into one sentence. "
         "Answer the main point and add at most one compact follow-up if useful."
     ),
@@ -256,7 +265,8 @@ _LENGTH_INSTRUCTIONS: dict[str, str] = {
 
 _PREFERENCE_RULES = (
     "Saved level/length apply to ordinary reply_cs, not correction count. Russian "
-    "explanations should also use vocabulary accessible to the learner. A greeting, farewell or proofreading result can stay brief. For a "
+    "explanations should also use vocabulary accessible to the learner. A "
+    "greeting, farewell or proofreading result can stay brief. For a "
     "substantive question, use the preferred sentence range without filler. Explicit "
     "latest level/length/task requests take precedence for this reply. A request for "
     "a plan or practical advice alone keeps the saved length. Explicit requests never "
@@ -275,9 +285,9 @@ def build_system_prompt(
         raise ValueError("Unsupported learner language level.")
     if answer_length not in _LENGTH_INSTRUCTIONS:
         raise ValueError("Unsupported preferred reply length.")
-    if interface_language not in {"ru", "uk"}:
+    if interface_language not in {"ru", "uk", "en"}:
         raise ValueError("Unsupported interface language.")
-    explanation_language = "Ukrainian" if interface_language == "uk" else "Russian"
+    explanation_language = {"ru": "Russian", "uk": "Ukrainian", "en": "English"}[interface_language]
     base = _BASE_SYSTEM_PROMPT
     reference = _CZECH_REFERENCE
     preferences = _PREFERENCE_RULES
@@ -293,6 +303,21 @@ def build_system_prompt(
             .replace("Здесь правильно", "Тут правильно")
             .replace('"feedback_language":"ru"', '"feedback_language":"uk"')
         )
+    if interface_language == "en":
+        base = (
+            base.replace("Russian", "English")
+            .replace("English/Ukrainian", "Russian/Ukrainian/English")
+            .replace("создавать", "to create")
+            .replace("Cyrillic о", "Cyrillic U+043E")
+        )
+        reference = reference.replace("Russian", "English").replace("Cyrillic о", "Cyrillic U+043E")
+        preferences = preferences.replace("Russian", "English")
+        examples = (
+            examples.replace("Здесь нужна форма", "Use the form")
+            .replace("Здесь для «я» нужна форма", "For ‘I’, use the form")
+            .replace("Здесь правильно", "The correct form is")
+            .replace('"feedback_language":"ru"', '"feedback_language":"en"')
+        )
     assessment_policy = (
         f"EXPLANATION LANGUAGE: {explanation_language}. Set feedback_language="
         f"{interface_language}. The legacy names note_ru and explanation_ru do NOT select "
@@ -300,8 +325,8 @@ def build_system_prompt(
         "CRITICAL: In note_ru and explanation_ru, NEVER write explanations in Czech. "
         "Czech is allowed in those fields ONLY inside quotations as examples. "
         "reply_cs remains entirely Czech and may include a simple spoken explanation of Czech "
-        "when the learner asks or an explicit exercise needs it. Russian and Ukrainian "
-        "questions and instructions are both allowed input, never learner Czech mistakes. "
+        "when the learner asks or an explicit exercise needs it. Russian, Ukrainian "
+        "and English questions and instructions are allowed input, never learner Czech mistakes. "
         "ASSESSMENT: feedback_status=evaluated only when you actually assessed learner Czech. "
         "Use not_evaluated for greetings, meta questions, translations, explicit no-corrections "
         "requests, or tasks where there is no learner Czech to assess. No corrections or "

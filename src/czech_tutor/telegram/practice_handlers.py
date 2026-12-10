@@ -62,6 +62,19 @@ _COPY = {
     },
 }
 
+_COPY["en"] = {
+    "notice": "Your recap and exercise are in Practice.",
+    "open": "Open recap",
+    "empty": "There are no completed exchanges yet. Start a conversation and return to /finish.",
+    "thanks": "Thank you for your feedback!",
+    "resume": "Latest tutor reply: “{excerpt}”\nYou can continue from here.",
+    "resume_question": "Latest tutor question: “{excerpt}”\nYou can answer it in the chat.",
+    "resume_hint": "Write your next message in the chat — the conversation context is saved.",
+    "missing": "This recap is no longer available.",
+    "stale_offer": "The conversation has changed. Send /finish for a new recap.",
+    "unavailable": "I could not open the recap. Please try again later.",
+}
+
 
 def summary_text(summary: PracticeSummary, language: str) -> str:
     copy = _COPY.get(language, _COPY["ru"])
@@ -71,17 +84,27 @@ def summary_text(summary: PracticeSummary, language: str) -> str:
 
 
 def _keyboard(
-    summary: PracticeSummary, language: str, mini_app_url: str,
+    summary: PracticeSummary,
+    language: str,
+    mini_app_url: str,
 ) -> InlineKeyboardMarkup:
     copy = _COPY.get(language, _COPY["ru"])
-    params = {"view": "practice", "lang": "uk" if language == "uk" else "ru"}
+    params = {"view": "practice", "lang": language if language in {"ru", "uk", "en"} else "ru"}
     if summary.session_id is not None:
         params["session_id"] = str(summary.session_id)
-    rows = [[InlineKeyboardButton(
-        text=copy["open"], web_app=WebAppInfo(
-            url=mini_app_page(mini_app_url, "profile.html") + "?" + urlencode(params) + "#practice",
-        ),
-    )]]
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=copy["open"],
+                web_app=WebAppInfo(
+                    url=mini_app_page(mini_app_url, "profile.html")
+                    + "?"
+                    + urlencode(params)
+                    + "#practice",
+                ),
+            )
+        ]
+    ]
     if summary.general_feedback_requested:
         rows.extend(feedback_keyboard(mini_app_url, language).inline_keyboard)
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -143,7 +166,10 @@ def create_practice_router(
         try:
             async with session_factory.begin() as session:
                 if check_offer and not await can_finish_from_message(
-                    session, user_id, message.chat.id, message.message_id,
+                    session,
+                    user_id,
+                    message.chat.id,
+                    message.message_id,
                 ):
                     return copy["stale_offer"]
                 result = await finish_practice(session, user_id, request_id)
@@ -169,15 +195,18 @@ def create_practice_router(
                     result = generated.model_copy(update={"rating_requested": False})
             if result.session_id is not None and result.exchange_count and mini_app_url:
                 result.general_feedback_requested = await claim_optional_feedback(
-                    session_factory, user_id,
+                    session_factory,
+                    user_id,
                 )
             await message.answer(
-                summary_text(result, locale) if mini_app_url or not result.exchange_count
+                summary_text(result, locale)
+                if mini_app_url or not result.exchange_count
                 else copy["unavailable"],
                 parse_mode=None,
                 reply_markup=(
                     _keyboard(result, locale, mini_app_url)
-                    if result.exchange_count and mini_app_url else None
+                    if result.exchange_count and mini_app_url
+                    else None
                 ),
             )
         except SQLAlchemyError:
@@ -206,7 +235,11 @@ def create_practice_router(
                 logger.warning("Failed to acknowledge practice recap callback")
 
         note = await finish_message(
-            query.message, user_id, await language(user_id), send_empty=False, check_offer=True,
+            query.message,
+            user_id,
+            await language(user_id),
+            send_empty=False,
+            check_offer=True,
             acknowledge=acknowledge,
         )
         if not acknowledged:

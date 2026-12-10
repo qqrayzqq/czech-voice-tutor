@@ -98,7 +98,9 @@ async def _snapshot(
                 .order_by(VoiceJob.id)
                 .execution_options(populate_existing=True)
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     voice = {job.source_message_id: job for job in voice_jobs}
     correction_rows = (
@@ -164,7 +166,9 @@ async def _snapshot(
                     }
                     for job in voice_jobs
                 ],
-            } if voice_jobs else [
+            }
+            if voice_jobs
+            else [
                 {key: value for key, value in turn.items() if key != "voice_evidence"}
                 for turn in all_turns
             ],
@@ -183,7 +187,7 @@ async def _snapshot(
         }
     ]
     selected = eligible[-16:]
-    language = "uk" if user.interface_language == "uk" else "ru"
+    language = user.interface_language if user.interface_language in {"ru", "uk", "en"} else "ru"
     while len(selected) >= 3:
         try:
             build_recap_payload(

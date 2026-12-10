@@ -35,6 +35,7 @@ def create_reminder_router(
             await event.answer()
             return
         user_id = event.from_user.id
+        language = "en"
         try:
             allowed = (
                 await access_service.is_allowed(user_id)
@@ -48,7 +49,9 @@ def create_reminder_router(
             action, token = event.data.split(":")[1:]
             if action == "start" and not await has_practice_quota(usage_guard, user_id):
                 text = (
-                    "Практика поки недоступна. Залишок можна перевірити через /usage."
+                    "Practice is unavailable right now. Check your remaining quota with /usage."
+                    if language == "en"
+                    else "Практика поки недоступна. Залишок можна перевірити через /usage."
                     if language == "uk"
                     else "Практика пока недоступна. Остаток можно проверить через /usage."
                 )
@@ -60,20 +63,41 @@ def create_reminder_router(
                 return
         except (SQLAlchemyError, StorageError):
             logger.warning("Failed to apply reminder action: user_id=%s", user_id)
-            await event.answer("Спробуй пізніше / Попробуй позже")
+            await event.answer(
+                "Try again later" if language == "en" else "Спробуй пізніше / Попробуй позже"
+            )
             return
         if action == "start":
             await event.answer()
             await event.message.answer(
-                "Напиши чеською, що хочеш сьогодні обговорити. Можна продовжити попередню тему."
+                (
+                    "Write in Czech about what you would like to discuss today. You can "
+                    "continue your previous topic."
+                )
+                if language == "en"
+                else (
+                    "Напиши чеською, що хочеш сьогодні обговорити. Можна продовжити попередню тему."
+                )
                 if language == "uk"
-                else "Напиши по-чешски, что хочешь сегодня обсудить. Можно продолжить прошлую тему."
+                else (
+                    "Напиши по-чешски, что хочешь сегодня обсудить. Можно продолжить прошлую тему."
+                )
             )
         elif action == "later":
-            await event.answer("Пауза на добу" if language == "uk" else "Пауза на сутки")
+            await event.answer(
+                "Paused for a day"
+                if language == "en"
+                else "Пауза на добу"
+                if language == "uk"
+                else "Пауза на сутки"
+            )
         else:
             await event.answer(
-                "Нагадування вимкнено" if language == "uk" else "Напоминания выключены"
+                "Reminders turned off"
+                if language == "en"
+                else "Нагадування вимкнено"
+                if language == "uk"
+                else "Напоминания выключены"
             )
 
     return router

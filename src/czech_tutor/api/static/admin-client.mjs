@@ -11,7 +11,7 @@ const date = value => text(value) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Num
 const nullableDate = value => value === null || date(value);
 const stats = value => object(value) && Object.keys(STAT_LABELS).every(key => count(value[key]));
 const note = value => object(value) && text(value.text) && value.text.length <= 2000 && count(value.version) && nullableDate(value.updated_at);
-const participant = value => object(value) && id(value.id) && (value.username === null || text(value.username)) && (value.language_level === null || text(value.language_level)) && ['ru','uk'].includes(value.interface_language) && text(value.response_mode) && ['pending','approved','revoked','trusted'].includes(value.access_status) && ['requested_at','admitted_at','trial_started_at','last_activity_at'].every(key => nullableDate(value[key])) && stats(value.stats) && note(value.note);
+const participant = value => object(value) && id(value.id) && (value.username === null || text(value.username)) && (value.language_level === null || text(value.language_level)) && ['ru','uk','en'].includes(value.interface_language) && text(value.response_mode) && ['pending','approved','revoked','trusted'].includes(value.access_status) && ['requested_at','admitted_at','trial_started_at','last_activity_at'].every(key => nullableDate(value[key])) && stats(value.stats) && note(value.note);
 const report = value => object(value) && id(value.id) && id(value.user_id) && (value.reply_id === null || id(value.reply_id)) && (value.origin_view == null || ['corrections','reply'].includes(value.origin_view)) && text(value.kind) && text(value.comment) && date(value.created_at) && ['new','work','check','done'].includes(value.status) && text(value.review_note) && count(value.version) && nullableDate(value.updated_at);
 const feedback = value => object(value) && id(value.id) && id(value.user_id) && text(value.value) && text(value.comment) && date(value.created_at);
 const incident = value => object(value) && id(value.id) && (value.user_id === null || id(value.user_id)) && ['category','code','severity','outcome'].every(key => text(value[key])) && ['reply_id','job_id','telegram_message_id'].every(key => value[key] === null || id(value[key])) && date(value.created_at);
@@ -70,7 +70,7 @@ const boundedText = (value, limit) => text(value) && Array.from(value).length <=
 const reportContext = value => object(value) && id(value.report_id) && id(value.user_id) && id(value.reply_id)
   && value.available === true && (value.origin_view == null || ['corrections','reply'].includes(value.origin_view))
   && text(value.kind) && ['evaluated','not_evaluated','clarification','superseded'].includes(value.feedback_status)
-  && (value.source_type === null || ['text','voice'].includes(value.source_type)) && ['ru','uk'].includes(value.feedback_language)
+  && (value.source_type === null || ['text','voice'].includes(value.source_type)) && ['ru','uk','en'].includes(value.feedback_language)
   && boundedText(value.source_text,4000) && boundedText(value.reply_cs,8000) && boundedText(value.note_ru,4000)
   && typeof value.truncated === 'boolean' && Array.isArray(value.corrections) && value.corrections.length <= 20
   && value.corrections.every(row => object(row) && ['error','advice'].includes(row.kind)

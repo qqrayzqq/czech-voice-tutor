@@ -33,8 +33,11 @@ from czech_tutor.tutor.practice_voice_evidence import (
 _PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž]+(?: [a-záčďéěíňóřšťúůýž]+){0,3}", re.I)
 _INSTRUCTION = re.compile(
     r"\b(?:přelož|přeložit|napiš|opakuj|zopakuj|vysvětli|переведи|перевести|напиши|повтори|"
-    r"объясни|переклади|поясни|зроби|translate|repeat|write)\b", re.I
+    r"объясни|переклади|поясни|зроби|translate|repeat|write)\b",
+    re.I,
 )
+
+
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -60,12 +63,13 @@ def _contains(text: str, phrase: str) -> bool:
 
 def _excerpt(text: str, limit: int) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _question(text: str) -> str:
     questions = [
-        value.strip() for value in re.findall(r"[^.!?\n]*\?", text)
+        value.strip()
+        for value in re.findall(r"[^.!?\n]*\?", text)
         if 3 <= len(value.strip()) <= 160
     ]
     return questions[-1] if questions else ""
@@ -77,14 +81,17 @@ def _clean_learner_text(text: str) -> bool:
 
 
 def _copied_from_tutor(
-    text: str, phrase: str, preceding: list[tuple[Message, Message]],
+    text: str,
+    phrase: str,
+    preceding: list[tuple[Message, Message]],
 ) -> bool:
     if preceding and _contains(preceding[-1][1].text, phrase):
         return True
     sentences = [value.strip() for value in re.split(r"[.!?\n]+", text) if _contains(value, phrase)]
     return any(
         _normalized(sentence) in _normalized(reply.text)
-        for sentence in sentences for _, reply in preceding
+        for sentence in sentences
+        for _, reply in preceding
     )
 
 
@@ -197,11 +204,13 @@ async def _resume_context(session: AsyncSession, conversation: Conversation) -> 
 
 
 def _with_resume(summary: PracticeSummary, context: PracticeResume) -> PracticeSummary:
-    return summary.model_copy(update={
-        "can_resume": context.can_resume,
-        "resume_reply": context.assistant_excerpt,
-        "resume_question": context.question,
-    })
+    return summary.model_copy(
+        update={
+            "can_resume": context.can_resume,
+            "resume_reply": context.assistant_excerpt,
+            "resume_question": context.question,
+        }
+    )
 
 
 def _changed_tokens(original: str, corrected: str) -> tuple[list[str], list[str], int, int]:
@@ -221,8 +230,8 @@ def _changed_tokens(original: str, corrected: str) -> tuple[list[str], list[str]
 
 def _correction_key(original: str, corrected: str) -> tuple[str, str]:
     before, after, start, stop = _changed_tokens(original, corrected)
-    changed_before = " ".join(before[start:len(before) - stop])
-    changed_after = " ".join(after[start:len(after) - stop])
+    changed_before = " ".join(before[start : len(before) - stop])
+    changed_after = " ".join(after[start : len(after) - stop])
     # Insertions and short particles need their context to avoid unrelated matches.
     if min(len(changed_before), len(changed_after)) <= 2:
         return _normalized(original), _normalized(corrected)
@@ -238,8 +247,8 @@ def _compact_correction(original: str, corrected: str) -> tuple[str, str]:
     # Include one shared neighbour, keeping the complete changed span intact.
     right = min(1, stop) if not start else 0
     return (
-        " ".join(before[left:len(before) - stop + right]),
-        " ".join(after[left:len(after) - stop + right]),
+        " ".join(before[left : len(before) - stop + right]),
+        " ".join(after[left : len(after) - stop + right]),
     )
 
 
@@ -254,40 +263,60 @@ class _Correction:
 
 
 async def _voice_evidence(
-    session: AsyncSession, pairs: list[tuple[Message, Message]],
+    session: AsyncSession,
+    pairs: list[tuple[Message, Message]],
 ) -> dict[int, dict]:
     sources = {source.id: source for source, _ in pairs}
-    jobs = (await session.execute(select(VoiceJob).where(
-        VoiceJob.source_message_id.in_(sources)
-    ).execution_options(populate_existing=True))).scalars()
+    jobs = (
+        await session.execute(
+            select(VoiceJob)
+            .where(VoiceJob.source_message_id.in_(sources))
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
     return {
         job.source_message_id: (
             voice_evidence(sources[job.source_message_id].text, job)
-            if job.telegram_user_id == job.telegram_chat_id
+            if job.telegram_user_id
+            == job.telegram_chat_id
             == sources[job.source_message_id].telegram_chat_id
             and job.telegram_message_id == sources[job.source_message_id].telegram_message_id
             else {"aligned": False, "uncertain_spans": []}
-        ) for job in jobs
+        )
+        for job in jobs
     }
 
 
 async def _corrections(
-    session: AsyncSession, pairs: list[tuple[Message, Message]],
+    session: AsyncSession,
+    pairs: list[tuple[Message, Message]],
 ) -> tuple[list[_Correction], dict[int, dict], list[MessageCorrection]]:
     if not pairs:
         return [], {}, []
     by_id = {source.id: (index, source, reply) for index, (source, reply) in enumerate(pairs)}
     voice = await _voice_evidence(session, pairs)
-    rows = (await session.execute(select(MessageCorrection).where(
-        MessageCorrection.message_id.in_(by_id), MessageCorrection.kind == "error",
-    ).order_by(MessageCorrection.id))).scalars().all()
+    rows = (
+        (
+            await session.execute(
+                select(MessageCorrection)
+                .where(
+                    MessageCorrection.message_id.in_(by_id),
+                    MessageCorrection.kind == "error",
+                )
+                .order_by(MessageCorrection.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     result = []
     for row in rows:
         index, source, reply = by_id[row.message_id]
         if (
-            (source.id in voice and not clear_voice_edit(
-                source.text, row.original, row.corrected, voice[source.id]
-            ))
+            (
+                source.id in voice
+                and not clear_voice_edit(source.text, row.original, row.corrected, voice[source.id])
+            )
             or source.feedback_status != "evaluated"
             or reply.feedback_status != "evaluated"
             or not row.original.strip()
@@ -301,14 +330,26 @@ async def _corrections(
         original, corrected = _compact_correction(row.original, row.corrected)
         if max(len(original), len(corrected)) > 160:
             continue
-        result.append(_Correction(row, index, source, original, corrected,
-                                  _correction_key(row.original, row.corrected)))
+        result.append(
+            _Correction(
+                row,
+                index,
+                source,
+                original,
+                corrected,
+                _correction_key(row.original, row.corrected),
+            )
+        )
     return result, voice, rows
 
 
 def _evidence(
-    pairs: list[tuple[Message, Message]], corrections: list[_Correction], voice: dict[int, dict],
-    *, reuse_ids: set[int], error_rows: list[MessageCorrection],
+    pairs: list[tuple[Message, Message]],
+    corrections: list[_Correction],
+    voice: dict[int, dict],
+    *,
+    reuse_ids: set[int],
+    error_rows: list[MessageCorrection],
 ) -> list[tuple[RepeatedPhrase, _Correction]]:
     if len(pairs) < 3:
         return []
@@ -329,9 +370,15 @@ def _evidence(
             if (
                 later.id not in reuse_ids
                 or later.id in reused
-                or (later.id in voice and not clear_voice_fragment(
-                    later.text, phrase, voice[later.id], exact=False,
-                ))
+                or (
+                    later.id in voice
+                    and not clear_voice_fragment(
+                        later.text,
+                        phrase,
+                        voice[later.id],
+                        exact=False,
+                    )
+                )
                 or later.feedback_status != "evaluated"
                 or later_reply.feedback_status != "evaluated"
                 or not _contains(later.text, phrase)
@@ -345,9 +392,16 @@ def _evidence(
                 )
             ):
                 continue
-            result.append((RepeatedPhrase(
-                phrase=phrase, correction_message_id=source.id, reuse_message_id=later.id,
-            ), correction))
+            result.append(
+                (
+                    RepeatedPhrase(
+                        phrase=phrase,
+                        correction_message_id=source.id,
+                        reuse_message_id=later.id,
+                    ),
+                    correction,
+                )
+            )
             seen.add(correction.key)
             reused.add(later.id)
             break
@@ -357,33 +411,44 @@ def _evidence(
 
 
 def _review_focus(
-    corrections: list[_Correction], current_ids: set[int],
+    corrections: list[_Correction],
+    current_ids: set[int],
     reuse_indices: dict[tuple[str, str], int],
 ) -> list[ReviewFocus]:
     groups: dict[tuple[str, str], list[_Correction]] = {}
     for correction in corrections:
         groups.setdefault(correction.key, []).append(correction)
-    current_groups = [items for items in groups.values()
-                      if any(item.source.id in current_ids for item in items)]
-    current_groups.sort(key=lambda items: (
-        reuse_indices.get(items[0].key, -1) > max(item.index for item in items),
-        -len({item.source.id for item in items}), -max(item.index for item in items),
-    ))
+    current_groups = [
+        items for items in groups.values() if any(item.source.id in current_ids for item in items)
+    ]
+    current_groups.sort(
+        key=lambda items: (
+            reuse_indices.get(items[0].key, -1) > max(item.index for item in items),
+            -len({item.source.id for item in items}),
+            -max(item.index for item in items),
+        )
+    )
     result = []
     for items in current_groups[:2]:
         current = [item for item in items if item.source.id in current_ids]
         best = min(current, key=lambda item: (-item.index, len(item.corrected)))
         ids = sorted({item.source.id for item in items})
-        result.append(ReviewFocus(
-            original=best.original, corrected=best.corrected,
-            explanation=best.row.explanation_ru[:400], occurrences=len(ids), source_ids=ids,
-            used_later=reuse_indices.get(best.key, -1) > max(item.index for item in items),
-        ))
+        result.append(
+            ReviewFocus(
+                original=best.original,
+                corrected=best.corrected,
+                explanation=best.row.explanation_ru[:400],
+                occurrences=len(ids),
+                source_ids=ids,
+                used_later=reuse_indices.get(best.key, -1) > max(item.index for item in items),
+            )
+        )
     return result
 
 
 def _practice_points(
-    corrections: list[_Correction], current_ids: set[int],
+    corrections: list[_Correction],
+    current_ids: set[int],
 ) -> list[PracticePoint]:
     result, seen = [], set()
     for item in reversed(corrections):
@@ -394,10 +459,14 @@ def _practice_points(
             original, corrected = item.original, item.corrected
         if _normalized(corrected) in seen:
             continue
-        result.append(PracticePoint(
-            original=original, corrected=corrected,
-            explanation=item.row.explanation_ru[:400], source_message_id=item.source.id,
-        ))
+        result.append(
+            PracticePoint(
+                original=original,
+                corrected=corrected,
+                explanation=item.row.explanation_ru[:400],
+                source_message_id=item.source.id,
+            )
+        )
         seen.add(_normalized(corrected))
         if len(result) == 3:
             break
@@ -405,8 +474,10 @@ def _practice_points(
 
 
 async def _summary(
-    session: AsyncSession, pairs: list[tuple[Message, Message]],
-    *, evidence_pairs: list[tuple[Message, Message]] | None = None,
+    session: AsyncSession,
+    pairs: list[tuple[Message, Message]],
+    *,
+    evidence_pairs: list[tuple[Message, Message]] | None = None,
 ) -> PracticeSummary:
     if not pairs:
         return PracticeSummary()
@@ -423,71 +494,112 @@ async def _summary(
     ).scalar_one_or_none()
     if points:
         next_step = (
-            "Склади нову фразу з виразом"
-            if language == "uk"
+            "Make a new sentence with the expression"
+            if language == "en"
+            else "Склади нову фразу з виразом"
+            if language in {"uk", "en"}
             else "Составь новую фразу с выражением"
         ) + f" «{points[0].corrected}»."
     else:
         question = _question(pairs[-1][1].text)
         if question:
             next_step = (
-                "Продовж розмову: дай відповідь на запитання"
-                if language == "uk"
+                "Continue the conversation: answer the question"
+                if language == "en"
+                else "Продовж розмову: дай відповідь на запитання"
+                if language in {"uk", "en"}
                 else "Продолжи разговор: ответь на вопрос"
             )
             next_step += f" «{question}»"
         else:
             next_step = (
-                "Продовж цю тему: додай одну подробицю або постав уточнювальне запитання."
-                if language == "uk"
+                "Continue this topic: add one detail or ask a follow-up question."
+                if language == "en"
+                else "Продовж цю тему: додай одну подробицю або постав уточнювальне запитання."
+                if language in {"uk", "en"}
                 else "Продолжи эту тему: добавь одну подробность или задай уточняющий вопрос."
             )
     evidence = _evidence(history, corrections, voice, reuse_ids=current_ids, error_rows=error_rows)
     repeated = [item for item, _ in evidence]
     indices = {source.id: index for index, (source, _) in enumerate(history)}
-    review_focus = _review_focus(corrections, current_ids, {
-        correction.key: indices[item.reuse_message_id] for item, correction in evidence
-    })
+    review_focus = _review_focus(
+        corrections,
+        current_ids,
+        {correction.key: indices[item.reuse_message_id] for item, correction in evidence},
+    )
     focus = next((item for item in review_focus if not item.used_later), None)
     if focus is None and review_focus:
         focus = review_focus[0]
     if focus is not None:
         next_step = (
-            "Спробуй використати форму" if language == "uk" else "Попробуй использовать форму"
-        ) + f" «{focus.corrected}» " + (
-            "в новій ситуації." if language == "uk" else "в новой ситуации."
+            (
+                "Try using the form"
+                if language == "en"
+                else "Спробуй використати форму"
+                if language == "uk"
+                else "Попробуй использовать форму"
+            )
+            + f" «{focus.corrected}» "
+            + (
+                "in a new situation."
+                if language == "en"
+                else "в новій ситуації."
+                if language == "uk"
+                else "в новой ситуации."
+            )
         )
     count = len(pairs)
-    if language == "uk":
-        noun = "репліка" if count % 10 == 1 and count % 100 != 11 else (
-            "репліки" if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
-            else "реплік"
+    if language == "en":
+        participation = f"In this conversation: {count} {'turn' if count == 1 else 'turns'}"
+    elif language == "uk":
+        noun = (
+            "репліка"
+            if count % 10 == 1 and count % 100 != 11
+            else (
+                "репліки"
+                if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
+                else "реплік"
+            )
         )
         participation = f"У розмові: {count} {noun}"
     else:
-        noun = "реплика" if count % 10 == 1 and count % 100 != 11 else (
-            "реплики" if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
-            else "реплик"
+        noun = (
+            "реплика"
+            if count % 10 == 1 and count % 100 != 11
+            else (
+                "реплики"
+                if count % 10 in {2, 3, 4} and count % 100 not in {12, 13, 14}
+                else "реплик"
+            )
         )
         participation = f"В разговоре: {count} {noun}"
-    observations = [ProgressObservation(
-        kind="participation", text=participation,
-        source_ids=[source.id for source, _ in pairs],
-    )]
+    observations = [
+        ProgressObservation(
+            kind="participation",
+            text=participation,
+            source_ids=[source.id for source, _ in pairs],
+        )
+    ]
     by_id = {source.id: source for source, _ in history}
     for item, correction in evidence:
         text = (
-            f"Після виправлення вираз «{item.phrase}» з’явився в новій репліці"
-            if language == "uk" else
-            f"После исправления выражение «{item.phrase}» появилось в новой реплике"
+            f"After the correction, the expression ‘{item.phrase}’ appeared in a new message"
+            if language == "en"
+            else f"Після виправлення вираз «{item.phrase}» з’явився в новій репліці"
+            if language == "uk"
+            else f"После исправления выражение «{item.phrase}» появилось в новой реплике"
         )
-        observations.append(ProgressObservation(
-            kind="reuse", text=text,
-            original=correction.original, corrected=correction.corrected,
-            before=" ".join(by_id[item.correction_message_id].text.split()),
-            after=" ".join(by_id[item.reuse_message_id].text.split()),
-            source_ids=[item.correction_message_id, item.reuse_message_id],
-        ))
+        observations.append(
+            ProgressObservation(
+                kind="reuse",
+                text=text,
+                original=correction.original,
+                corrected=correction.corrected,
+                before=" ".join(by_id[item.correction_message_id].text.split()),
+                after=" ".join(by_id[item.reuse_message_id].text.split()),
+                source_ids=[item.correction_message_id, item.reuse_message_id],
+            )
+        )
     return PracticeSummary(
         exchange_count=len(pairs),
         started_at=_utc(pairs[0][0].created_at),
@@ -521,7 +633,8 @@ async def _cached(
     # Validate persisted proof again: changed ASR/feedback must not retain old achievements.
     history = await _turns(session, conversation)
     result = await _summary(
-        session, selected,
+        session,
+        selected,
         evidence_pairs=[pair for pair in history if pair[0].id <= selected[-1][0].id],
     )
     result = _with_resume(result, await _resume_context(session, conversation))

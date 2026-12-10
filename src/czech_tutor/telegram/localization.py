@@ -14,8 +14,14 @@ _COPY = {
         "Зараз не вдалося прийняти повідомлення. Спробуй трохи пізніше.",
     ),
     "request_timeout": (
-        "Обработка заняла слишком много времени. Если ответ не появился, проверь /voice или отправь новое сообщение.",
-        "Обробка тривала надто довго. Якщо відповідь не з’явилася, перевір /voice або надішли нове повідомлення.",
+        (
+            "Обработка заняла слишком много времени. Если ответ не появился, проверь "
+            "/voice или отправь новое сообщение."
+        ),
+        (
+            "Обробка тривала надто довго. Якщо відповідь не з’явилася, перевір /voice "
+            "або надішли нове повідомлення."
+        ),
     ),
     "recover_copy": (
         "Копия сохранённого ответа, если он не появился в чате. Новая генерация не запускалась.",
@@ -30,17 +36,29 @@ _COPY = {
         "Надішли /recover без аргументів, щоб отримати останню збережену текстову відповідь.",
     ),
     "reset_done": (
-        "Новый разговор начат. Предыдущие сообщения больше не входят в контекст. Старые разборы и профиль сохранены. Можно выбрать новую тему.",
-        "Новий діалог розпочато. Попередні повідомлення більше не входять у контекст. Старі розбори та профіль збережено. Можна обрати нову тему.",
+        (
+            "Новый разговор начат. Предыдущие сообщения больше не входят в контекст. "
+            "Старые разборы и профиль сохранены. Можно выбрать новую тему."
+        ),
+        (
+            "Новий діалог розпочато. Попередні повідомлення більше не входять у "
+            "контекст. Старі розбори та профіль збережено. Можна обрати нову тему."
+        ),
     ),
     "reset_error": (
         "Сейчас не удалось начать новый разговор. Попробуй /reset чуть позже.",
         "Зараз не вдалося почати новий діалог. Спробуй /reset трохи пізніше.",
     ),
     "profile": ("Профиль", "Профіль"),
-    "profile_open": ("Открой профиль: настройки и оставшиеся квоты.", "Відкрий профіль: налаштування та залишок квот."),
+    "profile_open": (
+        "Открой профиль: настройки и оставшиеся квоты.",
+        "Відкрий профіль: налаштування та залишок квот.",
+    ),
     "profile_unavailable": ("Профиль пока не подключён.", "Профіль поки не підключено."),
-    "command_unknown": ("Эта команда недоступна. Введи / в поле сообщения, чтобы открыть меню команд.", "Ця команда недоступна. Введи / у полі повідомлення, щоб відкрити меню команд."),
+    "command_unknown": (
+        "Эта команда недоступна. Введи / в поле сообщения, чтобы открыть меню команд.",
+        "Ця команда недоступна. Введи / у полі повідомлення, щоб відкрити меню команд.",
+    ),
     "transcript": ("📖 Текст ответа", "📖 Текст відповіді"),
     "review": ("✏️ Посмотреть разбор", "✏️ Переглянути розбір"),
     "advice": ("💡 Посмотреть совет", "💡 Переглянути пораду"),
@@ -55,16 +73,39 @@ _COPY = {
         "🎤 Розпізнаний текст:\n«{text}»\n\nНадіслати репетитору чи виправити?",
     ),
     "fallback": (
-        "Не удалось уверенно понять фразу. Можно повторить голосовое или исправить текст здесь:\n«{text}»\n\nРедактор необязателен — можем продолжить разговор.",
-        "Не вдалося впевнено зрозуміти фразу. Можна повторити голосове або виправити текст тут:\n«{text}»\n\nРедактор необов’язковий — можемо продовжити розмову.",
+        (
+            "Не удалось уверенно понять фразу. Можно повторить голосовое или исправить "
+            "текст здесь:\n«{text}»\n\nРедактор необязателен — можем продолжить разговор."
+        ),
+        (
+            "Не вдалося впевнено зрозуміти фразу. Можна повторити голосове або "
+            "виправити текст тут:\n«{text}»\n\nРедактор необов’язковий — можемо продовжити "
+            "розмову."
+        ),
     ),
     "editing": (
-        "🎤 Текущий текст:\n«{text}»\n\n✏️ Нажми «Изменить»: текст в редакторе уже заполнен. Поправь нужный фрагмент и сохрани. После этого подтверди отправку в чате.",
-        "🎤 Поточний текст:\n«{text}»\n\n✏️ Натисни «Змінити»: текст у редакторі вже заповнено. Виправ потрібний фрагмент і збережи. Потім підтвердь надсилання в чаті.",
+        (
+            "🎤 Текущий текст:\n«{text}»\n\n✏️ Нажми «Изменить»: текст в редакторе уже "
+            "заполнен. Поправь нужный фрагмент и сохрани. После этого подтверди "
+            "отправку в чате."
+        ),
+        (
+            "🎤 Поточний текст:\n«{text}»\n\n✏️ Натисни «Змінити»: текст у редакторі вже "
+            "заповнено. Виправ потрібний фрагмент і збережи. Потім підтвердь надсилання "
+            "в чаті."
+        ),
     ),
     "chat_edit": (
-        "✏️ Редактор пока не подключён. Скопируй текущий текст, исправь нужный фрагмент и отправь обычным сообщением. Не больше 2000 символов. После этого подтверди отправку. Вернуться к голосовому можно через /voice.",
-        "✏️ Редактор поки не підключено. Скопіюй поточний текст, виправ потрібний фрагмент і надішли звичайним повідомленням. Не більше 2000 символів. Потім підтвердь надсилання. Повернутися до голосового можна через /voice.",
+        (
+            "✏️ Редактор пока не подключён. Скопируй текущий текст, исправь нужный "
+            "фрагмент и отправь обычным сообщением. Не больше 2000 символов. После "
+            "этого подтверди отправку. Вернуться к голосовому можно через /voice."
+        ),
+        (
+            "✏️ Редактор поки не підключено. Скопіюй поточний текст, виправ потрібний "
+            "фрагмент і надішли звичайним повідомленням. Не більше 2000 символів. Потім "
+            "підтвердь надсилання. Повернутися до голосового можна через /voice."
+        ),
     ),
     "unavailable_voice": (
         "Нет доступного голосового сообщения. Можно записать новое.",
@@ -79,12 +120,24 @@ _COPY = {
         "Відповідь репетитора збережено. Натисни «Отримати відповідь», щоб отримати її.",
     ),
     "generation_failed": (
-        "Не удалось получить ответ репетитора на это голосовое. Чтобы попробовать ещё раз, отправь новое сообщение.",
-        "Не вдалося отримати відповідь репетитора на це голосове. Щоб спробувати ще раз, надішли нове повідомлення.",
+        (
+            "Не удалось получить ответ репетитора на это голосовое. Чтобы попробовать "
+            "ещё раз, отправь новое сообщение."
+        ),
+        (
+            "Не вдалося отримати відповідь репетитора на це голосове. Щоб спробувати ще "
+            "раз, надішли нове повідомлення."
+        ),
     ),
     "processing": (
-        "Голосовое уже принято. Ответ отправлен или ещё готовится. Если он не появился, проверь /voice немного позже.",
-        "Голосове вже прийнято. Відповідь надіслано або ще готується. Якщо вона не з’явилася, перевір /voice трохи пізніше.",
+        (
+            "Голосовое уже принято. Ответ отправлен или ещё готовится. Если он не "
+            "появился, проверь /voice немного позже."
+        ),
+        (
+            "Голосове вже прийнято. Відповідь надіслано або ще готується. Якщо вона не "
+            "з’явилася, перевір /voice трохи пізніше."
+        ),
     ),
     "card_in_flight": (
         "Сообщение уже отправляется. Если оно не появится, проверь /voice чуть позже.",
@@ -101,7 +154,10 @@ _COPY = {
         "Не вдалося розпізнати мовлення. Можна ввести текст або скасувати голосове.",
     ),
     "too_long": (
-        "Текст слишком длинный. Сократи его до 2000 символов через «Изменить» или отмени голосовое.",
+        (
+            "Текст слишком длинный. Сократи его до 2000 символов через «Изменить» или "
+            "отмени голосовое."
+        ),
         "Текст задовгий. Скороти його до 2000 символів через «Змінити» або скасуй голосове.",
     ),
     "pending": (
@@ -135,8 +191,14 @@ _COPY = {
         "У тебе вже є активне голосове повідомлення. Повернімося до нього.",
     ),
     "input_limit": (
-        "Слишком длинное сообщение. Сейчас можно отправить не больше {max_chars} символов. Сократи текст и отправь снова.",
-        "Повідомлення задовге. Зараз можна надіслати не більше {max_chars} символів. Скороти текст і надішли знову.",
+        (
+            "Слишком длинное сообщение. Сейчас можно отправить не больше {max_chars} "
+            "символов. Сократи текст и отправь снова."
+        ),
+        (
+            "Повідомлення задовге. Зараз можна надіслати не більше {max_chars} "
+            "символів. Скороти текст і надішли знову."
+        ),
     ),
     "empty_text": (
         "Текст не должен быть пустым. Пришли исправленный вариант или открой /voice.",
@@ -147,26 +209,47 @@ _COPY = {
         "Зараз не вдалося отримати відповідь. Спробуй трохи пізніше.",
     ),
     "asr_error": (
-        "Не удалось распознать голосовое сообщение. Проверь /voice чуть позже или запиши новое, если обработка завершилась.",
-        "Не вдалося розпізнати голосове повідомлення. Перевір /voice трохи пізніше або запиши нове, якщо обробка завершилася.",
+        (
+            "Не удалось распознать голосовое сообщение. Проверь /voice чуть позже или "
+            "запиши новое, если обработка завершилась."
+        ),
+        (
+            "Не вдалося розпізнати голосове повідомлення. Перевір /voice трохи пізніше "
+            "або запиши нове, якщо обробка завершилася."
+        ),
     ),
     "voice_error": (
         "Сейчас не удалось обработать голосовое. Попробуй чуть позже через /voice.",
         "Зараз не вдалося обробити голосове. Спробуй трохи пізніше через /voice.",
     ),
     "delivery_error": (
-        "Не удалось отправить ответ. Он сохранён: нажми «Получить ответ». Вернуться к текущему голосовому можно через /voice.",
-        "Не вдалося надіслати відповідь. Її збережено: натисни «Отримати відповідь». Повернутися до поточного голосового можна через /voice.",
+        (
+            "Не удалось отправить ответ. Он сохранён: нажми «Получить ответ». Вернуться "
+            "к текущему голосовому можно через /voice."
+        ),
+        (
+            "Не вдалося надіслати відповідь. Її збережено: натисни «Отримати "
+            "відповідь». Повернутися до поточного голосового можна через /voice."
+        ),
     ),
     "budget_balance": (
         "Остаток общего бюджета с учётом резервов:\nДень: ${day:.6f}\nМесяц: ${month:.6f}",
-        "Залишок загального бюджету з урахуванням резервів:\nДень: ${day:.6f}\nМісяць: ${month:.6f}",
+        (
+            "Залишок загального бюджету з урахуванням резервів:\nДень: "
+            "${day:.6f}\nМісяць: ${month:.6f}"
+        ),
     ),
     "budget_daily": ("дневного", "денного"),
     "budget_monthly": ("месячного", "місячного"),
     "budget_warning": (
-        "Пилот: достигнут порог {threshold}% {scope} бюджета.\nУчтено с резервами: ${spent:.6f} из ${limit:.6f}.\n/pilot_budget — остаток.",
-        "Пілот: досягнуто порогу {threshold}% {scope} бюджету.\nВраховано з резервами: ${spent:.6f} із ${limit:.6f}.\n/pilot_budget — залишок.",
+        (
+            "Пилот: достигнут порог {threshold}% {scope} бюджета.\nУчтено с резервами: "
+            "${spent:.6f} из ${limit:.6f}.\n/pilot_budget — остаток."
+        ),
+        (
+            "Пілот: досягнуто порогу {threshold}% {scope} бюджету.\nВраховано з "
+            "резервами: ${spent:.6f} із ${limit:.6f}.\n/pilot_budget — залишок."
+        ),
     ),
     "setup_language": (
         "Выбери язык меню и объяснений. Практика останется на чешском.",
@@ -193,16 +276,28 @@ _COPY = {
         "Ahoj! Як минув день? Розкажи про це чеською в текстовому повідомленні.",
     ),
     "start_hint": (
-        "Если забудешь слово, опиши его или скажи по-русски или по-украински. Я подскажу, как сказать по-чешски.",
-        "Якщо забудеш слово, опиши його або скажи українською чи російською. Я підкажу, як сказати чеською.",
+        (
+            "Если забудешь слово, опиши его или скажи по-русски или по-украински. Я "
+            "подскажу, как сказать по-чешски."
+        ),
+        (
+            "Якщо забудеш слово, опиши його або скажи українською чи російською. Я "
+            "підкажу, як сказати чеською."
+        ),
     ),
     "start_feedback": (
         "Если есть исправления, под ответом появится кнопка «Посмотреть разбор».",
         "Якщо є виправлення, під відповіддю з’явиться кнопка «Переглянути розбір».",
     ),
     "finish_shortcut": (
-        "/finish — подвести итог: о чём говорили, что получилось и что стоит повторить. Разговор сохранится.",
-        "/finish — підбити підсумок: про що говорили, що вдалося та що варто повторити. Розмова збережеться.",
+        (
+            "/finish — подвести итог: о чём говорили, что получилось и что стоит "
+            "повторить. Разговор сохранится."
+        ),
+        (
+            "/finish — підбити підсумок: про що говорили, що вдалося та що варто "
+            "повторити. Розмова збережеться."
+        ),
     ),
     "help_intro": (
         "Пиши по-чешски о своём дне или разыграй ситуацию из жизни. "
@@ -222,6 +317,142 @@ _COPY = {
     ),
 }
 
+_EN = {
+    "uncertain_review": "Review: unclear parts",
+    "request_busy": "I am still preparing the previous reply. Try this action again afterwards.",
+    "request_unavailable": "I could not accept your message right now. Please try again later.",
+    "request_timeout": (
+        "Processing took too long. If the reply has not appeared, check /voice or "
+        "send a new message."
+    ),
+    "recover_copy": (
+        "A copy of your saved reply, in case it did not appear in the chat. No new "
+        "reply was generated."
+    ),
+    "recover_empty": "There is no saved text reply without confirmed delivery in this conversation.",
+    "recover_usage": "Send /recover without arguments to receive the latest saved text reply.",
+    "reset_done": (
+        "A new conversation has started. Previous messages are no longer in "
+        "context. Your previous reviews and profile are saved. You can choose a new "
+        "topic."
+    ),
+    "reset_error": "I could not start a new conversation. Try /reset again later.",
+    "profile": "Profile",
+    "profile_open": "Open your profile for settings and remaining quotas.",
+    "profile_unavailable": "The profile is not connected yet.",
+    "command_unknown": (
+        "This command is unavailable. Type / in the message field to open the command menu."
+    ),
+    "transcript": "📖 Reply text",
+    "review": "✏️ View review",
+    "advice": "💡 View suggestion",
+    "explanation": "📖 Explanation",
+    "send": "✅ Send",
+    "edit": "✏️ Edit",
+    "cancel": "❌ Cancel",
+    "check": "🔄 Check",
+    "recover": "📩 Get reply",
+    "confirmation": "🎤 Recognized text:\n“{text}”\n\nSend it to the tutor or edit it?",
+    "fallback": (
+        "I could not understand the phrase confidently. Record another voice "
+        "message or edit the text here:\n“{text}”\n\nEditing is optional — we can "
+        "continue the conversation."
+    ),
+    "editing": (
+        "🎤 Current text:\n“{text}”\n\n✏️ Tap “Edit”: the editor is already filled in. "
+        "Correct the relevant part and save, then confirm sending in the chat."
+    ),
+    "chat_edit": (
+        "✏️ The editor is not connected yet. Copy the current text, edit the "
+        "relevant part and send it as a regular message, up to 2000 characters. "
+        "Then confirm sending. Return to your voice message with /voice."
+    ),
+    "unavailable_voice": "There is no available voice message. You can record a new one.",
+    "transcribing": (
+        "🎤 Your voice message is still being transcribed. Check again later or cancel it."
+    ),
+    "saved_reply": "Your tutor reply is saved. Tap “Get reply” to receive it.",
+    "generation_failed": (
+        "I could not get a tutor reply for this voice message. Send a new message to try again."
+    ),
+    "processing": (
+        "Your voice message has been accepted. The reply was sent or is still being "
+        "prepared. If it has not appeared, check /voice later."
+    ),
+    "card_in_flight": "The message is already being sent. If it does not appear, check /voice later.",
+    "cancelled": "❌ Voice message cancelled.",
+    "submitted": "✓ Edited text sent.",
+    "voice_failed": "I could not process this voice message. You can record a new one.",
+    "empty": "I could not recognize any speech. Enter text or cancel the voice message.",
+    "too_long": (
+        "The text is too long. Use “Edit” to shorten it to 2000 characters or "
+        "cancel the voice message."
+    ),
+    "pending": "Saved replies to earlier voice messages are also available below.",
+    "answer": "📩 Reply: {text}",
+    "saved_answer": "📩 Saved reply",
+    "not_connected": "Voice messages are not connected yet. Send text to practise Czech.",
+    "duration": "The voice message is too long. Record up to 1 minute 30 seconds.",
+    "size": "The voice message is too large. The maximum is 5 MB.",
+    "download": "I could not download the audio from Telegram. Please try again.",
+    "no_audio": "There is no audio in this voice message. Try recording again.",
+    "active": "You already have an active voice message. Let’s return to it.",
+    "input_limit": (
+        "The message is too long. You can send up to {max_chars} characters. "
+        "Shorten it and send it again."
+    ),
+    "empty_text": "The text cannot be empty. Send an edited version or open /voice.",
+    "error": "I could not get a reply right now. Please try again later.",
+    "asr_error": (
+        "I could not transcribe the voice message. Check /voice later or record a "
+        "new one once processing has finished."
+    ),
+    "voice_error": "I could not process the voice message right now. Try /voice again later.",
+    "delivery_error": (
+        "I could not send the reply. It is saved: tap “Get reply”. Return to your "
+        "current voice message with /voice."
+    ),
+    "budget_balance": (
+        "Remaining shared budget including reservations:\nDay: ${day:.6f}\nMonth: ${month:.6f}"
+    ),
+    "budget_daily": "daily",
+    "budget_monthly": "monthly",
+    "budget_warning": (
+        "Pilot: {threshold}% of the {scope} budget reached.\nIncluding reservations: "
+        "${spent:.6f} of ${limit:.6f}.\n/pilot_budget — remaining budget."
+    ),
+    "setup_language": "Choose the language for menus and explanations. Practice stays in Czech.",
+    "setup_existing": "Your level is {level}. Continue the conversation or change your settings.",
+    "setup_level": (
+        "Choose your Czech level. If unsure, choose the closest one — you can change it later."
+    ),
+    "setup_done": "Level {level} saved.",
+    "start_voice": (
+        "Ahoj! How was your day? Tell me in Czech — by text or a voice message up "
+        "to 1 minute 30 seconds."
+    ),
+    "start_text": "Ahoj! How was your day? Tell me about it in a Czech text message.",
+    "start_hint": (
+        "If you forget a word, describe it or say it in English, Ukrainian or "
+        "Russian. I will help you say it in Czech."
+    ),
+    "start_feedback": "If there are corrections, a “View review” button will appear below the reply.",
+    "finish_shortcut": (
+        "/finish — see a recap: what you discussed, what went well and what to "
+        "revisit. The conversation is saved."
+    ),
+    "help_intro": (
+        "Write in Czech about your day or practise a real-life situation. Ask for a "
+        "hint if you need a word. If a reply does not appear, /recover returns a "
+        "copy of the latest saved text reply without generating a new one. "
+        "Available commands:"
+    ),
+    "start_quota_voice": "Remaining voice messages: {voices}; bot replies: {replies}.",
+    "start_quota_text": "Remaining bot replies: {replies}.",
+}
+
 
 def ui(key: str, language: str = "ru", **values: object) -> str:
-    return _COPY[key][1 if language == "uk" else 0].format(**values)
+    return (_EN[key] if language == "en" else _COPY[key][1 if language == "uk" else 0]).format(
+        **values
+    )

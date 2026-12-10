@@ -20,6 +20,11 @@ _QUOTA_REASONS = frozenset(
 
 
 def feedback_text(language: str) -> str:
+    if language == "en":
+        return (
+            "How was practice? Leave a short review or simply continue. The project "
+            "author will read your feedback."
+        )
     return (
         "Як пройшла практика? Можна залишити короткий відгук "
         "або просто продовжити. Відгук прочитає автор проєкту."
@@ -36,13 +41,17 @@ def feedback_keyboard(
     include_practice: bool = False,
 ) -> InlineKeyboardMarkup:
     base = mini_app_page(mini_app_url, "profile.html")
-    locale = "uk" if language == "uk" else "ru"
+    locale = language if language in {"ru", "uk", "en"} else "ru"
     rows = []
     if include_practice:
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="Підсумки практики" if locale == "uk" else "Итоги практики",
+                    text="Practice recap"
+                    if locale == "en"
+                    else "Підсумки практики"
+                    if locale == "uk"
+                    else "Итоги практики",
                     web_app=WebAppInfo(
                         url=base + "?" + urlencode({"view": "practice", "lang": locale})
                     ),
@@ -52,7 +61,11 @@ def feedback_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
-                text="Залишити відгук" if locale == "uk" else "Оставить отзыв",
+                text="Leave feedback"
+                if locale == "en"
+                else "Залишити відгук"
+                if locale == "uk"
+                else "Оставить отзыв",
                 web_app=WebAppInfo(
                     url=base
                     + "?"

@@ -182,7 +182,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   }
   function pauseStatus() {
     if (!reminders?.snoozed_until) return '';
-    const date = new Intl.DateTimeFormat(document.documentElement.lang === 'uk' ? 'uk-UA' : 'ru-RU', {
+    const date = new Intl.DateTimeFormat({ ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' }[document.documentElement.lang], {
       dateStyle: 'medium', timeZone: reminders.timezone,
     }).format(new Date(reminders.snoozed_until));
     return t('Напоминания на паузе до {date}.', { date });
@@ -340,10 +340,9 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     byId('pilot-summary-state').classList.toggle('is-generating', state === 'generating');
     byId('pilot-summary-content').hidden = state !== 'ready';
     const savedLanguage = byId('pilot-recap-language');
-    savedLanguage.hidden = state !== 'ready' || !['ru', 'uk'].includes(summary.recap_language)
+    savedLanguage.hidden = state !== 'ready' || !['ru', 'uk', 'en'].includes(summary.recap_language)
       || summary.recap_language === document.documentElement.lang;
-    savedLanguage.textContent = t(summary.recap_language === 'uk'
-      ? 'Итог сохранён на украинском.' : 'Итог сохранён на русском.');
+    savedLanguage.textContent = t({ ru: 'Итог сохранён на русском.', uk: 'Итог сохранён на украинском.', en: 'Итог сохранён на английском.' }[summary.recap_language] || 'Итог сохранён на русском.');
     if (['ready', 'too_short', 'unavailable'].includes(state)) renderRecapSections(state === 'ready');
     else {
       byId('pilot-summary-content').replaceChildren();

@@ -116,7 +116,7 @@ class PracticeSummary(BaseModel):
         "unavailable",
         "too_short",
     ] = "not_requested"
-    recap_language: Literal["ru", "uk"] | None = None
+    recap_language: Literal["ru", "uk", "en"] | None = None
     recap_topics: list[RecapTopic] = Field(default_factory=list)
     recap_successes: list[RecapSuccess] = Field(default_factory=list)
     recap_phrases: list[RecapPhrase] = Field(default_factory=list)

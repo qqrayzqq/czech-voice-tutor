@@ -46,7 +46,10 @@ async def load_reminders(sessions: Sessions, user_id: int) -> ReminderSettings |
 
 
 async def _locked_preference(
-    session: AsyncSession, user_id: int, *, create: bool = True,
+    session: AsyncSession,
+    user_id: int,
+    *,
+    create: bool = True,
 ) -> ReminderPreference | None:
     # All mutations lock the parent before child rows and their FK checks.
     user = (
@@ -167,7 +170,11 @@ async def has_practice_quota(usage_guard, user_id: int) -> bool:
 
 def reminder_keyboard(token: str, language: str) -> InlineKeyboardMarkup:
     labels = (
-        ("Почати", "Пізніше", "Вимкнути") if language == "uk" else ("Начать", "Позже", "Отключить")
+        ("Start", "Later", "Turn off")
+        if language == "en"
+        else ("Почати", "Пізніше", "Вимкнути")
+        if language == "uk"
+        else ("Начать", "Позже", "Отключить")
     )
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -180,11 +187,10 @@ def reminder_keyboard(token: str, language: str) -> InlineKeyboardMarkup:
 
 
 def reminder_text(language: str) -> str:
+    if language == "en":
+        return "Have five minutes for Czech? Continue your conversation or choose a new topic."
     if language == "uk":
-        return (
-            "Є п’ять хвилин для практики чеської? "
-            "Можна продовжити розмову або обрати нову тему."
-        )
+        return "Є п’ять хвилин для практики чеської? Можна продовжити розмову або обрати нову тему."
     return "Есть пять минут для чешского? Можно продолжить разговор или выбрать новую тему."
 
 
@@ -214,7 +220,10 @@ async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
 
 
 async def _ready(
-    sessions: Sessions, user_id: int, token: str, now: datetime,
+    sessions: Sessions,
+    user_id: int,
+    token: str,
+    now: datetime,
 ) -> str | None:
     async with sessions.begin() as session:
         row = await _locked_preference(session, user_id, create=False)
@@ -227,7 +236,8 @@ async def _ready(
                     ReminderDelivery.user_id == user_id,
                     ReminderDelivery.token == token,
                     ReminderDelivery.state == "claimed",
-                ).with_for_update()
+                )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         user = await session.get(User, user_id)
@@ -240,7 +250,7 @@ async def _ready(
         ):
             delivery.state = "skipped"
             return None
-        return "uk" if user.interface_language == "uk" else "ru"
+        return user.interface_language if user.interface_language in {"ru", "uk", "en"} else "ru"
 
 
 async def _complete(
@@ -258,10 +268,12 @@ async def _complete(
             return
         row = (
             await session.execute(
-                select(ReminderDelivery).where(
+                select(ReminderDelivery)
+                .where(
                     ReminderDelivery.user_id == user_id,
                     ReminderDelivery.token == token,
-                ).with_for_update()
+                )
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if row is not None:
@@ -316,8 +328,9 @@ async def run_reminders(
             language = ready
             try:
                 await bot.send_message(
-                    chat_id=user_id, text=reminder_text(language),
-                    reply_markup=reminder_keyboard(token, language)
+                    chat_id=user_id,
+                    text=reminder_text(language),
+                    reply_markup=reminder_keyboard(token, language),
                 )
             except Exception as error:
                 await _complete(
@@ -385,4 +398,8 @@ async def apply_reminder_action(
 async def reminder_language(sessions: Sessions, user_id: int) -> str:
     async with sessions.begin() as session:
         user = await session.get(User, user_id)
-        return "uk" if user is not None and user.interface_language == "uk" else "ru"
+        return (
+            user.interface_language
+            if user is not None and user.interface_language in {"ru", "uk", "en"}
+            else "ru"
+        )

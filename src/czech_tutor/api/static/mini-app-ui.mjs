@@ -25,7 +25,7 @@ export function buildMiniAppLink(page, search) {
   } catch {
     // Voice identifiers are optional outside the editor.
   }
-  const choices = { lang: ['ru', 'uk'], tab: ['reply', 'corrections'], return_to: ['reply', 'voice'] };
+  const choices = { lang: ['ru', 'uk', 'en'], tab: ['reply', 'corrections'], return_to: ['reply', 'voice'] };
   for (const [key, values] of Object.entries(choices)) {
     const supplied = source.getAll(key);
     if (supplied.length === 1 && values.includes(supplied[0])) params.set(key, supplied[0]);

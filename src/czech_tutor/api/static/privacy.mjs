@@ -15,7 +15,7 @@ document.querySelectorAll('a[href^="./"]').forEach(link => {
   const target = new URL(link.getAttribute('href'), window.location.href);
   const page = target.pathname.split('/').pop();
   const context = new URLSearchParams(inherited);
-  const language = page === 'privacy.uk.html' ? 'uk'
+  const language = page === 'privacy.en.html' ? 'en' : page === 'privacy.uk.html' ? 'uk'
     : page === 'privacy.html' ? 'ru' : document.documentElement.lang;
   context.set('lang', language);
   const section = target.searchParams.get('view');

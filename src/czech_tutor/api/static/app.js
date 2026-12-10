@@ -157,8 +157,7 @@ function renderFeedback(feedback) {
       elements: translationElements });
   }
   const explanationLanguage = feedback.feedback_language || 'ru';
-  byId('explanation-language').textContent = t(explanationLanguage === 'uk'
-    ? 'Язык сохранённого объяснения: украинский' : 'Язык сохранённого объяснения: русский');
+  byId('explanation-language').textContent = t({ ru: 'Язык сохранённого объяснения: русский', uk: 'Язык сохранённого объяснения: украинский', en: 'Язык сохранённого объяснения: английский' }[explanationLanguage]);
   byId('explanation-language').hidden = explanationLanguage === getLanguage()
     || !(errors.length || advice.length || showNote);
   byId('feedback').hidden = false;

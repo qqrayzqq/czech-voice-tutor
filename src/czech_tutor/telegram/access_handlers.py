@@ -44,9 +44,7 @@ _COPY = {
             "Заявка отправлена. Когда администратор откроет доступ, я пришлю "
             "приветствие и выбор уровня. Заново выбрать язык можно через /start."
         ),
-        "revoked": (
-            "Пробный доступ закрыт. /delete_history — удалить учебную историю."
-        ),
+        "revoked": ("Пробный доступ закрыт. /delete_history — удалить учебную историю."),
         "approved": "Доступ одобрен. Отправь /start, чтобы начать.",
         "confirm": (
             "Удалить твою учебную историю, исправления, транскрипции и сохранённое "
@@ -77,10 +75,7 @@ _COPY = {
             "Заявку надіслано. Коли адміністратор відкриє доступ, я надішлю "
             "привітання та вибір рівня. Знову вибрати мову можна через /start."
         ),
-        "revoked": (
-            "Пробний доступ закрито. /delete_history — видалити "
-            "навчальну історію."
-        ),
+        "revoked": ("Пробний доступ закрито. /delete_history — видалити навчальну історію."),
         "approved": "Доступ схвалено. Надішли /start, щоб почати.",
         "confirm": (
             "Видалити твою навчальну історію, виправлення, транскрипції та збережене "
@@ -94,6 +89,39 @@ _COPY = {
         "empty": "Збереженої навчальної історії поки немає.",
         "forbidden": "Ця дія недоступна.",
     },
+}
+
+_COPY["en"] = {
+    "request": "New pilot application from {name} (ID {id}).",
+    "admit": "Grant access",
+    "start_hint": "Send /start or tap the button below to begin.",
+    "start_button": "Choose language",
+    "welcome": (
+        "🇨🇿 Access to Czech Voice Tutor testing is open!\n\nThank you for helping me "
+        "test this project. Talk in Czech about your day or practise an upcoming "
+        "conversation. Ask for a small hint if you forget a word.\n\nAfter your first "
+        "conversation, I would love to hear what helped and where the bot "
+        "misunderstood you. Message me on Telegram @qqrayzqq — even a few words "
+        "help."
+    ),
+    "pending": (
+        "Your application has been sent. Once an administrator grants access, I "
+        "will send a welcome message and level choices. Use /start to choose your "
+        "language again."
+    ),
+    "revoked": "Trial access is closed. /delete_history — delete your learning history.",
+    "approved": "Access approved. Send /start to begin.",
+    "confirm": (
+        "Delete your learning history, corrections, transcripts and saved reply "
+        "audio? Your access, settings and quotas are kept. Telegram messages "
+        "remain. Confirmation is valid for 10 minutes."
+    ),
+    "button": "Delete my history",
+    "deleted": "Learning history deleted. Your access profile and quotas are kept.",
+    "busy": "Your request is being processed. Wait for it to finish, then confirm again.",
+    "expired": "Confirmation is invalid or expired. Send /delete_history again.",
+    "empty": "There is no saved learning history yet.",
+    "forbidden": "This action is unavailable.",
 }
 _ADMIN_STATUS = {
     "approved": "Доступ одобрен.",
@@ -132,18 +160,20 @@ def parse_user_id(value: str | None) -> int | None:
     return number if 0 < number < 2**63 else None
 
 
-
 async def send_approval_notice(bot: Bot, target: int, language: str = "ru") -> None:
     """Send the committed admission notice once; caller records an unknown receipt on failure."""
-    locale = language if language in {"ru", "uk"} else "ru"
+    locale = language if language in {"ru", "uk", "en"} else "ru"
     await bot.send_message(
-        target, _COPY[locale]["welcome"] + "\n\n" + ui("setup_level", locale),
-        reply_markup=choice_keyboard(LEVELS, 3), parse_mode=None,
+        target,
+        _COPY[locale]["welcome"] + "\n\n" + ui("setup_level", locale),
+        reply_markup=choice_keyboard(LEVELS, 3),
+        parse_mode=None,
     )
 
 
 def create_access_router(
-    service: AccessService, read_language: Callable[[int, str], Awaitable[str]] | None = None,
+    service: AccessService,
+    read_language: Callable[[int, str], Awaitable[str]] | None = None,
     mini_app_url: str | None = None,
 ) -> Router:
     router = Router(name="pilot_access")
@@ -179,16 +209,30 @@ def create_access_router(
         name = f"@{user.username}" if user.username else user.full_name
         try:
             await bot.send_message(
-                PILOT_REVIEWER_ID, copy["request"].format(name=name, id=user.id), parse_mode=None,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                    InlineKeyboardButton(
-                        text="Открыть заявку" if locale == "ru" else "Відкрити заявку",
-                        web_app=WebAppInfo(url=mini_app_page(mini_app_url, "admin.html")
-                            + f"?view=participants&filter=pending&participant={user.id}"),
-                    )
-                ]]) if mini_app_url else InlineKeyboardMarkup(inline_keyboard=[[
-                    admit_button(user.id, copy["admit"]),
-                ]]),
+                PILOT_REVIEWER_ID,
+                copy["request"].format(name=name, id=user.id),
+                parse_mode=None,
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="Открыть заявку" if locale == "ru" else "Відкрити заявку",
+                                web_app=WebAppInfo(
+                                    url=mini_app_page(mini_app_url, "admin.html")
+                                    + f"?view=participants&filter=pending&participant={user.id}"
+                                ),
+                            )
+                        ]
+                    ]
+                )
+                if mini_app_url
+                else InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            admit_button(user.id, copy["admit"]),
+                        ]
+                    ]
+                ),
                 disable_web_page_preview=True,
             )
         except TelegramAPIError:
@@ -211,8 +255,10 @@ def create_access_router(
     @router.message(CommandStart(), denied)
     async def start(message: Message) -> None:
         await message.answer(
-            "Обери мову інтерфейсу та пояснень.\nВыбери язык интерфейса и объяснений.",
-            reply_markup=choice_keyboard(LANGUAGES, 2), parse_mode=None,
+            "Обери мову інтерфейсу та пояснень.\nВыбери язык интерфейса и объяснений.\n"
+            "Choose your interface and explanation language:",
+            reply_markup=choice_keyboard(LANGUAGES, 2),
+            parse_mode=None,
         )
 
     @router.callback_query(F.data == "pilot_start")
@@ -226,13 +272,28 @@ def create_access_router(
         user = message.from_user
         locale = LANGUAGES[message.text]
         status = await service.register_request(
-            user.id, user.username, language=locale, update_language=True,
+            user.id,
+            user.username,
+            language=locale,
+            update_language=True,
         )
         text = _COPY[locale]["pending" if status == "created" else status]
         keyboard = None
         if mini_app_url:
-            page = "privacy.uk.html" if locale == "uk" else "privacy.html"
-            label = "Дані й контакт" if locale == "uk" else "Данные и контакт"
+            page = (
+                "privacy.en.html"
+                if locale == "en"
+                else "privacy.uk.html"
+                if locale == "uk"
+                else "privacy.html"
+            )
+            label = (
+                "Data and contact"
+                if locale == "en"
+                else "Дані й контакт"
+                if locale == "uk"
+                else "Данные и контакт"
+            )
             button = InlineKeyboardButton(text=label, url=mini_app_page(mini_app_url, page))
             keyboard = InlineKeyboardMarkup(inline_keyboard=[[button]])
         else:
@@ -304,9 +365,12 @@ def create_access_router(
         locale = await language(message)
         empty = "Заявок поки немає." if locale == "uk" else "Заявок пока нет."
         for offset in range(0, max(len(rows), 1), 40):
-            page = rows[offset:offset + 40]
-            buttons = [[admit_button(ident, f"{_COPY[locale]['admit']} · {ident}")]
-                       for ident, status, _ in page if status == "pending"]
+            page = rows[offset : offset + 40]
+            buttons = [
+                [admit_button(ident, f"{_COPY[locale]['admit']} · {ident}")]
+                for ident, status, _ in page
+                if status == "pending"
+            ]
             await message.answer(
                 "\n".join(f"{ident}: {status}" for ident, status, _ in page) or empty,
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None,
@@ -323,9 +387,11 @@ def create_access_router(
             return
         target = parse_user_id(command.args)
         if target is None:
-            prompt = ("Вкажи додатний числовий Telegram ID. Приклад:"
-                      if await language(message) == "uk"
-                      else "Укажи положительный числовой Telegram ID. Пример:")
+            prompt = (
+                "Вкажи додатний числовий Telegram ID. Приклад:"
+                if await language(message) == "uk"
+                else "Укажи положительный числовой Telegram ID. Пример:"
+            )
             await message.answer(f"{prompt}\n/{command.command} 123456789", parse_mode=None)
             return
         if command.command == "admit":
@@ -342,13 +408,18 @@ def create_access_router(
             text = _COPY[locale]["start_hint"]
             label = _COPY[locale]["start_button"]
         else:
-            text = _COPY["uk"]["start_hint"] + "\n\n" + _COPY["ru"]["start_hint"]
-            label = "Обрати мову / Выбрать язык"
+            text = "\n\n".join(_COPY[locale]["start_hint"] for locale in ("uk", "ru", "en"))
+            label = "Обрати мову / Выбрать язык / Choose language"
         await message.answer(
-            text, parse_mode=None,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text=label, callback_data="pilot_start"),
-            ]]),
+            text,
+            parse_mode=None,
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text=label, callback_data="pilot_start"),
+                    ]
+                ]
+            ),
         )
 
     return router

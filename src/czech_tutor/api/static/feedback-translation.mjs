@@ -3,8 +3,8 @@ import { bindTranslationSelection } from './translation-selection.mjs';
 import { bindSheetPosition } from './translation-sheet.mjs';
 
 const demoSentences = [
-  ['Myslíš hlavní nádraží?', 'Ты имеешь в виду главный вокзал?', 'Ти маєш на увазі головний вокзал?'],
-  ['Půjdeme pěšky.', 'Пойдём пешком.', 'Підемо пішки.'],
+  ['Myslíš hlavní nádraží?', 'Ты имеешь в виду главный вокзал?', 'Ти маєш на увазі головний вокзал?', 'Do you mean the main station?'],
+  ['Půjdeme pěšky.', 'Пойдём пешком.', 'Підемо пішки.', 'We will walk.'],
 ];
 const firstLength = [...demoSentences[0][0]].length;
 const demoReply = demoSentences.map(row => row[0]).join(' ');
@@ -15,21 +15,21 @@ export const demoTranslation = {
 
 function translateDemo(source) {
   const language = getLanguage();
-  const index = language === 'uk' ? 2 : 1;
+  const index = { ru: 1, uk: 2, en: 3 }[language];
   const samples = [...demoSentences,
-    ['Myslíš', 'Ты имеешь в виду', 'Ти маєш на увазі'],
-    ['Myslíš hlavní', 'Ты имеешь в виду главный', 'Ти маєш на увазі головний'],
-    ['hlavní', 'главный', 'головний'],
-    ['hlavní nádraží', 'главный вокзал', 'головний вокзал'],
-    ['nádraží', 'вокзал', 'вокзал'],
-    ['Půjdeme', 'Пойдём', 'Підемо'],
-    ['pěšky', 'пешком', 'пішки'],
-    ['obchodu', 'магазин', 'магазин'],
-    ['obchodě', 'магазине', 'магазині'],
-    ['výborné', 'отличное', 'чудове'],
-    ['předem', 'заранее', 'заздалегідь'],
-    ['jablka', 'яблока', 'яблука'],
-    ['jablko', 'яблоко', 'яблуко'],
+    ['Myslíš', 'Ты имеешь в виду', 'Ти маєш на увазі', 'Do you mean'],
+    ['Myslíš hlavní', 'Ты имеешь в виду главный', 'Ти маєш на увазі головний', 'Do you mean the main'],
+    ['hlavní', 'главный', 'головний', 'main'],
+    ['hlavní nádraží', 'главный вокзал', 'головний вокзал', 'main station'],
+    ['nádraží', 'вокзал', 'вокзал', 'station'],
+    ['Půjdeme', 'Пойдём', 'Підемо', 'We will go'],
+    ['pěšky', 'пешком', 'пішки', 'on foot'],
+    ['obchodu', 'магазин', 'магазин', 'shop'],
+    ['obchodě', 'магазине', 'магазині', 'shop'],
+    ['výborné', 'отличное', 'чудове', 'excellent'],
+    ['předem', 'заранее', 'заздалегідь', 'in advance'],
+    ['jablka', 'яблока', 'яблука', 'apples'],
+    ['jablko', 'яблоко', 'яблуко', 'apple'],
   ];
   const fragment = s => s.replace(/[?.]$/, '');
   const translation = source === demoReply ? demoSentences.map(row => row[index]).join(' ')
@@ -53,7 +53,7 @@ export async function requestTranslation(replyId, initData, range, fetchImpl = f
     });
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
-    if (!['ru', 'uk'].includes(data?.language) || typeof data.translation !== 'string' || !data.translation.trim()) {
+    if (!['ru', 'uk', 'en'].includes(data?.language) || typeof data.translation !== 'string' || !data.translation.trim()) {
       throw new Error('invalid-response');
     }
     return data;

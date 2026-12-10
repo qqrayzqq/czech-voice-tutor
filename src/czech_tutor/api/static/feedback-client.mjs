@@ -22,8 +22,8 @@ function validateFeedback(data, replyId) {
     || (data.source_text !== undefined && typeof data.source_text !== 'string')
     || (data.source_type !== undefined && data.source_type !== null && !['text', 'voice'].includes(data.source_type))
     || (data.feedback_status !== undefined && !['evaluated', 'not_evaluated', 'clarification', 'superseded'].includes(data.feedback_status))
-    || (data.feedback_language !== undefined && !['ru', 'uk'].includes(data.feedback_language))
-    || (data.interface_language !== undefined && !['ru', 'uk'].includes(data.interface_language))
+    || (data.feedback_language !== undefined && !['ru', 'uk', 'en'].includes(data.feedback_language))
+    || (data.interface_language !== undefined && !['ru', 'uk', 'en'].includes(data.interface_language))
     || (data.advice_count !== undefined && (!Number.isSafeInteger(data.advice_count) || data.advice_count < 0))
     || !data.corrections.every(item => item && ['original', 'corrected', 'explanation_ru']
       .every(key => typeof item[key] === 'string')

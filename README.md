@@ -4,7 +4,7 @@
 
 Write or speak Czech, get a reply from an AI conversation partner, and review your mistakes in a Telegram Mini App. The project combines free conversation, everyday role-play, and exercises based on your own dialogue.
 
-**Text & voice · Russian and Ukrainian explanations · Closed beta**
+**Text & voice · Russian, Ukrainian and English explanations · Closed beta**
 
 [Open in Telegram](https://t.me/czech_tutor_voice_bot) · [Project website](https://czech-voice-tutor.vercel.app/) · [Features](#features) · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Getting started](#local-setup)
 
@@ -14,7 +14,7 @@ Write or speak Czech, get a reply from an AI conversation partner, and review yo
 
 Czech Voice Tutor is for learners who want to use Czech more often: talk about their day, order a coffee, discuss work, or make an appointment. The main learning scenario is regular conversation practice on the way from A2 to B1/B2.
 
-Choose your level and preferred reply length, then chat in Telegram. The tutor replies in Czech; detailed corrections and explanations open separately, so you can keep the conversation going. You can mix Czech with Russian or Ukrainian when a word is missing.
+Choose your level and preferred reply length, then chat in Telegram. The tutor replies in Czech; detailed corrections and explanations open separately, so you can keep the conversation going. You can mix Czech with Russian, Ukrainian or English when a word is missing.
 
 ## Features
 
@@ -22,11 +22,11 @@ Choose your level and preferred reply length, then chat in Telegram. The tutor r
 | :--- | :--- |
 | 💬 **Free conversation** | Chat by text or voice with context from your profile and recent exchanges. |
 | 🎙️ **Spoken replies** | Listen to Czech responses and read their text. If speech synthesis fails, receive a text reply. |
-| ✍️ **Corrections and explanations** | Review your original phrase, corrected fragments, and explanations in Russian or Ukrainian. Errors and optional style advice are kept distinct. |
+| ✍️ **Corrections and explanations** | Review your original phrase, corrected fragments, and explanations in Russian, Ukrainian or English. Errors and optional style advice are kept distinct. |
 | 🌍 **On-demand translation** | Select a word or passage in a saved response and translate it through DeepL. |
 | 🎭 **Everyday situations** | Start with one of nine topics: introductions, work, cafés, shopping, housing, medical appointments, transport, documents, or the post office. |
 | 📝 **Practice recaps** | Get a conversation summary and a follow-up exercise with hints and an explanation. |
-| ⚙️ **Personal preferences** | Set your level, reply length, text or voice output, and Russian or Ukrainian interface and explanation language. Each setting saves independently. |
+| ⚙️ **Personal preferences** | Set your level, reply length, text or voice output, and Russian, Ukrainian or English interface and explanation language. Each setting saves independently. |
 | 📅 **Practice habits** | Track activity and day streaks, with optional reminders that respect your time zone. |
 
 An owner-only **beta dashboard** provides access requests, participant management, feedback, issue reports, quotas, spending, and technical events.

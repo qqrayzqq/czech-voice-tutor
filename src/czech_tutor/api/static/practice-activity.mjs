@@ -21,7 +21,7 @@ export function activityView(data) {
     || !['active', 'available', 'broken', 'new'].includes(data.state) || data.days?.length !== 7
     || data.days.some((day, index) => dateValue(day.date) !== monday + index * dayMs || !natural(day.replies) || !natural(day.voice_seconds)
       || (dateValue(day.date) > today && (day.replies !== 0 || day.voice_seconds !== 0)))) throw new Error('Invalid activity response');
-  const locale = getLanguage() === 'uk' ? 'uk-UA' : 'ru-RU';
+  const locale = { ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' }[getLanguage()];
   const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const fullDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const count = data.days.reduce((sum, day) => sum + day.replies, 0);

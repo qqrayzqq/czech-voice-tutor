@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Data and contact · Czech Voice Tutor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./profile.css">
+  <link rel="stylesheet" href="./privacy.css">
+  <script type="module" src="./privacy.mjs"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body class="account-app privacy-view">
+  <main class="privacy-page">
+    <header>
+      <a class="profile-back" href="./profile.html?lang=en&amp;view=help"><span aria-hidden="true">←</span> Help</a>
+      <nav aria-label="Page language"><a lang="ru" hreflang="ru" href="./privacy.html">Русский</a> <a lang="uk" hreflang="uk" href="./privacy.uk.html">Українська</a> <a lang="en" hreflang="en" href="./privacy.en.html" aria-current="page">English</a></nav>
+    </header>
+    <h1>Data and contact</h1>
+    <p class="privacy-intro">The bot saves conversations so you can continue yesterday's discussion and revisit your mistakes.</p>
+    <section class="owner-contact" aria-labelledby="owner-title">
+      <h2 id="owner-title">Contact the creator</h2>
+      <p>Message me to ask about your data, request a copy or stop using the bot.</p>
+      <a href="https://t.me/qqrayzqq">Message on Telegram <span>@qqrayzqq</span></a>
+    </section>
+    <div class="privacy-questions">
+      <details>
+        <summary>What is saved after practice?</summary>
+        <p>Your history includes your messages, voice transcripts, bot replies and their audio, corrections and a short conversation summary. The bot keeps your learning history until you delete it.</p>
+        <p>Your profile stores your Telegram ID, username if provided, and learning settings. The bot also tracks access and quota usage.</p>
+        <p>Opt-in reminder settings, session summaries and feedback you submit are also saved. The creator reads submitted ratings and comments. When reviewing a report you submit, the creator can open the related message, the specific bot reply and its review. Your streak is calculated from practice history; feature usage counters do not copy conversation text.</p>
+        <p>To support users, the owner keeps private participant notes and report statuses. Only the bot's owner can access this panel.</p>
+        <p>The technical log records the time, failure category, participant and related job identifiers, and the known delivery outcome. It does not copy conversation text, audio or service keys. Entries older than 30 days are scheduled for deletion.</p>
+      </details>
+      <details>
+        <summary>Who processes voice and text?</summary>
+        <p>Messages pass through Telegram. Soniox converts your voice message into text. OpenAI receives the text and conversation context to reply, review mistakes and remember conversation details. For spoken replies, the reply text is sent to HeyGen through OpenRouter. When you translate text, DeepL receives the bot's reply or your selected fragment with its sentence for context.</p>
+      </details>
+      <details>
+        <summary>How do I delete my history?</summary>
+        <p>Send <code>/delete_history</code> in the chat and confirm deletion. The bot deletes learning history, corrections, transcripts, short summaries, session recaps, reports about related replies and saved reply audio. The owner's note about the participant is also deleted; related report statuses are deleted with the reports.</p>
+        <p>Settings, access and admission decision records, quota usage, general bot feedback and technical cleanup identifiers are kept. Technical events without conversation content remain until scheduled cleanup. Telegram messages remain in the chat. External services may retain processing data.</p>
+      </details>
+    </div>
+  </main>
+  <nav class="app-nav" aria-label="App sections">
+    <a class="app-nav-item" href="./profile.html?lang=en&amp;view=practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Practice</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=en&amp;view=profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Profile</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=en&amp;view=settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Settings</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=en&amp;view=help" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Help</span></a>
+  </nav>
+</body>
+</html>

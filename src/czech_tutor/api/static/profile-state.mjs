@@ -1,6 +1,6 @@
 export const LANGUAGE_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 export const ANSWER_LENGTHS = ['short', 'medium', 'long'];
-export const INTERFACE_LANGUAGES = ['ru', 'uk'];
+export const INTERFACE_LANGUAGES = ['ru', 'uk', 'en'];
 export const RESPONSE_MODES = ['voice', 'text'];
 
 export function createProfilePreferences({ language_level = null, answer_length = 'short', response_mode = 'voice', interface_language = 'ru' } = {}) {

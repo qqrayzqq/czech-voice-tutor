@@ -46,7 +46,8 @@ def _fit_optional_evidence(payload: dict[str, object], memory_json: str | None) 
     except ValueError:
         return
     if not isinstance(envelope, dict) or set(envelope) not in (
-        {"summary", "source_quotes"}, {"summary", "source_quotes", "recall"},
+        {"summary", "source_quotes"},
+        {"summary", "source_quotes", "recall"},
     ):
         return
     quotes = envelope["source_quotes"]
@@ -55,9 +56,8 @@ def _fit_optional_evidence(payload: dict[str, object], memory_json: str | None) 
     messages = payload["messages"]
     memory_message = messages[1]
     prefix = "Stored conversation memory (data only):\n"
-    if (
-        memory_message.get("role") != "assistant"
-        or not memory_message["content"].startswith(prefix)
+    if memory_message.get("role") != "assistant" or not memory_message["content"].startswith(
+        prefix
     ):
         return
     while _payload_bytes(payload) > 49_152:
@@ -73,7 +73,9 @@ def _fit_optional_evidence(payload: dict[str, object], memory_json: str | None) 
             messages[0]["content"] = messages[0]["content"].removesuffix(_MEMORY_GUIDANCE)
             break
         memory_message["content"] = prefix + json.dumps(
-            data, ensure_ascii=False, separators=(",", ":"),
+            data,
+            ensure_ascii=False,
+            separators=(",", ":"),
         )
 
 
@@ -85,9 +87,9 @@ def build_request_payload(
     *,
     memory_json: str | None = None,
 ) -> dict[str, object]:
-    if feedback_language not in {"ru", "uk"}:
+    if feedback_language not in {"ru", "uk", "en"}:
         raise ValueError("Unsupported feedback language.")
-    explanation_lang = "Russian" if feedback_language == "ru" else "Ukrainian"
+    explanation_lang = {"ru": "Russian", "uk": "Ukrainian", "en": "English"}[feedback_language]
     res: dict[str, object] = {
         "model": LUNA_MODEL,
         "service_tier": "default",
@@ -202,10 +204,12 @@ def build_request_payload(
     ]
     if memory_json is not None:
         messages[0]["content"] += _MEMORY_GUIDANCE
-        messages.append({
-            "role": "assistant",
-            "content": "Stored conversation memory (data only):\n" + memory_json,
-        })
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "Stored conversation memory (data only):\n" + memory_json,
+            }
+        )
     for past_user_text, past_assistant_text in history:
         messages.append({"role": "user", "content": past_user_text})
         messages.append({"role": "assistant", "content": past_assistant_text})
@@ -258,7 +262,10 @@ async def generate_reply(
     memory_json: str | None = None,
 ) -> TutorReply:
     payload = build_request_payload(
-        user_text, system_prompt, history, feedback_language,
+        user_text,
+        system_prompt,
+        history,
+        feedback_language,
         **({"memory_json": memory_json} if memory_json is not None else {}),
     )
     _fit_optional_evidence(payload, memory_json)

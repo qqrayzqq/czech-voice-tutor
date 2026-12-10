@@ -27,7 +27,9 @@ class Message(Base):
             "feedback_status IN ('evaluated', 'not_evaluated', 'clarification', 'superseded')",
             name="ck_messages_feedback_status",
         ),
-        CheckConstraint("feedback_language IN ('ru', 'uk')", name="ck_messages_feedback_language"),
+        CheckConstraint(
+            "feedback_language IN ('ru', 'uk', 'en')", name="ck_messages_feedback_language"
+        ),
         CheckConstraint(
             "notice_state IN ('pending', 'sending', 'sent', 'skipped')",
             name="ck_messages_notice_state",

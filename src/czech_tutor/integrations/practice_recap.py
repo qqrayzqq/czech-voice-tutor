@@ -23,13 +23,30 @@ from czech_tutor.tutor.practice_voice_evidence import clear_voice_fragment
 MAX_RECAP_PAYLOAD_BYTES = 32768
 logger = logging.getLogger(__name__)
 _SCHEMA_FIELDS = {
-    "topics", "successes", "phrases", "next_step", "text", "source_ids", "quote_cs",
-    "phrase_cs", "meaning",
+    "topics",
+    "successes",
+    "phrases",
+    "next_step",
+    "text",
+    "source_ids",
+    "quote_cs",
+    "phrase_cs",
+    "meaning",
 }
 _SCHEMA_ERROR_TYPES = {
-    "json_invalid", "missing", "extra_forbidden", "string_type", "string_too_long",
-    "string_too_short", "int_type", "int_parsing", "greater_than", "list_type",
-    "too_long", "too_short", "model_type",
+    "json_invalid",
+    "missing",
+    "extra_forbidden",
+    "string_type",
+    "string_too_long",
+    "string_too_short",
+    "int_type",
+    "int_parsing",
+    "greater_than",
+    "list_type",
+    "too_long",
+    "too_short",
+    "model_type",
 }
 _LEARNER = r"(?:ты|ти|вы|ви|пользователь|користувач)"
 _MASTERY = (
@@ -157,7 +174,7 @@ def _strict_schema(value: object) -> None:
 
 def build_recap_payload(turns: list[dict], language: str, allowed_source_ids: set[int]) -> dict:
     try:
-        if language not in {"ru", "uk"} or not 3 <= len(turns) <= 16:
+        if language not in {"ru", "uk", "en"} or not 3 <= len(turns) <= 16:
             raise ValueError("A recap requires three to sixteen complete turns")
         seen = set()
         for turn in turns:
@@ -231,12 +248,16 @@ _VOICE_ACTION = re.compile(
     r"уточнил[аи]?|уточнив|уточнила|описал[аи]?|описав|описала|"
     r"сообщил[аи]?|повідомив|повідомила|предложил[аи]?|запропонував|запропонувала|"
     r"отказал[аи]?сь|відмовився|відмовилася|сформулировал[аи]?|сформулював|сформулювала|"
-    r"спросил[аи]?|запитав|запитала|поставил[аи]?\s+вопрос|поставив\s+запитання)\b", re.I
+    r"спросил[аи]?|запитав|запитала|поставил[аи]?\s+вопрос|поставив\s+запитання|"
+    r"asked|explained|described|compared|clarified|requested|suggested|declined|formulated|told)\b",
+    re.I,
 )
 _VOICE_SKILL_CLAIM = re.compile(
     r"граммат|грамат|без\s+(?:ошиб|помил)|правильн|корректн|коректн|"
     r"точно\s+(?:употреб|вжив)|бегло|плавно|вільно|свободно|"
-    r"(?:хорош|гарн|ч[еі]тк)\w*\s+(?:произнош|вимов)", re.I
+    r"(?:хорош|гарн|ч[еі]тк)\w*\s+(?:произнош|вимов)|"
+    r"gramma[rt]|correct(?:ly|ness)?|accurate(?:ly)?|error.free|fluent(?:ly)?|pronunciation",
+    re.I,
 )
 
 
@@ -252,7 +273,7 @@ def _validate_claims(recap: PracticeRecapContent) -> None:
 
 
 def _validate_language(recap: PracticeRecapContent, language: str | None) -> None:
-    if language not in {"ru", "uk"}:
+    if language not in {"ru", "uk", "en"}:
         return
     for text in [
         *(item.text for item in recap.topics),
@@ -260,18 +281,22 @@ def _validate_language(recap: PracticeRecapContent, language: str | None) -> Non
         *(item.meaning for item in recap.phrases),
         recap.next_step,
     ]:
-        # Czech quotations remain Czech; explanatory prose must contain Cyrillic.
+        # Czech quotations remain unchanged; inspect only the surrounding prose.
         prose = re.sub(r'«[^»]*»|“[^”]*”|"[^"]*"|„[^“]*“', "", text)
-        if not re.search(r"[а-яіїєґё]", prose, re.I):
+        has_cyrillic = bool(re.search(r"[а-яіїєґё]", prose, re.I))
+        if language == "en":
+            wrong_language = has_cyrillic or not re.search(r"[a-z]", prose, re.I)
+        else:
+            wrong_language = not has_cyrillic
+        if wrong_language:
             raise RecapSourceValidationError("wrong_interface_language")
 
 
 def _supported_success(success: RecapSuccess, turns: list[dict]) -> bool:
     supplied = {turn["source_message_id"]: turn for turn in turns}
     sources = [supplied[source_id] for source_id in success.source_ids]
-    if (
-        not re.search(r"[a-záčďéěíňóřšťúůýž]", success.quote_cs, re.I)
-        or any(not turn["evaluated"] for turn in sources)
+    if not re.search(r"[a-záčďéěíňóřšťúůýž]", success.quote_cs, re.I) or any(
+        not turn["evaluated"] for turn in sources
     ):
         return False
     if any(turn["voice_input"] for turn in sources) and (
@@ -279,13 +304,8 @@ def _supported_success(success: RecapSuccess, turns: list[dict]) -> bool:
     ):
         return False
     return any(
-        _clean_learner_quote(
-            success.quote_cs, turn, turns, communicative=turn["voice_input"]
-        )
-        and (
-            not turn["voice_input"]
-            or _clear_voice_quote(success.quote_cs, turn)
-        )
+        _clean_learner_quote(success.quote_cs, turn, turns, communicative=turn["voice_input"])
+        and (not turn["voice_input"] or _clear_voice_quote(success.quote_cs, turn))
         for turn in sources
     )
 
@@ -320,7 +340,8 @@ _QUOTED_TEXT = re.compile(r'"[^"]*"|«[^»]*»|„[^“]*“|“[^”]*”|`[^`]
 _META_EXERCISE = re.compile(
     r"\b(?:повтор\w*\s+за\s+(?:мной|мною)|повтори\w*\s+за\s+мною|"
     r"(?:zopak\w*|opak\w*)\s+po\s+(?:tobě|vás|mně)|repeat\s+after\s+me|"
-    r"(?:přelož\w*|переведи|переклади|translate)\s*:)", re.I
+    r"(?:přelož\w*|переведи|переклади|translate)\s*:)",
+    re.I,
 )
 
 
@@ -330,13 +351,17 @@ def _clear_voice_quote(quote: str, turn: dict) -> bool:
         return False
     text = turn["user_text"]
     # The same occurrence must be both unquoted and outside uncertain ASR spans.
-    return clear_voice_fragment(text, quote, {
-        "aligned": evidence.get("aligned"),
-        "uncertain_spans": [
-            *evidence["uncertain_spans"],
-            *([match.start(), match.end()] for match in _QUOTED_TEXT.finditer(text)),
-        ],
-    })
+    return clear_voice_fragment(
+        text,
+        quote,
+        {
+            "aligned": evidence.get("aligned"),
+            "uncertain_spans": [
+                *evidence["uncertain_spans"],
+                *([match.start(), match.end()] for match in _QUOTED_TEXT.finditer(text)),
+            ],
+        },
+    )
 
 
 def _comparison_text(text: str) -> str:
@@ -359,7 +384,8 @@ def _clean_learner_quote(
         return False
     prior_replies = [
         _comparison_text(prior["assistant_text"])
-        for prior in turns if prior["source_message_id"] < turn["source_message_id"]
+        for prior in turns
+        if prior["source_message_id"] < turn["source_message_id"]
     ]
     if len(text.strip()) >= 8 and any(
         _comparison_text(text.strip()) in reply for reply in prior_replies
@@ -368,7 +394,8 @@ def _clean_learner_quote(
     # Compare the complete containing clause, not a short taught expression used
     # independently inside the learner's new sentence.
     if any(
-        quote.rstrip(".!?;:") in clause and len(clause.strip()) >= 8
+        quote.rstrip(".!?;:") in clause
+        and len(clause.strip()) >= 8
         and any(_comparison_text(clause.strip()) in reply for reply in prior_replies)
         for clause in re.split(r"[.!?;:\n]+", text)
     ):
@@ -427,7 +454,10 @@ async def generate_practice_recap(
     try:
         finish_reason = response.json()["choices"][0]["finish_reason"]
         if isinstance(finish_reason, str) and finish_reason in {
-            "length", "content_filter", "tool_calls", "function_call",
+            "length",
+            "content_filter",
+            "tool_calls",
+            "function_call",
         }:
             reason = f"finish_{finish_reason}"
         reply = extract_reply(response)

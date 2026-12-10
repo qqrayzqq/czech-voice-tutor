@@ -58,7 +58,7 @@ function renderUsage() {
     minutes: Math.floor(seconds / 60), seconds: seconds % 60,
   });
   if (usage.reset_at) {
-    const time = new Intl.DateTimeFormat(getLanguage() === 'uk' ? 'uk-UA' : 'ru-RU', {
+    const time = new Intl.DateTimeFormat({ ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' }[getLanguage()], {
       timeZone: 'Europe/Prague', day: '2-digit', month: '2-digit',
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).format(new Date(usage.reset_at));
@@ -99,7 +99,7 @@ function setPreferences(settings = {}) {
 }
 setPreferences(demo ? {
   language_level: 'B2', answer_length: 'medium',
-  interface_language: params.get('lang') === 'uk' ? 'uk' : 'ru',
+  interface_language: ['ru', 'uk', 'en'].includes(params.get('lang')) ? params.get('lang') : 'ru',
 } : {});
 const radios = {
   level: [...document.querySelectorAll('input[name="language_level"]')],
@@ -295,7 +295,7 @@ Object.keys(radios).forEach(key => {
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
 function updatePrivacyLink() {
-  const page = getLanguage() === 'uk' ? './privacy.uk.html' : './privacy.html';
+  const page = { ru: './privacy.html', uk: './privacy.uk.html', en: './privacy.en.html' }[getLanguage()];
   const privacyParams = new URLSearchParams(window.location.search);
   privacyParams.delete('lang');
   byId('privacy-link').href = buildMiniAppLink(page.replace('./', ''), privacyParams.toString());
