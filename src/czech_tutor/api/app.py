@@ -9,6 +9,7 @@ from aiogram import Bot
 from aiogram.types import Update
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Path, Request
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -111,6 +112,13 @@ def create_app() -> FastAPI:
         StaticFiles(directory=FilePath(__file__).resolve().parent / "static", html=True),
         name="mini-app",
     )
+
+    @app.get("/", include_in_schema=False)
+    async def public_home() -> FileResponse:
+        return FileResponse(
+            FilePath(__file__).resolve().parent / "static" / "landing.html",
+            media_type="text/html",
+        )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
