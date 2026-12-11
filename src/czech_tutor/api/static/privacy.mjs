@@ -1,6 +1,12 @@
+import { initializeNavIndicator } from './nav-indicator.mjs';
+import { initializeDisclosures } from './disclosure-motion.mjs';
+import { reserveBottomNavigation } from './native-layout.mjs';
 import { readTheme } from './theme.mjs';
 import { buildMiniAppLink } from './mini-app-ui.mjs';
 
+reserveBottomNavigation();
+initializeNavIndicator();
+initializeDisclosures();
 const telegram = window.Telegram?.WebApp;
 function applyTheme() {
   const theme = readTheme() || telegram?.colorScheme;

@@ -62,7 +62,7 @@
 #pilot-report .pilot-report-success-copy { min-width: 0; }
 #pilot-report .pilot-report-success-copy strong { display: block; color: var(--green); font-size: 16px; font-weight: 600; }
 #pilot-report .pilot-report-success-copy p { margin: 4px 0 0; font-size: 14px; line-height: 1.6; }
-#pilot-report .pilot-report-again { grid-column: 1/-1; justify-self: start; min-height: 44px; max-width: 100%; padding: 10px 13px; border: 1px solid var(--green); border-radius: 8px; background: var(--surface); color: var(--green); font: inherit; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+#pilot-report .pilot-report-again { grid-column: 1/-1; justify-self: start; min-height: 44px; max-width: 100%; padding: 10px 13px; border: 1px solid var(--green); border-radius: var(--radius-control, 12px); background: var(--surface); color: var(--green); font: inherit; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
 @media (hover: hover) { #pilot-report .pilot-report-again:hover { background: var(--page); } }
 .recap-state { padding: 4px 0 8px; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .recap-state:empty { display: none; }
@@ -101,3 +101,46 @@
 .recap-review-pair del { color: var(--muted); text-decoration-color: var(--muted); }
 .recap-content .recap-topic { overflow-wrap: anywhere; }
 .recap-points summary:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+
+/* Learner disclosure/forms share the same readable rhythm. */
+:where(.account-app, .feedback-app) .pilot-details { border-radius: 14px; }
+:where(.account-app, .feedback-app) .pilot-body { font-size: .9375rem; line-height: 1.65; }
+:where(.account-app, .feedback-app) .pilot-details > summary { padding: 14px 16px; font-size: .9375rem; }
+:where(.account-app, .feedback-app) .pilot-time-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+:where(.account-app, .feedback-app) .pilot-rating-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); }
+:where(.account-app, .feedback-app) .pilot-day { overflow-wrap: anywhere; }
+:where(.account-app, .feedback-app) .pilot-note { font-size: .8125rem; }
+@media (prefers-reduced-motion: no-preference) {
+  :where(.account-app, .feedback-app) .choice-options { animation: ui-disclose 140ms var(--ui-ease); }
+  :where(.account-app, .feedback-app) .pilot-switch-row input::after { transition: transform 160ms var(--ui-ease); }
+}
+
+/* The same select-only combobox is used for reports and all reminder fields. */
+.custom-choice > button {
+  min-height: 52px; border-radius: 12px; padding: 13px 15px;
+  background: var(--surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 3%, transparent);
+  font-size: .9375rem; line-height: 1.5;
+}
+.custom-choice.is-open > button { outline: 3px solid var(--green-soft); outline-offset: 1px; }
+.custom-choice.is-open .choice-chevron { transform: rotate(225deg); margin-bottom: -2px; }
+.choice-chevron { transition: transform 180ms var(--ui-ease); }
+.choice-options {
+  padding: 6px; border-color: var(--line); border-radius: 14px;
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--ink) 14%, transparent);
+  scrollbar-width: thin;
+}
+.choice-options [role="option"] {
+  position: relative; padding: 13px 34px 13px 12px; border-radius: 9px;
+  font-size: .9375rem; line-height: 1.5;
+}
+.choice-options [role="option"][aria-selected="true"] { background: var(--green-soft); font-weight: 600; }
+.choice-options [role="option"][aria-selected="true"]::after {
+  content: ''; position: absolute; right: 15px; top: calc(50% - 6px); width: 5px; height: 10px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+}
+.choice-options [role="option"].is-active { outline: 2px solid var(--green); outline-offset: -2px; }
+.report-kind-choice { margin-top: 16px; }
+.pilot-body textarea { border-radius: 12px; padding: 14px; min-height: 112px; }
+.pilot-actions { gap: 10px; }
+.pilot-actions :is(button,a),.pilot-body > button { border-radius: 11px; min-height: 48px; }
+.recap-points .ui-disclosure { border: 1px solid var(--line); }

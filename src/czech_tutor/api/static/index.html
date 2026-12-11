@@ -9,6 +9,13 @@
   <style>[data-ui-pending] .page-shell { visibility: hidden; }</style>
   <noscript><style>[data-ui-pending] .page-shell { visibility: visible; } [data-ui-pending] body::before { display: none; }</style></noscript>
   <link rel="icon" href="data:,">
+  <script data-theme-bootstrap>
+    // Restore the explicit choice before CSS paints, even while the SDK loads.
+    try {
+      const theme = sessionStorage.getItem('czech-tutor-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch { /* System theme remains available when storage is blocked. */ }
+  </script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./feedback.css">
   <link rel="stylesheet" href="./feedback-transcript.css">
@@ -103,11 +110,12 @@
           <div class="pilot-body">
             <form id="pilot-report-form">
               <p id="pilot-report-context" class="pilot-note"></p>
-              <label>Что пошло не так?<select name="kind">
-                <option value="answer">Проблема с ответом бота</option><option value="correction">Спорное исправление</option><option value="hint">Непонятная подсказка</option>
-                <option value="translation">Проблема с переводом</option><option value="voice">Проблема с голосом</option>
-                <option value="interface">Неудобство интерфейса</option>
-              </select></label>
+              <div id="pilot-kind-choice" class="custom-choice report-kind-choice">
+                <span id="pilot-kind-label" class="pilot-field-label">Что пошло не так?</span>
+                <button type="button" role="combobox" aria-labelledby="pilot-kind-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="pilot-kind-options" data-choice-trigger><span data-choice-value></span><span class="choice-chevron" aria-hidden="true"></span></button>
+                <div id="pilot-kind-options" class="choice-options" role="listbox" aria-labelledby="pilot-kind-label" hidden></div>
+                <input type="hidden" name="kind" value="correction">
+              </div>
               <label>Комментарий. Необязательно.<textarea name="comment" maxlength="1000" rows="3"></textarea></label>
               <p class="pilot-note">Нужный ответ и вкладка прикрепятся автоматически. Автор увидит обращение, связанную реплику и разбор.</p>
               <div class="pilot-actions"><button type="submit">Отправить сообщение</button></div>

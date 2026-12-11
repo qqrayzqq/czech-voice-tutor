@@ -86,7 +86,7 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
     startTimer = hostWindow.setTimeout(() => {
       startTimer = undefined;
       if (!loading && !failed && readyForMotion()) celebrate();
-    }, 800);
+    }, 350);
   }
   function stopMotion() {
     cancelStart();
@@ -96,30 +96,32 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
   function celebrate() {
     if (!readyForMotion() || !celebration.consume(data, { reducedMotion: motionPreference?.matches })) return;
     stopMotion();
-    const options = { duration: 1400, easing: 'cubic-bezier(.4, 0, .2, 1)' };
+    const options = { duration: 1400, easing: 'cubic-bezier(.22,1,.36,1)' };
     const effects = [
       ['.activity-emblem', [
-        { transform: 'translateY(0) scale(1) rotate(0)', opacity: 1, filter: 'saturate(1)' },
-        { transform: 'translateY(-1px) scale(1.025) rotate(1deg)', opacity: 1, filter: 'saturate(1)', offset: .45 },
-        { transform: 'translateY(-.5px) scale(1.01) rotate(-.5deg)', opacity: 1, filter: 'saturate(1)', offset: .7 },
-        { transform: 'translateY(0) scale(1) rotate(0)', opacity: 1, filter: 'saturate(1)' },
+        { transform: 'translateY(0) scale(1,1) rotate(0)' },
+        { transform: 'translateY(1px) scale(1.025,.97) rotate(0)', offset: .12 },
+        { transform: 'translateY(-3px) scale(1.04,1.1) rotate(-2deg)', offset: .34 },
+        { transform: 'translateY(-1px) scale(1.025,1.04) rotate(1.5deg)', offset: .62 },
+        { transform: 'translateY(0) scale(1,1) rotate(0)' },
       ]],
       ['.activity-core', [
-        { opacity: 1, transform: 'scale(1)' },
-        { opacity: 1, transform: 'scale(1.04)', offset: .6 },
-        { opacity: 1, transform: 'scale(1)' },
-      ], { duration: 1100, delay: 150 }],
+        { transform: 'scale(1,1)', opacity: 1 },
+        { transform: 'scale(.88,1.18) rotate(-3deg)', opacity: .8, offset: .3 },
+        { transform: 'scale(1.08,.96) rotate(2deg)', opacity: 1, offset: .6 },
+        { transform: 'scale(1,1) rotate(0)', opacity: 1 },
+      ], { duration: 1250, delay: 80 }],
       ['.activity-halo', [
-        { opacity: 0, transform: 'scale(.9)' },
-        { opacity: .28, transform: 'scale(1.08)', offset: .45 },
-        { opacity: .08, transform: 'scale(1.14)', offset: .75 },
-        { opacity: 0, transform: 'scale(1.16)' },
+        { opacity: 0, transform: 'scale(.88)' },
+        { opacity: .38, transform: 'scale(1.12)', offset: .36 },
+        { opacity: .12, transform: 'scale(1.18)', offset: .68 },
+        { opacity: 0, transform: 'scale(1.2)' },
       ]],
       ['.activity-day.is-today .activity-date', [
-        { transform: 'scale(.98)' },
-        { transform: 'scale(1.035)', offset: .5 },
         { transform: 'scale(1)' },
-      ], { duration: 800, delay: 180 }],
+        { transform: 'scale(1.045)', offset: .4 },
+        { transform: 'scale(1)' },
+      ], { duration: 700, delay: 180 }],
     ];
     for (const [selector, frames, timing] of effects) {
       const element = card.querySelector(selector);

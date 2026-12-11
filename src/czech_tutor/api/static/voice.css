@@ -1,6 +1,9 @@
 .voice-app main, .voice-app .state-card, .voice-app button, .voice-heading { overflow-wrap: anywhere; min-width: 0; }
 .voice-shell { max-width: 720px; }
-.voice-app .brand-mark { width: 40px; height: 40px; border-radius: 12px; font-size: 32px; }
+.voice-app .brand-mark { width: 1.2em; height: 1.2em; border-radius: 11px; font-size: 30px; background: var(--green); color: var(--on-green); flex-shrink: 0; }
+.voice-app .brand-name { font-size: 1rem; }
+.voice-app .brand-name > span { font-size: .625rem; letter-spacing: .03em; }
+.voice-app .icon-button, .voice-app .back-button { background: var(--surface); color: var(--ink); }
 .voice-app .topbar { padding-bottom: 20px; flex-wrap: wrap; }
 .voice-app .header-actions { gap: 8px; margin-left: auto; }
 .voice-app .icon-button, .voice-app .back-button { min-width: 44px; min-height: 44px; }
@@ -9,12 +12,12 @@
 .voice-context { color: var(--green); font-size: .875rem; font-weight: 600; margin: 0 0 8px; }
 .voice-heading h1 { font-size: clamp(1.65rem, 5vw, 2rem); line-height: 1.25; letter-spacing: -.04em; }
 .voice-heading > p:last-child { color: var(--muted); font-size: 1rem; line-height: 1.6; margin: 12px 0 0; max-width: 60ch; }
-.voice-card { padding: 24px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; }
+.voice-card { padding: 20px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
 .voice-field-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .voice-field-heading label { font-size: 1.0625rem; font-weight: 600; }
 .voice-language { font-size: .875rem; color: var(--green); background: var(--green-soft); padding: 4px 10px; border-radius: 16px; }
 .voice-field-help { font-size: .875rem; line-height: 1.6; color: var(--muted); margin: 8px 0 16px; }
-#voice-text { display: block; width: 100%; min-height: 240px; resize: vertical; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 1.0625rem; line-height: 1.75; overflow-wrap: anywhere; }
+#voice-text { display: block; width: 100%; min-height: clamp(160px, 30dvh, 240px); resize: vertical; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 1.0625rem; line-height: 1.75; overflow-wrap: anywhere; }
 #voice-text:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 #voice-text[aria-invalid="true"] { border-color: var(--red); }
 .voice-field-footer { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
@@ -49,3 +52,13 @@
   #voice-text { padding: 12px; font-size: 1rem; }
   .voice-app .state-card { padding: 28px 18px; }
 }
+
+.voice-app .page-shell { width: min(100% - 40px, 720px); }
+.voice-app .voice-heading h1 { font-size: 1.875rem; letter-spacing: -.035em; }
+@media (max-width: 360px) { .voice-app .page-shell { width: calc(100% - 28px); } }
+
+.voice-app .voice-card { border-radius: 20px; padding: 22px; }
+.voice-app #voice-text { background: var(--surface); border-radius: 14px; border-color: color-mix(in srgb,var(--muted) 55%,var(--line)); }
+.voice-app #voice-text:focus-visible { border-color: var(--green); outline: 3px solid var(--green-soft); outline-offset: 2px; }
+.voice-app .voice-actions .primary-button { min-height: 52px; border-radius: 13px; }
+.voice-app .voice-cancel { border-radius: 13px; }

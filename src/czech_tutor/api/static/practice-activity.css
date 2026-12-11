@@ -14,7 +14,7 @@
 .activity-heading h2 { margin: 0; font-size: 1.0625rem; line-height: 1.35; letter-spacing: -.025em; font-weight: 600; }
 .activity-heading p { margin: 4px 0 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
 .activity-week-label { margin: 16px 0 9px; font-size: .75rem; color: var(--muted); }
-.activity-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.activity-week { display: grid; font-size: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.5em), 1fr)); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .activity-day { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--muted); }
 .activity-weekday { font-size: .6875rem; line-height: 1; text-transform: capitalize; }
 .activity-date { position: relative; display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--page); font-size: .75rem; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -30,3 +30,20 @@
 .activity-message { margin: 0; font-size: .8125rem; color: var(--muted); }
 .activity-retry { min-height: 44px; margin-top: 8px; padding: 8px 0; border: 0; background: transparent; color: var(--green); text-decoration: underline; text-underline-offset: 3px; font-size: .8125rem; }
 @media (max-width: 359px) { .activity-card { padding-inline: 14px; } .activity-heading { gap: 10px; } }
+
+/* Each day retains its weekday when large text needs more than one row. */
+.activity-day :is(.activity-weekday, .activity-today) { max-width: 100%; overflow-wrap: anywhere; line-height: 1.4; }
+.activity-heading > div { min-width: 0; overflow-wrap: anywhere; }
+
+.activity-card { position: relative; padding: 22px 20px 18px; border-radius: 20px; border-color: color-mix(in srgb, var(--green) 24%, var(--line)); }
+.activity-card[data-state="active"] { background: linear-gradient(125deg, var(--surface), color-mix(in srgb, var(--green-soft) 45%, var(--surface))); }
+.activity-fire { width: 64px; height: 68px; border-radius: 20px; }
+.activity-emblem { width: 48px; height: 54px; }
+.activity-heading { gap: 16px; }
+.activity-heading h2 { font-size: 1.25rem; letter-spacing: -.03em; }
+.activity-heading p { font-size: .8125rem; }
+.activity-week { gap: 8px 4px; margin-top: 14px; }
+.activity-date { width: 32px; height: 36px; border-radius: 12px; }
+.activity-totals { margin-top: 16px; padding-top: 14px; font-size: .8125rem; }
+/* Only today's caption is populated; let it use the empty caption space beside it. */
+.activity-day .activity-today { width: max-content; max-width: none; white-space: nowrap; overflow-wrap: normal; }

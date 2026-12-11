@@ -6,25 +6,25 @@
 .account-app .page-shell {
   width: min(100% - 40px, var(--content-width));
   padding-top: max(20px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px));
-  padding-bottom: calc(var(--nav-height) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px)));
+  padding-bottom: calc(max(var(--nav-height), var(--bottom-nav-height, 0px)) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px)));
 }
 .account-app .topbar { flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .account-app .brand { gap: 10px; }
-.account-app .brand-mark { width: 36px; height: 36px; border-radius: 11px; font-size: 30px; background: var(--green); color: var(--button-text); }
+.account-app .brand-mark { width: 1.2em; height: 1.2em; border-radius: 11px; font-size: 30px; background: var(--green); color: var(--button-text); }
 .account-app .brand-name { font-size: 1rem; }
 .account-app .brand-name > span { font-size: 0.625rem; letter-spacing: .03em; margin-top: 3px; }
 .account-app .header-actions { flex-wrap: wrap; gap: 8px; }
 .account-app .icon-button, .account-app .back-button { min-width: 44px; min-height: 44px; color: var(--ink); background: var(--surface); }
 .account-app .back-button { font-size: 0.8125rem; padding: 8px 12px; }
 .screen-heading { margin: 20px 0 18px; }
-.screen-heading h1 { margin: 0; font-size: 2rem; letter-spacing: -.045em; line-height: 1.2; font-weight: 650; }
+.screen-heading h1 { margin: 0; font-size: 1.875rem; letter-spacing: -.035em; line-height: 1.2; font-weight: 650; }
 .screen-heading h1:focus { outline: none; }
 .screen-heading > p { margin: 8px 0 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; }
 .account-app .preview-notice { margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; gap: 10px; }
 .account-app .preview-notice p { font-size: 0.75rem; line-height: 1.6; }
 .account-app .preview-notice strong { font-size: 0.75rem; }
 .account-app .preview-notice span { font-size: 0.75rem; }
-.account-app .profile-card { margin: 0 0 16px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; }
+.account-app .profile-card { margin: 0 0 16px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; box-shadow: none; }
 .account-app .profile-card legend, .account-app .usage-heading h2, .account-app .response-mode-heading h2 {
   font-size: 1.125rem; letter-spacing: -.025em; font-weight: 600; line-height: 1.45;
 }
@@ -76,7 +76,7 @@
 .conversation-card .primary-button { width: 100%; }
 .section-title { margin: 28px 0 14px; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
 .upcoming-features, .help-links { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
-.upcoming-feature, .help-row { display: flex; align-items: center; gap: 12px; min-height: 92px; padding: 16px 18px; }
+.upcoming-feature, .help-row { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 16px 18px; }
 .upcoming-feature + .upcoming-feature { border-top: 1px solid var(--line); }
 .feature-icon { width: 40px; height: 40px; border-radius: 11px; background: var(--page); display: grid; place-items: center; flex-shrink: 0; color: var(--muted); }
 .upcoming-feature > div { flex: 1; min-width: 0; }
@@ -105,16 +105,16 @@
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   width: min(100%, calc(var(--content-width) + 40px));
   min-height: var(--nav-height);
-  padding: 8px 8px max(8px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  padding: 8px max(8px, env(safe-area-inset-right), var(--tg-content-safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left), var(--tg-content-safe-area-inset-left, 0px));
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.app-nav-item { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: max-content; min-height: 56px; padding: 8px 4px; border-radius: 12px; text-decoration: none; color: var(--muted); font-size: 0.6875rem; font-weight: 500; line-height: 1.3; }
-.app-nav-item > span { white-space: nowrap; }
+.app-nav-item { display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 56px; padding: 8px 4px; border-radius: 12px; text-decoration: none; color: var(--muted); font-size: 0.75rem; font-weight: 500; line-height: 1.3; }
+.app-nav-item > span { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 .app-nav-item .icon { width: 21px; height: 21px; stroke-width: 1.7; }
 .app-nav-item[aria-current="page"] { color: var(--green); background: var(--green-soft); }
 .account-app a:active, .account-app button:active, .level-option:active .level-option-body { opacity: .75; }
@@ -139,7 +139,7 @@
 .account-app .help-guide summary { min-height: 44px; }
 @media (min-width: 600px) {
   .screen-heading { margin: 28px 0 24px; }
-  .screen-heading h1 { font-size: 2.375rem; }
+  .screen-heading h1 { font-size: 2.125rem; }
   .account-app .level-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .account-app .level-description { display: block; font-size: 0.75rem; }
   .account-app .level-option-body { min-height: 145px; }
@@ -174,3 +174,65 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Reserve space for wrapped navigation and keep keyboard focus above it. */
+html:has(.account-app) { scroll-padding-bottom: calc(max(4.75rem, var(--bottom-nav-height, 0px)) + 24px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+.account-app .page-shell { padding-inline: max(0px, env(safe-area-inset-left), var(--tg-content-safe-area-inset-left, 0px)) max(0px, env(safe-area-inset-right), var(--tg-content-safe-area-inset-right, 0px)); }
+.account-app .brand { min-width: 0; }
+.account-app .brand-mark { flex-shrink: 0; }
+.account-app .usage-amount { max-width: min(45vw, 14ch); overflow-wrap: anywhere; }
+.account-app .usage-amount strong { min-width: 0; overflow-wrap: anywhere; }
+.account-app .level-name { font-size: .875rem; }
+.account-app .length-grid .level-name { font-size: .8125rem; }
+.account-app .level-hint p, .account-app .response-mode-help { font-size: .8125rem; }
+.account-app .response-mode-copy { flex: 1; }
+.account-app .response-switch input:checked + .response-switch-track::after { background: var(--on-green); }
+.account-app .help-row > span:nth-child(2) { min-width: 0; }
+.account-app .soon-label { flex-shrink: 0; }
+.account-app .app-nav-item { padding-inline: 5px; }
+@media (min-width: 600px) {
+  .account-app .app-nav-item { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-app .response-switch-track::after { transition: transform 160ms var(--ui-ease); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account-app :is(#panel-profile, #panel-practice, #panel-settings, #panel-help):not([hidden]) {
+    animation: ui-disclose 140ms var(--ui-ease);
+  }
+}
+
+/* Practice starts with one clear action and a quieter collection of topics. */
+.account-app .conversation-card { padding: 24px; border-radius: 20px; border-color: color-mix(in srgb, var(--green) 28%, var(--line)); background: var(--surface); }
+.account-app .conversation-card h2 { font-size: 1.375rem; }
+.account-app .conversation-card > p { font-size: .9375rem; margin-bottom: 20px; }
+.account-app .starter-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.account-app .starter-option { min-height: 52px; padding: 10px 8px; border-radius: 12px; line-height: 1.45; background: var(--page); }
+.account-app .starter-option[aria-pressed="true"] { background: var(--green-soft); border-color: var(--green); font-weight: 600; box-shadow: inset 0 0 0 1px var(--green); }
+.account-app .conversation-card .primary-button { min-height: 54px; margin-top: 4px; border-radius: 13px; }
+.account-app .starter-preview { margin-top: 18px; padding-top: 0; }
+.account-app .starter-preview > summary { font-size: .875rem; padding: 12px; }
+.account-app .profile-card { border-radius: 18px; padding: 22px; }
+.account-app .profile-card legend { font-size: 1.1875rem; }
+.account-app .level-option-body { border-radius: 13px; background: var(--page); }
+.account-app .level-option input:checked + .level-option-body { background: var(--green-soft); border-color: var(--green); }
+.account-app .language-options { grid-template-columns: minmax(0,1fr); gap: 8px; }
+.account-app .language-options .level-option-body { display: flex; flex-direction: row; align-items: center; justify-content: space-between; min-height: 52px; padding: 12px 16px; }
+.account-app .language-options .level-option-body::after { content: ''; width: 6px; height: 11px; flex: 0 0 6px; margin-right: 5px; border-right: 2px solid transparent; border-bottom: 2px solid transparent; transform: rotate(45deg); }
+.account-app .language-options input:checked + .level-option-body::after { border-color: var(--green); }
+.account-app .response-mode-choice { padding: 16px; border-radius: 13px; }
+.account-app .response-mode-icon { background: var(--green-soft); }
+.account-app .contact-card { border-radius: 20px; }
+.account-app .help-guide .ui-disclosure + .ui-disclosure { margin-top: 12px; }
+.account-app .app-nav { border-radius: 20px 20px 0 0; box-shadow: 0 -4px 20px color-mix(in srgb, var(--ink) 4%, transparent); }
+.account-app .app-nav-item[aria-current="page"] { border-radius: 14px; }
+@media (max-width: 360px) {
+  .account-app .conversation-card, .account-app .profile-card { padding: 18px; }
+  .account-app .starter-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+/* A shared moving surface, rather than four independent selected backgrounds. */
+.account-app .app-nav.has-moving-indicator .app-nav-item[aria-current="page"] { background: transparent; }
+.app-nav-indicator { position: absolute; z-index: 0; top: 0; left: 0; border-radius: 14px; background: var(--green-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 8%, transparent); pointer-events: none; }
+.app-nav.has-moving-indicator .app-nav-item { position: relative; z-index: 1; }

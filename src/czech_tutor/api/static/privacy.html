@@ -7,6 +7,13 @@
   <meta name="referrer" content="no-referrer">
   <title>Данные и контакт · Czech Voice Tutor</title>
   <link rel="icon" href="data:,">
+  <script data-theme-bootstrap>
+    // Restore the explicit choice before CSS paints, even while the SDK loads.
+    try {
+      const theme = sessionStorage.getItem('czech-tutor-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch { /* System theme remains available when storage is blocked. */ }
+  </script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./privacy.css">

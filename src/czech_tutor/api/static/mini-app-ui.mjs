@@ -1,3 +1,6 @@
+import { initializeNavIndicator } from './nav-indicator.mjs';
+import { initializeDisclosures } from './disclosure-motion.mjs';
+import { reserveBottomNavigation } from './native-layout.mjs';
 import { t, onLanguageChange } from './localization.mjs';
 import { parseReplyId } from './feedback-client.mjs';
 import { parseVoiceJobId } from './voice-client.mjs';
@@ -50,6 +53,9 @@ export function miniAppReturnLink(search) {
 }
 
 export function initializeMiniApp() {
+  reserveBottomNavigation();
+  initializeNavIndicator();
+  initializeDisclosures();
   const telegram = window.Telegram?.WebApp;
   const themeButton = document.getElementById('theme-toggle');
   const closeButton = document.getElementById('close-button');

@@ -22,7 +22,11 @@
 .privacy-questions summary { font-weight: 600; }
 .privacy-questions p { max-width: 64ch; }
 
-.privacy-view .privacy-page { padding-bottom: calc(var(--nav-height) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+.privacy-view .privacy-page { padding-bottom: calc(max(var(--nav-height), var(--bottom-nav-height, 0px)) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
 .privacy-view .privacy-page h1 { font-family: inherit; font-size: clamp(2rem, 7vw, 2.5rem); font-weight: 600; letter-spacing: -.04em; }
 .privacy-view .owner-contact a { background: var(--green); color: var(--on-green); }
 .privacy-view .privacy-page header { gap: 16px; flex-wrap: wrap; }
+
+.privacy-view .privacy-page { padding-top: max(18px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px)); }
+.privacy-view .privacy-page :is(header, h1, h2, p, a, summary) { min-width: 0; overflow-wrap: anywhere; }
+.privacy-view .privacy-page header nav { flex-wrap: wrap; }

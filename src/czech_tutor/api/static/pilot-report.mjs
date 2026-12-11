@@ -1,3 +1,4 @@
+import { initializeChoice } from './custom-choice.mjs';
 import { pilotRequest } from './pilot-client.mjs';
 import { onLanguageChange, t } from './localization.mjs';
 
@@ -13,6 +14,18 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
     sending: false, success: false, message: '', error: false });
   const states = { corrections: newState('corrections'), reply: newState('reply') };
   let view = 'corrections';
+  const kindRoot = document.getElementById('pilot-kind-choice');
+  const kindLabels = { answer: 'Проблема с ответом бота', correction: 'Спорное исправление',
+    hint: 'Непонятная подсказка', translation: 'Проблема с переводом',
+    voice: 'Проблема с голосом', interface: 'Неудобство интерфейса' };
+  const kindOptions = () => Object.entries(kindLabels).map(([value, label]) => ({ value, label: t(label) }));
+  const kindChoice = kindRoot ? initializeChoice(kindRoot, {
+    options: kindOptions(), value: states[view].kind,
+    onChange(value) { states[view].kind = value; },
+  }) : null;
+
+
+  details.addEventListener?.('toggle', () => { if (!details.open) kindChoice?.close(); });
 
   const success = document.createElement('div');
   success.className = 'pilot-report-success';
@@ -45,6 +58,8 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
     if (context) context.textContent = t(view === 'reply' ? 'Обращение о тексте этого ответа' : 'Обращение о разборе этого ответа');
     details.open = state.open;
     form.elements.kind.value = state.kind;
+    kindChoice?.setOptions(kindOptions());
+    kindChoice?.setValue(state.kind);
     form.elements.comment.value = state.comment;
     for (const control of form.elements) control.disabled = state.sending;
     form.hidden = state.success;
@@ -60,7 +75,7 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
   again.onclick = () => {
     Object.assign(states[view], newState(view), { open: true });
     render();
-    form.elements.kind.focus();
+    (kindRoot?.querySelector('[data-choice-trigger]') || form.elements.kind).focus();
   };
   onLanguageChange(() => { rememberDraft(); render(); });
   render();

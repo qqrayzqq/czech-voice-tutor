@@ -9,6 +9,13 @@
   <style>[data-ui-pending] .page-shell { visibility: hidden; }</style>
   <noscript><style>[data-ui-pending] .page-shell { visibility: visible; } [data-ui-pending] body::before { display: none; }</style></noscript>
   <link rel="icon" href="data:,">
+  <script data-theme-bootstrap>
+    // Restore the explicit choice before CSS paints, even while the SDK loads.
+    try {
+      const theme = sessionStorage.getItem('czech-tutor-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch { /* System theme remains available when storage is blocked. */ }
+  </script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./practice-activity.css">

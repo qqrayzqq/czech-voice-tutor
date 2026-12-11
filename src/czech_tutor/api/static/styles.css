@@ -327,3 +327,113 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .empty-card.unassessed { background: var(--surface); }
 
 .privacy-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-size: .9rem; text-underline-offset: .25em; }
+
+/* Shared learner chrome; admin and the public landing retain their own layout. */
+:where(.account-app, .feedback-app, .voice-app) {
+  --ui-fast: 120ms;
+  --ui-enter: 180ms;
+  --ui-ease: cubic-bezier(.2, .7, .2, 1);
+}
+:where(.account-app, .feedback-app, .voice-app) :is(h1, h2, h3, legend) {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+:where(.account-app, .feedback-app, .voice-app) :is(main, section, fieldset, .header-actions, .brand-name) {
+  min-width: 0;
+}
+:where(.account-app, .feedback-app, .voice-app) :is(button, .primary-button, .back-button, .context-return) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+:where(.account-app, .feedback-app, .voice-app) :is(button, .primary-button, .back-button) {
+  transition: opacity var(--ui-fast) ease;
+}
+:where(.account-app, .feedback-app, .voice-app) :is(button, .primary-button, .back-button):active:not(:disabled) {
+  opacity: .78;
+}
+:where(.account-app, .feedback-app, .voice-app) :is(textarea, select, input) {
+  accent-color: var(--green);
+}
+:where(.account-app, .feedback-app, .voice-app) :is(textarea, select):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+:where(.account-app, .feedback-app, .voice-app) .state-card {
+  overflow-wrap: anywhere;
+}
+:where(.account-app, .feedback-app, .voice-app) .preference-status {
+  min-height: 1.6em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.account-app, .feedback-app, .voice-app) details[open] > :not(summary) {
+    animation: ui-disclose var(--ui-enter) var(--ui-ease);
+  }
+  @keyframes ui-disclose {
+    from { opacity: .6; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* A consistent disclosure surface replaces browser-specific summary markers. */
+:where(.account-app, .feedback-app, .voice-app) .ui-disclosure {
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+}
+:where(.account-app, .feedback-app, .voice-app) .ui-disclosure > summary {
+  display: flex; align-items: center; gap: 12px; min-height: 60px;
+  padding: 14px 16px; list-style: none; cursor: pointer;
+  color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 1.5;
+  border: 0; border-radius: 15px; background: transparent;
+  overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent;
+}
+.ui-disclosure > summary::-webkit-details-marker { display: none; }
+.ui-disclosure > summary::marker { content: ''; }
+.disclosure-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; border-radius: 10px; background: var(--green-soft); color: var(--green); }
+.disclosure-icon .icon { width: 18px; height: 18px; }
+:where(.account-app, .feedback-app, .voice-app) .ui-disclosure > summary::after {
+  content: ''; width: 8px; height: 8px; flex: 0 0 8px; margin-left: auto; margin-right: 4px;
+  border-right: 1.7px solid var(--muted); border-bottom: 1.7px solid var(--muted);
+  transform: rotate(45deg); align-self: center;
+  transition: transform 200ms var(--ui-ease);
+}
+:where(.account-app, .feedback-app, .voice-app) .ui-disclosure[open] > summary { border-radius: 15px 15px 0 0; background: var(--green-soft); color: var(--ink); border-bottom: 1px solid var(--line); }
+.ui-disclosure[open] > summary::after { transform: rotate(225deg); }
+.ui-disclosure[data-disclosure-motion="closing"] > summary::after { transform: rotate(45deg); }
+.disclosure-content { display: flow-root; min-width: 0; }
+.ui-disclosure .disclosure-content { animation: none !important; }
+:is(.help-guide, .privacy-questions) .disclosure-content > p { margin: 16px; color: var(--ink); font-size: .9375rem; line-height: 1.75; }
+.starter-preview .disclosure-content { padding: 0 14px 14px; }
+.recap-points .disclosure-content { padding: 0 16px 12px; }
+@media (hover: hover) {
+  :where(.account-app, .feedback-app, .voice-app) .ui-disclosure:not([open]) > summary:hover { background: var(--page); }
+}
+
+.ui-disclosure { position: relative; }
+.disclosure-ghost { position: absolute; left: 0; width: 100%; pointer-events: none; font-weight: 400; color: var(--ink); text-align: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .ui-disclosure .disclosure-ghost { animation: ui-ghost-exit 220ms cubic-bezier(.4,0,.2,1) both !important; }
+  @keyframes ui-ghost-exit { to { opacity: 0; } }
+}
+
+/* Geometry shared by the learner screens; sizes reflect hierarchy, not the device. */
+:where(.account-app, .feedback-app, .voice-app) { --radius-card: 18px; --radius-control: 12px; --ui-ease-out: cubic-bezier(.22,1,.36,1); }
+body.account-app :is(.profile-card,.activity-card,.conversation-card,.contact-card),
+body.feedback-app :is(.correction-card,.reply-card,.source-transcript),
+body.voice-app .voice-card { border-radius: var(--radius-card); }
+body.account-app .profile-card, body.voice-app .voice-card { padding: 20px; }
+body.account-app .profile-card legend { font-size: 1.125rem; }
+body.account-app .primary-button, body.feedback-app .primary-button,
+body.voice-app :is(.primary-button,.voice-cancel),
+body:is(.account-app,.feedback-app) :is(.custom-choice > button,.pilot-body textarea,.pilot-actions button) { border-radius: var(--radius-control); }
+
+body.account-app .conversation-card .primary-button,
+body.voice-app .voice-actions .primary-button { border-radius: var(--radius-control); }
+
+@media (max-width: 360px) {
+  body.account-app .profile-card, body.voice-app .voice-card { padding: 18px; }
+}
+body.account-app :is(.level-option-body,.response-mode-choice,.starter-copy),
+body.voice-app #voice-text { border-radius: var(--radius-control); }
+body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure { border-radius: 16px; }
+body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure > summary { border-radius: 15px; }
+body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure[open] > summary { border-radius: 15px 15px 0 0; }
