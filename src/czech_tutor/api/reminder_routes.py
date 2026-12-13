@@ -153,6 +153,14 @@ async def scheduled_run(request: Request, response: Response) -> dict[str, int]:
 
     # This maintenance task must not depend on a learner returning or retaining access.
     cleanup_stats = {}
+    if getattr(request.app.state, "learning_available", False):
+        from czech_tutor.learning.providers import cleanup_asr
+
+        try:
+            async with asyncio.timeout(5):
+                await cleanup_asr(request.app.state)
+        except Exception:
+            logger.warning("Learning audio cleanup deferred")
     if getattr(settings, "voice_cleanup_enabled", False):
         client = getattr(request.app.state, "translation_client", None)
         key = getattr(settings, "soniox_api_key", None)

@@ -69,6 +69,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.session_factory = create_session_factory(engine)
         async with httpx.AsyncClient() as client:
             app.state.translation_client = client
+            if getattr(app.state, "hosted_learning", False):
+                from czech_tutor.learning.pg_storage import PostgresStore
+
+                app.state.learning_store = PostgresStore(settings.database_url)
+                app.state.learning_available = True
             dispatcher = create_dispatcher(settings, app.state.session_factory, client, bot=bot)
             app.state.dispatcher = dispatcher
             app.state.permission_service = PermissionService(
@@ -107,8 +112,13 @@ class MiniAppFiles(StaticFiles):
         return filename, stat
 
 
-def create_app() -> FastAPI:
+def create_app(*, hosted_learning: bool = False) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
+    if hosted_learning:
+        from czech_tutor.learning.production import install
+
+        install(app)
+        app.state.hosted_learning = True
 
     @app.middleware("http")
     async def private_beta_responses(request: Request, call_next):
@@ -165,6 +175,7 @@ def create_app() -> FastAPI:
         translator = bool(getattr(settings, "deepl_api_key", None)) or callable(
             getattr(request.app.state, "reply_translator", None)
         )
+        translator = translator or (cards and bool(getattr(settings, "openai_api_key", None)))
         if translator or cards:
             return feedback.model_copy(update={
                 "learning_available": cards,

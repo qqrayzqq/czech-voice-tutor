@@ -31,6 +31,14 @@ async def translate_reply(
     state = request.app.state
     api_key = getattr(state.settings, "deepl_api_key", None)
     reply_translator = getattr(state, "reply_translator", None)
+    hosted = getattr(state, "learning_available", False)
+    if hosted and not api_key and not callable(reply_translator):
+        from czech_tutor.learning.providers import LearningModel
+        from czech_tutor.learning.reply_translation import translate_reply as translate_saved
+
+        async def reply_translator(source, language, context):
+            return await translate_saved(LearningModel(state, user_id), source, language, context)
+
     if not api_key and not callable(reply_translator):
         raise HTTPException(503, detail="Translation is not configured.")
     response.headers["Cache-Control"] = "no-store"

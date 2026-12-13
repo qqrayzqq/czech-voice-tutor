@@ -827,7 +827,7 @@ def status(api: Api):
 async def turn(cmd: Turn, api: Api):
     model = engine(api)
     async with locks.setdefault((api.app.database, api.uid), asyncio.Lock()):
-        plan = api.run(prepare, cmd, remember=False)
+        plan = await api.arun(prepare, cmd, remember=False)
         if "replay" in plan:
             return plan["replay"] | {"microphone": model.voice_enabled}
         response = None
@@ -838,7 +838,7 @@ async def turn(cmd: Turn, api: Api):
                 response = curated_scene(plan["task"]) or await model.complete(
                     OPEN, plan["task"], Opening
                 )
-        return api.run(commit, cmd, plan, response, remember=False) | {
+        return (await api.arun(commit, cmd, plan, response, remember=False)) | {
             "microphone": model.voice_enabled
         }
 
@@ -870,7 +870,7 @@ async def dictate(request_id: Id, request: Request, api: Api):
         return state
 
     pcm = await request.body()
-    initial = api.run(claim, request_id, remember=False)
+    initial = await api.arun(claim, request_id, remember=False)
     text = await model.listen(pcm)
-    require(api.run(allowed) == initial, 409, "stale")
+    require(await api.arun(allowed) == initial, 409, "stale")
     return {"text": text}

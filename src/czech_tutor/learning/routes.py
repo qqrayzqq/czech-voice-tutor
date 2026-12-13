@@ -6,11 +6,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from czech_tutor.api.dependencies import get_current_user_id
 from czech_tutor.learning import schemas as s
 from czech_tutor.learning.content import catalog, entry, require
 from czech_tutor.learning.practice import Practice
+from czech_tutor.learning.production import prepare, sync_profile
 from czech_tutor.learning.reservations import example_blocked_until
 from czech_tutor.learning.storage import transaction
 
@@ -18,16 +20,33 @@ router = APIRouter(prefix="/api/learning")
 Owner = Annotated[int, Depends(get_current_user_id)]
 
 
+async def learning_owner(request: Request, uid: Owner):
+    if getattr(request.app.state, "learning_store", None) is not None:
+        await prepare(request, uid)
+    return uid
+
+
 class Endpoint:
-    def __init__(self, request: Request, owner: Owner, lang: s.Language | None = None):
-        self.app = request.app.state
+    def __init__(
+        self,
+        request: Request,
+        owner: Annotated[int, Depends(learning_owner)],
+        lang: s.Language | None = None,
+    ):
+        self.app = getattr(request.state, "learning", request.app.state)
+        self.hosted = self.app is not request.app.state
         self.uid = owner
         self.feedback = getattr(request.state, "owned_feedback", None)
         self.lang = lang
         self.path = f"{request.method} {request.url.path}"
 
+    async def arun(self, *args, **kwargs):
+        return await run_in_threadpool(self.run, *args, **kwargs)
+
     def run(self, fn, cmd=None, *params, control=False, remember=True):
         with transaction(self.app.database, write=cmd is not None) as db:
+            if self.hosted:
+                sync_profile(db, self.uid, self.app.enforced)
             profile = db.execute("SELECT * FROM profile WHERE user_id=?", (self.uid,)).fetchone()
             require(profile, 403, "forbidden")
             now = datetime.now(UTC)
@@ -95,6 +114,7 @@ def state(api: Api):
             lambda lib: lib.state() | {"example_blocked_until": example_blocked_until(lib)},
             control=True,
         ),
+        "local": not api.hosted,
         "card_examples": api.app.card_tools.examples is not None,
         "card_speech": api.app.card_tools.speech_enabled,
         "card_translation": api.app.card_tools.translation_enabled,
@@ -126,7 +146,7 @@ def topics(api: Api):
 
 @router.post("/drafts/resolve")
 async def resolve(cmd: s.Source, api: Api):
-    draft = api.run(Practice.resolve, cmd, remember=False)
+    draft = await api.arun(Practice.resolve, cmd, remember=False)
     translate = getattr(api.app.card_tools, "selected_translation", None)
     if translate and not draft["translation"] and len(draft["target_cs"]) <= 160:
         return await translate(api, cmd, draft)
@@ -246,4 +266,4 @@ async def translate_card(cmd: s.TranslateCard, api: Api):
 @router.post("/examples")
 async def generate_example(cmd: s.ExampleRequest, api: Api):
     value = await api.app.card_tools.example(api, cmd)
-    return {"example_cs": value, "example_blocked_until": api.run(example_blocked_until)}
+    return {"example_cs": value, "example_blocked_until": await api.arun(example_blocked_until)}
