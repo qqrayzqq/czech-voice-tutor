@@ -17,6 +17,7 @@ from czech_tutor.integrations.openai_chat import (
 )
 from czech_tutor.integrations.usage_receipt import ProviderReceipt, extract_openai_receipt
 from czech_tutor.tutor.errors import LLMError
+from czech_tutor.tutor.grammar_guard import bad_recap
 from czech_tutor.tutor.practice_schemas import PracticeRecapContent, RecapPhrase, RecapSuccess
 from czech_tutor.tutor.practice_voice_evidence import clear_voice_fragment
 
@@ -130,7 +131,10 @@ Use the requested interface language for text, meaning and next_step, preserving
 quotes/expressions. Keep the whole recap concise: prefer 1-2 short topics, at most one
 success, two short expressions and one brief next step. Respect the character limits
 described in the schema. If no eligible clear learner evidence exists, successes MUST be [].
-Return the strict JSON only; no markdown or promotional language."""
+Return the strict JSON only; no markdown or promotional language.
+Write the surrounding prose and all translations in the interface language, even when the learner
+uses other languages. Never return only a Czech quote as a topic, next action, or observation.
+If a translation is uncertain omit that phrase entirely."""
 
 
 class RecapValidationError(LLMError):
@@ -194,7 +198,16 @@ def build_recap_payload(turns: list[dict], language: str, allowed_source_ids: se
                 raise ValueError("Recap sources must be unique complete owned exchanges")
             seen.add(source_id)
         data = json.dumps({"interface_language": language, "turns": turns}, ensure_ascii=False)
-        payload = build_request_payload(data, _PROMPT, [], feedback_language=language)
+        locale = {"ru": "Russian", "uk": "Ukrainian", "en": "English"}[language]
+        instructions = (
+            _PROMPT + f"\nThe learner interface is {locale}. Write every topic, observation, "
+            f"meaning and next_step in {locale}. In meaning return a bare translation, "
+            "without quotation marks. In next_step give one specific real-world task, "
+            "not a sample answer. Only phrase_cs and quote_cs contain Czech. "
+            "Omit uncertain phrases. Keep names and relationships distinct. "
+            "Do not repeat the same introduction for each topic."
+        )
+        payload = build_request_payload(data, instructions, [], feedback_language=language)
         schema = PracticeRecapContent.model_json_schema()
         _strict_schema(schema)
         payload["response_format"] = {
@@ -283,6 +296,12 @@ def _validate_language(recap: PracticeRecapContent, language: str | None) -> Non
     ]:
         # Czech quotations remain unchanged; inspect only the surrounding prose.
         prose = re.sub(r'«[^»]*»|“[^”]*”|"[^"]*"|„[^“]*“', "", text)
+        # A quoted translation can be the entire gloss, e.g. «рабочее время».
+        # Do not let a foreign sentence pass merely because it quotes a translation.
+        if not prose.strip() and language in {"ru", "uk"} and re.fullmatch(
+            r'[«„“"][^»“”"]+[»“”"]', text
+        ):
+            prose = text[1:-1]
         has_cyrillic = bool(re.search(r"[а-яіїєґё]", prose, re.I))
         if language == "en":
             wrong_language = has_cyrillic or not re.search(r"[a-z]", prose, re.I)
@@ -316,9 +335,16 @@ def sanitize_recap_successes(
     """Discard optional unproven observations after checking all original strict claims."""
     _validate_source_ids(recap, {turn["source_message_id"] for turn in turns})
     _validate_claims(recap)
-    return recap.model_copy(
-        update={"successes": [item for item in recap.successes if _supported_success(item, turns)]}
-    )
+    topics = [t for t in recap.topics if not bad_recap(t.text, t.source_ids, turns)]
+    if not topics or bad_recap(recap.next_step, [], turns):
+        raise RecapSourceValidationError("unsupported_agreement")
+    return recap.model_copy(update={
+        "topics": topics,
+        "successes": [s for s in recap.successes if _supported_success(s, turns)
+                      and not bad_recap(s.text, s.source_ids, turns)
+                      and not bad_recap(s.quote_cs, s.source_ids, turns)],
+        "phrases": [p for p in recap.phrases if not bad_recap(p.phrase_cs, p.source_ids, turns)],
+    })
 
 
 def validate_recap_sources(

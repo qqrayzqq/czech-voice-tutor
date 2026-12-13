@@ -94,6 +94,8 @@ class ReviewFocus(BaseModel):
 
 
 class PracticeSummary(BaseModel):
+    current_exchange_count: int = 0
+    can_finish_current: bool = False
     session_id: int | None = None
     exchange_count: int = 0
     started_at: datetime | None = None

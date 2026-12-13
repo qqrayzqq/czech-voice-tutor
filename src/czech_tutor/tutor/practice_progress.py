@@ -15,6 +15,7 @@ from czech_tutor.persistence.models.practice import (
     PracticePreference,
     PracticeSession,
 )
+from czech_tutor.tutor.grammar_guard import invalid_change
 from czech_tutor.tutor.practice_schemas import (
     GoalPreference,
     PracticePoint,
@@ -321,7 +322,12 @@ async def _corrections(
             or reply.feedback_status != "evaluated"
             or not row.original.strip()
             or not row.corrected.strip()
+            or invalid_change(source.text, row.original, row.corrected)
             or _unaccented(row.original) == _unaccented(row.corrected)
+            # Punctuation alone cannot be practised by speaking.
+            or re.findall(r"\w+", _normalized(row.original)) == re.findall(
+                r"\w+", _normalized(row.corrected)
+            )
             or not _contains(source.text, row.original)
             or not _clean_learner_text(source.text)
             or _copied_from_tutor(source.text, row.original, pairs[:index])
@@ -548,6 +554,19 @@ async def _summary(
                 else "в новой ситуации."
             )
         )
+        form = focus.corrected.lower().strip(" .!?")
+        if re.search(r"\b(dvě|dva|tři|čtyři|pět|šest|\d+) (jízdenky|jízdenek)$", form):
+            next_step = {
+                "ru": "Попроси в кассе столько же билетов в другой город и уточни цену.",
+                "uk": "Попроси в касі стільки ж квитків до іншого міста й уточни ціну.",
+                "en": "Ask for the same number of tickets to another city and check the price.",
+            }.get(language, next_step)
+        elif form.endswith(" hodin"):
+            next_step = {
+                "ru": "Предложи встречу после пяти и уточни, удобно ли это собеседнику.",
+                "uk": "Домовся про зустріч. Запропонуй час після п’ятої й уточни, чи це зручно.",
+                "en": "Arrange a meeting after five. Suggest a time and ask if it works.",
+            }.get(language, next_step)
     count = len(pairs)
     if language == "en":
         participation = f"In this conversation: {count} {'turn' if count == 1 else 'turns'}"

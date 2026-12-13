@@ -108,8 +108,14 @@ async def get_summary(
                     raise HTTPException(404, "Practice session not found.")
             else:
                 result = await load_summary(session, user_id)
+            current = await load_summary(session, user_id) if session_id is not None else result
+            count = current.exchange_count if current.session_id is None else 0
             result = await attach_cached_recap(session, user_id, result)
-            return result.model_copy(update={"rating_requested": False})
+            return result.model_copy(update={
+                "rating_requested": False,
+                "current_exchange_count": count,
+                "can_finish_current": count >= 3,
+            })
     except SQLAlchemyError:
         raise _unavailable() from None
 
