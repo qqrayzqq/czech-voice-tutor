@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.integrations.soniox import (
     EmptyTranscript,
+    SubmissionRejected,
     Transcript,
     TranscriptionFailed,
     TranscriptionPending,
@@ -32,6 +33,7 @@ from czech_tutor.tutor.voice_confirmation import (
     confirm_voice_input,  # noqa: F401 -- public service API
     release_voice_reply,  # noqa: F401 -- public service API
 )
+from czech_tutor.tutor.voice_retry import VoiceRetry, lock_retry
 from czech_tutor.tutor.voice_schemas import (
     MAX_VOICE_BYTES,
     MAX_VOICE_SECONDS,
@@ -85,6 +87,8 @@ async def _read_in_session(session: AsyncSession, user_id: int, job_id: int) -> 
     job, locale = owned
     snapshot = _snapshot(job, interface_language=locale or "ru")
     can_recover = False
+    if job.failure_reason == "retried":
+        return snapshot
     if job.status in {"confirmed", "awaiting_edit"} and job.source_message_id:
         reply = await get_tutor_reply(session, job.source_message_id)
         can_recover = reply is not None and reply.telegram_message_id is None
@@ -107,7 +111,7 @@ async def _cleanup_job(
     session_factory: SessionFactory, client: httpx.AsyncClient, api_key: str, job: VoiceJob
 ) -> None:
     file_id, transcription_id = job.soniox_file_id, job.soniox_transcription_id
-    if not transcription_id and job.failure_reason != "unused_file":
+    if not transcription_id and job.failure_reason not in {"unused_file", "submission_rejected"}:
         # A missing create response is ambiguous. Never remove a possibly queued file.
         return
     if not await cleanup_transcription(client, api_key, file_id, transcription_id):
@@ -117,6 +121,7 @@ async def _cleanup_job(
             update(VoiceJob)
             .where(
                 VoiceJob.id == job.id,
+                VoiceJob.soniox_file_id == file_id,
                 VoiceJob.soniox_transcription_id == transcription_id,
             )
             .values(soniox_file_id=None, soniox_transcription_id=None)
@@ -220,15 +225,18 @@ async def process_voice_message(
     defer_cleanup: bool = False,
     usage_guard: UsageGuard | None = None,
     duration_seconds: int | None = None,
+    retry_of: VoiceRetry | None = None,
 ) -> VoiceInput | None:
     """Only a new committed reservation may upload and create paid ASR work.
 
-    Every later action only reads an existing provider job. A create/upload with
-    an uncertain result is never repeated. Interrupted received reservations
+    An explicit retry consumes an eligible failed input and reserves a new job.
+    A create with an uncertain result is never repeated. Interrupted received reservations
     expire after two minutes, existing ASR jobs after fifteen minutes, and
     confirmation/editing after a day. Expiry and cleanup run on user activity.
     """
-    if not audio_bytes or len(audio_bytes) > MAX_VOICE_BYTES:
+    if len(audio_bytes) > MAX_VOICE_BYTES or (
+        not audio_bytes and not (retry_of and retry_of.has_text)
+    ):
         raise ASRError("Voice audio is empty or exceeds the byte limit.")
     try:
         async with session_factory.begin() as session:
@@ -237,6 +245,8 @@ async def process_voice_message(
             existing = await jobs.find_voice_job_by_message(
                 session, telegram_chat_id, telegram_message_id
             )
+            if existing is not None and retry_of:
+                return None
             if existing is not None:
                 return _snapshot(existing, interface_language=learner.interface_language)
             if usage_guard is not None and (
@@ -245,7 +255,19 @@ async def process_voice_message(
                 or not 1 <= duration_seconds <= MAX_VOICE_SECONDS
             ):
                 raise ASRError(f"Voice duration must be between 1 and {MAX_VOICE_SECONDS} seconds.")
-            await jobs.abandon_clarification_draft(session, telegram_user_id)
+            previous = None
+            if retry_of:
+                previous = await lock_retry(session, telegram_user_id, retry_of)
+                if (
+                    previous is None
+                    or telegram_chat_id != telegram_user_id
+                    or previous.telegram_file_id != telegram_file_id
+                    or previous.duration_seconds != duration_seconds
+                    or (previous.status == "confirmed") != retry_of.has_text
+                ):
+                    return None
+            else:
+                await jobs.abandon_clarification_draft(session, telegram_user_id)
             active = await jobs.get_active_voice_job(session, telegram_user_id)
             if active is not None:
                 raise ActiveVoiceJobError("User already has an active voice job.")
@@ -258,6 +280,23 @@ async def process_voice_message(
                     .where(VoiceJob.id == job_id)
                     .values(duration_seconds=duration_seconds)
                 )
+                if previous is not None:
+                    # Claim the old button and create the new identity atomically.
+                    previous.failure_reason = (
+                        "unused_file"
+                        if previous.failure_reason == "submission_rejected"
+                        and previous.soniox_file_id
+                        else "retried"
+                    )
+                    previous.revision += 1
+                    if previous.status == "confirmed":
+                        current = await jobs.get_voice_job(session, job_id, lock=True)
+                        current.status = "awaiting_confirmation"
+                        current.expires_at = datetime.now(UTC) + timedelta(days=1)
+                        current.transcript = previous.transcript
+                        current.confirmed_text = previous.confirmed_text
+                        current.asr_metadata = previous.asr_metadata
+                        return _snapshot(current, interface_language=learner.interface_language)
         if job_id is None:
             return None
         if usage_guard is not None:
@@ -306,6 +345,15 @@ async def process_voice_message(
                 transcription_id = await create_transcription_job(
                     client, soniox_api_key, file_id, client_reference_id=f"cvt:voice:{job_id}"
                 )
+        except SubmissionRejected:
+            async with session_factory.begin() as session:
+                await jobs.mark_voice_job_failed(session, job_id, "submission_rejected")
+            if usage_guard is not None:
+                await usage_guard.fail(f"asr:voice:{job_id}", known_cost_micro=0)
+            await cleanup_voice_resources(
+                session_factory, client, soniox_api_key, telegram_user_id, usage_guard=usage_guard
+            )
+            raise
         except (ASRError, asyncio.CancelledError):
             async with session_factory.begin() as session:
                 await jobs.mark_voice_job_failed(session, job_id, "submission_uncertain")

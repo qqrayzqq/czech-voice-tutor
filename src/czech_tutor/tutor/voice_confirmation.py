@@ -29,6 +29,7 @@ from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.context import trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
+from czech_tutor.tutor.exercise import historical_input, prepare_exercise_input
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import EDUCATIONAL_GRAMMAR_CHECK, build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
@@ -307,7 +308,13 @@ async def confirm_voice_input(
                 latest_reply_id = context.latest_reply_id
             else:
                 turns = await get_recent_turns(session, conversation.id, source_id)
-                history = trim_history([(user.text, assistant.text) for user, assistant in turns])
+                history = trim_history([
+                    (
+                        historical_input(user.text, getattr(user, "telegram_message_id", None)),
+                        assistant.text,
+                    )
+                    for user, assistant in turns
+                ])
                 latest_reply_id = turns[-1][1].id if turns else 0
             replacement_target_id = (
                 clarification[0] if clarification else latest_reply_id
@@ -340,7 +347,7 @@ async def confirm_voice_input(
                 usage_key,
                 client=client,
                 api_key=openai_api_key,
-                user_text=final_text,
+                user_text=prepare_exercise_input(final_text),
                 system_prompt=build_system_prompt(level, length, locale) + instructions,
                 history=history,
                 feedback_language=locale,
@@ -362,7 +369,7 @@ async def confirm_voice_input(
         if automatic and original_asr:
             result = filter_uncertain_voice_edits(result, final_text, metadata)
         result = enforce_reply_quality(
-            result, final_text, answer_length=length, language_level=level,
+            result, final_text, answer_length=length, language_level=level, voice=True,
         )
         if not automatic and previously_assessed:
             result = result.model_copy(update={"replaces_previous": False})

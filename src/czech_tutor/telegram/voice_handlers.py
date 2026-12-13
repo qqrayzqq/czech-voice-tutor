@@ -10,8 +10,10 @@ from io import BytesIO
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+from czech_tutor.integrations.openai_chat import PayloadLimitError
+from czech_tutor.integrations.soniox import SubmissionRejected
 from czech_tutor.telegram.chat_actions import chat_action as record_voice_action
 from czech_tutor.telegram.keyboards import (
     build_voice_status_keyboard,
@@ -27,6 +29,7 @@ from czech_tutor.tutor.errors import (
     LLMError,
     StorageError,
 )
+from czech_tutor.tutor.voice_retry import VoiceRetry
 from czech_tutor.tutor.voice_schemas import (
     MAX_VOICE_BYTES,
     MAX_VOICE_SECONDS,
@@ -59,6 +62,8 @@ class VoiceActions:
     obsolete_cards: Callable[[int], Awaitable[list[int]]] | None = None
     cleanup: Callable[[int], Awaitable[None]] | None = None
     process_with_duration: Callable[..., Awaitable[VoiceInput | None]] | None = None
+    before_download: Callable[[int], Awaitable[None]] | None = None
+    retries: Callable[..., Awaitable[list[VoiceRetry]]] | None = None
 
 
 class _VoiceFileTooLarge(ValueError):
@@ -223,6 +228,19 @@ async def present_voice_input(
             logger.warning("Failed to record voice card: job_id=%s", target_voice.job_id)
 
 
+async def _offer_retry(message: Message, choice: VoiceRetry, language: str) -> None:
+    text = ui("retry_text" if choice.has_text else "retry_audio", language)
+    if choice.duration:
+        text = ui("retry_duration", language, seconds=choice.duration) + "\n\n" + text
+    button = InlineKeyboardButton(
+        text=ui("retry_voice", language),
+        callback_data=f"voice:retry:{choice.job_id}:{choice.revision}",
+    )
+    await message.answer(
+        text, parse_mode=None, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]])
+    )
+
+
 async def _voice_error(message: Message, error: Exception, language: str = "ru") -> None:
     if isinstance(error, InputTooLongError):
         text = ui("input_limit", language, max_chars=error.max_chars)
@@ -329,25 +347,58 @@ def register_voice_handlers(
     notice_actions: NoticeActions | None = None,
     observability_factory: SessionFactory | None = None,
 ) -> None:
-    async def incident(message: Message, code: str, *, user_id: int | None = None,
-                       job_id: int | None = None) -> None:
+    async def incident(
+        message: Message, code: str, *, user_id: int | None = None, job_id: int | None = None
+    ) -> None:
         await record_incident(
-            observability_factory, user_id or message.chat.id, "voice", code,
-            outcome="rejected" if code in {"duration_limit", "size_limit", "active_job"}
-            else "failed", job_id=job_id, telegram_message_id=message.message_id,
+            observability_factory,
+            user_id or message.chat.id,
+            "voice",
+            code,
+            outcome="rejected"
+            if code in {"duration_limit", "size_limit", "active_job"}
+            else "failed",
+            job_id=job_id,
+            telegram_message_id=message.message_id,
             event_key=f"voice:{user_id or message.chat.id}:{job_id}:{code}" if job_id else None,
         )
 
-    async def failure(message: Message, error: Exception, *, user_id: int | None = None,
-                      job_id: int | None = None) -> None:
-        code = ("no_speech" if isinstance(error, EmptyVoiceTextError)
-                else "asr_failed" if isinstance(error, ASRError)
-                else "llm_failed" if isinstance(error, LLMError)
-                else "storage_failed" if isinstance(error, StorageError)
-                else "input_limit" if isinstance(error, InputTooLongError)
-                else "processing_failed")
+    async def failure(
+        message: Message, error: Exception, *, user_id: int | None = None, job_id: int | None = None
+    ) -> None:
+        code = (
+            "no_speech"
+            if isinstance(error, EmptyVoiceTextError)
+            else "asr_rejected"
+            if isinstance(error, SubmissionRejected)
+            else "context_limit"
+            if isinstance(error, PayloadLimitError)
+            else "asr_failed"
+            if isinstance(error, ASRError)
+            else "llm_failed"
+            if isinstance(error, LLMError)
+            else "storage_failed"
+            if isinstance(error, StorageError)
+            else "input_limit"
+            if isinstance(error, InputTooLongError)
+            else "processing_failed"
+        )
+        uid = user_id or message.chat.id
+        choices = []
+        if getattr(actions, "retries", None) and isinstance(error, (ASRError, LLMError)):
+            try:
+                choices = await actions.retries(
+                    uid, **({"job_id": job_id} if job_id else {"message_id": message.message_id})
+                )
+            except StorageError:
+                logger.warning("Voice retry lookup failed")
+        if choices:
+            job_id = choices[0].job_id
         await incident(message, code, user_id=user_id, job_id=job_id)
-        await _voice_error(message, error, await locale(user_id or message.chat.id))
+        if choices:
+            await _offer_retry(message, choices[0], await locale(uid))
+            return
+        await _voice_error(message, error, await locale(uid))
 
     async def locale(user_id: int) -> str:
         return await load_language(user_id) if load_language else "ru"
@@ -363,6 +414,11 @@ def register_voice_handlers(
             }.get(voice.failure_reason)
             if code is not None:
                 await incident(message, code, user_id=user_id, job_id=voice.job_id)
+        if voice and voice.status == "failed" and getattr(actions, "retries", None):
+            choices = await actions.retries(user_id, job_id=voice.job_id)
+            if choices:
+                await _offer_retry(message, choices[0], await locale(user_id))
+                return
         if (
             voice is not None
             and voice.status == "awaiting_confirmation"
@@ -407,12 +463,20 @@ def register_voice_handlers(
             await not_connected(message)
             return
         try:
-            await present(
-                message,
-                await actions.load(message.from_user.id, None),
-                message.from_user.id,
-                restore=True,
-            )
+            uid = message.from_user.id
+            voice = await actions.load(uid, None)
+            retries = getattr(actions, "retries", None)
+            if retries and voice and voice.status in {"confirmed", "failed"}:
+                choices = await retries(uid)
+                for choice in choices:
+                    await _offer_retry(message, choice, await locale(uid))
+                if not voice.pending_replies and not voice.can_recover_reply:
+                    if choices:
+                        return
+                    if voice.status == "confirmed" and not voice.failure_reason:
+                        await message.answer(ui("voice_done", await locale(uid)), parse_mode=None)
+                        return
+            await present(message, voice, uid, restore=True)
         except (ASRError, StorageError, LLMError) as error:
             await failure(message, error)
 
@@ -434,6 +498,8 @@ def register_voice_handlers(
             await incident(message, "size_limit")
             await message.answer(ui("size", await locale(message.from_user.id)), parse_mode=None)
             return
+        if before_download := getattr(actions, "before_download", None):
+            await before_download(message.from_user.id)
         try:
             with _LimitedBuffer() as buffer:
                 await message.bot.download(message.voice.file_id, destination=buffer)
@@ -459,8 +525,9 @@ def register_voice_handlers(
             async with record_voice_action(message.bot, message.chat.id):
                 process = getattr(actions, 'process_with_duration', None) or actions.process
                 duration = (
-                    {'duration_seconds': max(1, message.voice.duration)}
-                    if getattr(actions, 'process_with_duration', None) else {}
+                    {"duration_seconds": max(1, message.voice.duration)}
+                    if getattr(actions, "process_with_duration", None)
+                    else {}
                 )
                 voice = await process(
                     message.from_user.id,
@@ -489,6 +556,45 @@ def register_voice_handlers(
             await incident(message, "processing_failed")
             raise
 
+    async def retry_voice(callback: CallbackQuery, message: Message, job_id: int, revision: int):
+        uid = callback.from_user.id
+        lang = await locale(uid)
+        if not getattr(actions, "retries", None) or uid != message.chat.id:
+            return
+        choices = await actions.retries(uid, job_id=job_id)
+        if not choices or choices[0].revision != revision:
+            await message.answer(ui("retry_stale", lang), parse_mode=None)
+            return
+        choice = choices[0]
+        audio = b""
+        if not choice.has_text:
+            try:
+                with _LimitedBuffer() as buffer:
+                    await message.bot.download(choice.file_id, destination=buffer)
+                    audio = buffer.getvalue()
+                    if not audio:
+                        raise ValueError("Empty voice file.")
+            except Exception:
+                await incident(message, "download_failed", user_id=uid, job_id=job_id)
+                await message.answer(ui("retry_download", lang), parse_mode=None)
+                return
+        async with record_voice_action(message.bot, uid):
+            try:
+                voice = await actions.process(
+                    uid, callback.from_user.username, uid, message.message_id, choice.file_id,
+                    audio, duration_seconds=choice.duration, retry_of=choice,
+                )
+                if voice is None:
+                    await message.answer(ui("retry_stale", lang), parse_mode=None)
+                    return
+                await _remove_markup(message)
+                async with voice_cleanup(actions, uid):
+                    await present(message, voice, uid)
+            except ActiveVoiceJobError:
+                await message.answer(ui("active", lang), parse_mode=None)
+            except (LLMError, ASRError) as error:
+                await failure(message, error, user_id=uid)
+
     @router.callback_query(F.data.startswith("voice:"))
     async def handle_voice_callback(callback: CallbackQuery) -> None:
         # Acknowledgement must not sit behind ASR polling or LLM generation.
@@ -514,6 +620,9 @@ def register_voice_handlers(
         if job_id <= 0 or revision < 0:
             return
         try:
+            if action == "retry":
+                await retry_voice(callback, message, job_id, revision)
+                return
             if action == "check":
                 await present(
                     message,

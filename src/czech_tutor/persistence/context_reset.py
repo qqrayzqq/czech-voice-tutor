@@ -1,6 +1,6 @@
 """Move the model-history boundary without deleting learner records."""
 
-from sqlalchemy import exists, or_, update
+from sqlalchemy import case, exists, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from czech_tutor.persistence.messages import reserve_user_message
@@ -40,12 +40,18 @@ async def reset_history(
             VoiceJob.telegram_user_id == user_id,
             or_(
                 VoiceJob.status.in_(ACTIVE_VOICE_JOB_STATUSES),
+                (VoiceJob.status == "failed") & VoiceJob.failure_reason.in_(
+                    ("upload_failed", "asr_error", "usage_limit", "submission_rejected")
+                ),
                 (VoiceJob.status == "confirmed") & ~delivered,
             ),
         )
         .values(
             status="cancelled",
-            failure_reason="context_reset",
+            failure_reason=case(
+                (VoiceJob.failure_reason == "submission_rejected", "unused_file"),
+                else_="context_reset",
+            ),
             revision=VoiceJob.revision + 1,
             delivery_token=None,
             delivery_lease_until=None,

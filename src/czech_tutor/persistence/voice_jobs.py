@@ -319,7 +319,7 @@ async def get_cleanup_candidates(session: AsyncSession, user_id: int) -> list[Vo
                 VoiceJob.soniox_transcription_id.is_not(None),
                 and_(
                     VoiceJob.soniox_file_id.is_not(None),
-                    VoiceJob.failure_reason == "unused_file",
+                    VoiceJob.failure_reason.in_(("unused_file", "submission_rejected")),
                 ),
             ),
         )
