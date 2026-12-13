@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.api.dependencies import get_current_user_id
 from czech_tutor.tutor.beta_admin import prune_incidents
+from czech_tutor.tutor.permissions import StalePermission
 from czech_tutor.tutor.reminder_schemas import (
     ReminderSettings,
     SnoozeReminders,
@@ -22,13 +23,17 @@ from czech_tutor.tutor.reminders import (
     save_reminders,
     snooze_reminders,
 )
+from czech_tutor.tutor.voice_cleanup import run_voice_cleanup
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 def _available(request: Request) -> bool:
-    return bool(getattr(request.app.state.settings, "reminder_cron_secret", None))
+    return bool(
+        getattr(request.app.state.settings, "reminder_cron_secret", None)
+        or getattr(request.app.state, "local_reminder_scheduler", False)
+    )
 
 
 def _result(value: ReminderSettings | None, request: Request) -> ReminderSettings:
@@ -67,7 +72,18 @@ async def patch_reminders(
 ) -> ReminderSettings:
     response.headers["Cache-Control"] = "no-store"
     try:
-        value = await save_reminders(request.app.state.session_factory, user_id, patch)
+        value = await save_reminders(
+            request.app.state.session_factory,
+            user_id,
+            patch,
+            require_permission=getattr(
+                request.app.state.settings, "privacy_enforcement_enabled", False
+            ),
+        )
+    except StalePermission:
+        raise HTTPException(
+            409, {"code": "stale_reminder_permission"}, headers={"Cache-Control": "no-store"}
+        ) from None
     except (ValidationError, ValueError):
         raise HTTPException(
             422, "Invalid reminder settings.", headers={"Cache-Control": "no-store"}
@@ -127,11 +143,35 @@ async def scheduled_run(request: Request, response: Response) -> dict[str, int]:
 
     async def allowed(user_id: int) -> bool:
         if access is not None:
-            return await access.is_allowed(user_id)
-        return user_id in (settings.allowed_user_ids | settings.admin_user_ids)
+            admitted = await access.is_allowed(user_id)
+        else:
+            admitted = user_id in (settings.allowed_user_ids | settings.admin_user_ids)
+        permissions = getattr(request.app.state, "permission_service", None)
+        if admitted and getattr(settings, "privacy_enforcement_enabled", False):
+            return bool(permissions and await permissions.allowed(user_id))
+        return admitted
+
+    # This maintenance task must not depend on a learner returning or retaining access.
+    cleanup_stats = {}
+    if getattr(settings, "voice_cleanup_enabled", False):
+        client = getattr(request.app.state, "translation_client", None)
+        key = getattr(settings, "soniox_api_key", None)
+        if client is not None and key:
+            stats = await run_voice_cleanup(sessions, client, key, limit=20, timeout_seconds=5)
+            cleanup_stats = {f"voice_cleanup_{name}": value for name, value in stats.items()}
+        else:
+            logger.warning("Independent voice cleanup is enabled but not configured")
+            cleanup_stats = {"voice_cleanup_unavailable": 1}
 
     try:
-        result = await run_reminders(sessions, bot, is_allowed=allowed, usage_guard=guard)
+        permission_options = (
+            {"require_permission": True}
+            if getattr(settings, "privacy_enforcement_enabled", False)
+            else {}
+        )
+        result = await run_reminders(
+            sessions, bot, is_allowed=allowed, usage_guard=guard, **permission_options
+        )
     except SQLAlchemyError:
         logger.warning("Failed to start scheduled reminders")
         raise _unavailable() from None
@@ -142,4 +182,4 @@ async def scheduled_run(request: Request, response: Response) -> dict[str, int]:
     except Exception:
         # Diagnostics retention must not change reminder delivery outcomes.
         logger.warning("Failed to prune beta incident history")
-    return result
+    return result | cleanup_stats

@@ -61,6 +61,11 @@ class ReminderSettings(ReminderFields):
     timezone: str = Field(default="Europe/Prague", max_length=64)
     snoozed_until: datetime | None = None
     available: bool = True
+    permission_version: str | None = None
+    permission_notice: str | None = None
+    permission_language: str | None = None
+    permission_granted: bool = False
+    revision: int = 0
 
     @model_validator(mode="after")
     def active_days(self):
@@ -70,6 +75,9 @@ class ReminderSettings(ReminderFields):
 
 
 class UpdateReminders(ReminderFields):
+    expected_revision: Annotated[StrictInt, Field(ge=0)] | None = None
+    permission_language: Literal["ru", "uk", "en"] | None = None
+    permission_version: str | None = Field(default=None, max_length=80)
     # Defaults support omitted keys, while explicit null remains invalid.
     enabled: StrictBool = False
     days: list[Day] = Field(default_factory=list, max_length=7)

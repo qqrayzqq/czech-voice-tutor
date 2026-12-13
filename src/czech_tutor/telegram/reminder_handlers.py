@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy.exc import SQLAlchemyError
 
 from czech_tutor.tutor.errors import StorageError
+from czech_tutor.tutor.reminder_copy import starter_text
 from czech_tutor.tutor.reminders import (
     apply_reminder_action,
     has_practice_quota,
@@ -69,20 +70,7 @@ def create_reminder_router(
             return
         if action == "start":
             await event.answer()
-            await event.message.answer(
-                (
-                    "Write in Czech about what you would like to discuss today. You can "
-                    "continue your previous topic."
-                )
-                if language == "en"
-                else (
-                    "Напиши чеською, що хочеш сьогодні обговорити. Можна продовжити попередню тему."
-                )
-                if language == "uk"
-                else (
-                    "Напиши по-чешски, что хочешь сегодня обсудить. Можно продолжить прошлую тему."
-                )
-            )
+            await event.message.answer(starter_text(language, token))
         elif action == "later":
             await event.answer(
                 "Paused for a day"

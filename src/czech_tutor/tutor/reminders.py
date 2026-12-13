@@ -3,7 +3,6 @@
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, time, timedelta
-from secrets import token_hex
 from zoneinfo import ZoneInfo
 
 from aiogram.exceptions import TelegramForbiddenError
@@ -13,8 +12,17 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.persistence.models import Conversation, Message, User
+from czech_tutor.persistence.models.permission import PermissionEvent
 from czech_tutor.persistence.models.reminder import ReminderDelivery, ReminderPreference
+from czech_tutor.tutor.permissions import (
+    NOTICE_VERSION,
+    REMINDER_NOTICE,
+    StalePermission,
+    append_permission_event,
+    language_key,
+)
 from czech_tutor.tutor.product_events import record_product_event
+from czech_tutor.tutor.reminder_copy import next_token, reminder_text
 from czech_tutor.tutor.reminder_schemas import ReminderSettings, UpdateReminders
 
 logger = logging.getLogger(__name__)
@@ -31,6 +39,7 @@ def _settings(row: ReminderPreference | None) -> ReminderSettings:
         return ReminderSettings()
     return ReminderSettings(
         enabled=row.enabled,
+        revision=row.revision,
         days=row.days,
         time=row.time,
         timezone=row.timezone,
@@ -40,9 +49,15 @@ def _settings(row: ReminderPreference | None) -> ReminderSettings:
 
 async def load_reminders(sessions: Sessions, user_id: int) -> ReminderSettings | None:
     async with sessions.begin() as session:
-        if await session.get(User, user_id) is None:
+        user = await session.get(User, user_id)
+        if user is None:
             return None
-        return _settings(await session.get(ReminderPreference, user_id))
+        language = language_key(user.interface_language)
+        return _settings(await session.get(ReminderPreference, user_id)).model_copy(update={
+            'permission_version': NOTICE_VERSION, 'permission_notice': REMINDER_NOTICE[language],
+            'permission_language': language,
+            'permission_granted': await reminder_permission_granted(session, user_id),
+        })
 
 
 async def _locked_preference(
@@ -78,20 +93,50 @@ async def save_reminders(
     sessions: Sessions,
     user_id: int,
     patch: UpdateReminders,
+    *,
+    source: str = "api",
+    require_permission: bool = False,
 ) -> ReminderSettings | None:
     async with sessions.begin() as session:
         row = await _locked_preference(session, user_id)
         if row is None:
             return None
         updates = patch.model_dump(exclude_unset=True)
+        version = updates.pop('permission_version', None)
+        shown_language = updates.pop('permission_language', None)
+        expected_revision = updates.pop('expected_revision', None)
+        enabling = updates.get('enabled') is True
+        withdrawing = updates.get('enabled') is False
+        if not withdrawing and (expected_revision is not None or (
+                enabling and (require_permission or version == NOTICE_VERSION))):
+            if expected_revision != row.revision:
+                raise StalePermission('Reminder settings changed; reload before enabling.')
+        if enabling and require_permission and version != NOTICE_VERSION:
+            raise StalePermission('Current reminder permission notice is required.')
         merged = ReminderSettings.model_validate(_settings(row).model_dump() | updates)
+        if ('enabled' in updates and (
+            (not merged.enabled and row.enabled)
+            or (merged.enabled and version == NOTICE_VERSION
+                and (not row.enabled or not await reminder_permission_granted(session, user_id)))
+        )):
+            user = await session.get(User, user_id)
+            append_permission_event(session, user_id, 'practice_reminders',
+                                    'grant' if merged.enabled else 'withdraw',
+                                    shown_language or user.interface_language, source)
         for key in updates:
             setattr(row, key, getattr(merged, key))
         if updates:
             row.revision += 1
         if updates.get("enabled") is True:
             row.snoozed_until = None
-        return _settings(row)
+        await session.flush()
+        user = await session.get(User, user_id)
+        language = language_key(user.interface_language)
+        return _settings(row).model_copy(update={
+            'permission_version': NOTICE_VERSION, 'permission_notice': REMINDER_NOTICE[language],
+            'permission_language': language,
+            'permission_granted': await reminder_permission_granted(session, user_id),
+        })
 
 
 async def snooze_reminders(
@@ -186,12 +231,15 @@ def reminder_keyboard(token: str, language: str) -> InlineKeyboardMarkup:
     )
 
 
-def reminder_text(language: str) -> str:
-    if language == "en":
-        return "Have five minutes for Czech? Continue your conversation or choose a new topic."
-    if language == "uk":
-        return "Є п’ять хвилин для практики чеської? Можна продовжити розмову або обрати нову тему."
-    return "Есть пять минут для чешского? Можно продолжить разговор или выбрать новую тему."
+async def _latest_sent(session, user_id: int) -> str | None:
+    return (
+        await session.execute(
+            select(ReminderDelivery.token)
+            .where(ReminderDelivery.user_id == user_id, ReminderDelivery.state == "sent")
+            .order_by(ReminderDelivery.sent_at.desc(), ReminderDelivery.local_date.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
 
 
 async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
@@ -201,7 +249,7 @@ async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
             return None
         if await _practiced_today(session, user_id, day, row.timezone):
             return None
-        token = token_hex(12)
+        token = next_token(await _latest_sent(session, user_id))
         return (
             await session.execute(
                 insert(ReminderDelivery)
@@ -219,11 +267,20 @@ async def _claim(sessions: Sessions, user_id: int, now: datetime) -> str | None:
         ).scalar_one_or_none()
 
 
+async def reminder_permission_granted(session, user_id: int) -> bool:
+    event = (await session.execute(select(PermissionEvent).where(
+        PermissionEvent.user_id == user_id, PermissionEvent.purpose == 'practice_reminders',
+    ).order_by(PermissionEvent.id.desc()).limit(1))).scalar_one_or_none()
+    return bool(event and event.action == 'grant' and event.version == NOTICE_VERSION)
+
+
 async def _ready(
     sessions: Sessions,
     user_id: int,
     token: str,
     now: datetime,
+    *,
+    require_permission: bool = False,
 ) -> str | None:
     async with sessions.begin() as session:
         row = await _locked_preference(session, user_id, create=False)
@@ -245,6 +302,7 @@ async def _ready(
             return None
         if (
             row.revision != delivery.preference_revision
+            or (require_permission and not await reminder_permission_granted(session, user_id))
             or due_local_date(_settings(row), now) != delivery.local_date
             or await _practiced_today(session, user_id, delivery.local_date, row.timezone)
         ):
@@ -282,6 +340,10 @@ async def _complete(
             if state == "sent":
                 await record_product_event(session, user_id, "reminder_sent", token, now=now)
         if blocked:
+            if preference.enabled:
+                user = await session.get(User, user_id)
+                append_permission_event(session, user_id, 'practice_reminders',
+                                        'delivery_blocked', user.interface_language, 'scheduler')
             preference.enabled = False
             preference.revision += 1
 
@@ -292,6 +354,7 @@ async def run_reminders(
     *,
     is_allowed: AccessCheck,
     usage_guard=None,
+    require_permission: bool = False,
     now: datetime | None = None,
 ) -> dict[str, int]:
     now = _utc(now or datetime.now(UTC))
@@ -321,7 +384,9 @@ async def run_reminders(
                 await _complete(sessions, user_id, token, "skipped", now)
                 counts["skipped"] += 1
                 continue
-            ready = await _ready(sessions, user_id, token, now)
+            ready = await _ready(
+                sessions, user_id, token, now, require_permission=require_permission
+            )
             if ready is None:
                 counts["skipped"] += 1
                 continue
@@ -329,7 +394,7 @@ async def run_reminders(
             try:
                 await bot.send_message(
                     chat_id=user_id,
-                    text=reminder_text(language),
+                    text=reminder_text(language, token),
                     reply_markup=reminder_keyboard(token, language),
                 )
             except Exception as error:
@@ -381,12 +446,26 @@ async def apply_reminder_action(
         ).scalar_one_or_none()
         if row is None or delivery is None:
             return None
-        if action == "start" and delivery.last_action == "start":
+        if action in {"start", "later"} and (
+            not row.enabled
+            or (action == "start" and delivery.last_action is not None)
+            or delivery.preference_revision != row.revision
+            or delivery.sent_at is None
+            or now - _utc(delivery.sent_at) >= timedelta(days=1)
+            or token != await _latest_sent(session, user_id)
+        ):
             return None
-        if action == "later" and delivery.last_action != "later":
+        if action == "later":
             row.snoozed_until = now + timedelta(days=1)
             row.revision += 1
         elif action == "off":
+            if not row.enabled:
+                return None
+            user = await session.get(User, user_id)
+            append_permission_event(
+                session, user_id, "practice_reminders", "withdraw",
+                user.interface_language, "telegram"
+            )
             row.enabled = False
             row.revision += 1
         delivery.last_action = action
