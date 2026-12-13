@@ -15,6 +15,7 @@ const status = byId('permissions-status');
 const actions = byId('permissions-actions');
 let state, busy = false, epoch = 0;
 const telegram = await loadPrivacyTelegram();
+const localPreview = Boolean(document.documentElement?.hasAttribute?.('data-owner-practice'));
 function theme() {
   document.documentElement.dataset.theme = readTheme() || telegram?.colorScheme
     || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -24,13 +25,13 @@ function links() {
   const context = new URLSearchParams(window.location.search);
   context.set('lang', language());
   byId('permissions-back').href = buildMiniAppLink('profile.html', context) + '#settings';
-  linkDocuments(telegram, language(), document, Boolean(state?.enforced));
+  linkDocuments(telegram, language(), document, localPreview);
 }
 function render() {
   const enabled = Boolean(state?.enforced);
   const first = enabled && !state.text_practice.granted;
   actions.hidden = !enabled;
-  for (const link of document.querySelectorAll('[data-document="terms"]')) link.hidden = !enabled;
+  for (const link of document.querySelectorAll('[data-document="terms"]')) link.hidden = !localPreview;
   byId('permissions-title').textContent = l('Конфиденциальность и данные', 'Конфіденційність і дані', 'Privacy and data');
   byId('permissions-start').hidden = !first;
   byId('permission-list').hidden = first;
