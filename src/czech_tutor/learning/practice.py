@@ -1,0 +1,255 @@
+"""One durable attempt per question. Content changes invalidate pending answers."""
+
+from datetime import timedelta
+from uuid import uuid4
+
+from czech_tutor.learning import schemas as s
+from czech_tutor.learning.content import ENTRIES, check_word, require, scene_result, schedule
+from czech_tutor.learning.library import Library
+
+
+class Practice(Library):
+    def eligible(self, cmd):
+        folders = None
+        if cmd.folder_id:
+            self.owned("folder", cmd.folder_id)
+            folders = {cmd.folder_id} | {
+                f["id"] for f in self.folders() if f["parent_id"] == cmd.folder_id
+            }
+        if cmd.card_id:
+            self.owned("card", cmd.card_id)
+        return [
+            c
+            for c in self.cards(cmd.card_id)
+            if c["status"] == "active"
+            and (folders is None or folders.intersection(c["folder_ids"]))
+        ]
+
+    def start(self, card, kind, session=None, position=1):
+        id = str(uuid4())
+        self.execute(
+            "INSERT INTO attempt(user_id,id,card_id,revision,kind,session_id,position,"
+            "language,started,before_due) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            id,
+            card["id"],
+            card["revision"],
+            kind,
+            session,
+            position,
+            self.lang,
+            self.at,
+            card["due_at"],
+        )
+        return self.owned("attempt", id)
+
+    def pending(self, id, kinds):
+        row = self.owned("attempt", id)
+        require(row["kind"] in kinds, 404, "not_found")
+        require(not row["finished"], 409, "already_graded")
+        require(row["started"] > self.cutoff and row["language"] == self.lang, 409, "stale")
+        card = self.owned("card", row["card_id"], row["revision"])
+        require(card["status"] == "active", 409, "stale")
+        return row, card
+
+    @property
+    def cutoff(self):
+        return (self.now - timedelta(minutes=30)).isoformat()
+
+    def review(self, cmd: s.Review):
+        self.execute(
+            "DELETE FROM attempt WHERE user_id=? AND finished IS NULL "
+            "AND (started<=? OR language<>? OR NOT EXISTS (SELECT 1 FROM card "
+            "WHERE card.user_id=attempt.user_id AND card.id=attempt.card_id "
+            "AND card.revision=attempt.revision))",
+            self.cutoff,
+            self.lang,
+        )
+        cards = self.eligible(cmd)
+        if cmd.mode == "scheduled":
+            upcoming = [c["due_at"] for c in cards if not c["known"] and not c["due"]]
+            cards = [c for c in cards if c["due"]]
+            if not cards:
+                return dict(attempt_id=None, next_due_at=min(upcoming, default=None))
+            cards.sort(key=lambda c: (c["phase"] == "new", c["due_at"], c["id"]))
+        elif not cards:
+            return dict(attempt_id=None, next_due_at=None)
+        else:
+            cards.sort(key=lambda c: (c["reviews"], c["due_at"], c["id"]))
+        card = cards[0]
+        attempt = self.execute(
+            "SELECT * FROM attempt WHERE user_id=? AND card_id=? "
+            "AND finished IS NULL AND kind IN ('scheduled','free')",
+            card["id"],
+        ).fetchone()
+        if attempt:
+            require(attempt["kind"] == cmd.mode, 409, "conflict")
+        else:
+            attempt = self.start(card, cmd.mode)
+        result = dict(
+            attempt_id=attempt["id"],
+            card_id=card["id"],
+            language=card["language"],
+            prompt=card["prompt"] or card["translation"],
+            revealed=bool(attempt["revealed"]),
+        )
+        if attempt["revealed"]:
+            result.update(self.reveal(None, attempt["id"]))
+        return result
+
+    def reveal(self, cmd, id):
+        row, card = self.pending(id, ("scheduled", "free"))
+        self.update("attempt", id, revealed=1)
+        intervals = {
+            grade: schedule(card, grade, self.now)["due_at"]
+            if row["kind"] == "scheduled"
+            else card["due_at"]
+            for grade in ("again", "hard", "good", "easy")
+        }
+        return dict(card=self.card(card["id"]), revealed=True, intervals=intervals)
+
+    def skip(self, cmd, id):
+        self.pending(id, ("scheduled", "free"))
+        self.execute("DELETE FROM attempt WHERE user_id=? AND id=?", id)
+        return {"ok": True}
+
+    def grade(self, cmd: s.Rating, id):
+        row, card = self.pending(id, ("scheduled", "free"))
+        require(row["revealed"], 409, "conflict")
+        changes = {}
+        if row["kind"] == "scheduled":
+            changes = schedule(card, cmd.grade, self.now)
+            if cmd.grade == "again":
+                changes["review_error"] = self.today
+            elif card["review_error"] and card["review_error"] < self.today:
+                changes["review_error"] = None
+        self.update(
+            "attempt",
+            id,
+            finished=self.at,
+            result=cmd.grade,
+            after_due=changes.get("due_at", card["due_at"]),
+        )
+        if changes:
+            self.update("card", card["id"], **changes)
+            self.bump(card["id"])
+        return dict(card=self.card(card["id"]), grade=cmd.grade)
+
+    def question(self, row, total):
+        card = self.card(row["card_id"])
+        return dict(
+            id=row["session_id"],
+            item_id=row["id"],
+            prompt=card["translation"],
+            language=card["language"],
+            kind="write",
+            index=row["position"],
+            total=total,
+        )
+
+    def quiz(self, cmd: s.Quiz):
+        cards = self.eligible(cmd)
+        if cmd.retry_quiz_id:
+            previous = list(
+                self.execute(
+                    "SELECT card_id,result,finished FROM attempt WHERE user_id=? "
+                    "AND kind='quiz' AND session_id=?",
+                    cmd.retry_quiz_id,
+                )
+            )
+            require(previous, 404, "not_found")
+            require(all(row["finished"] for row in previous), 409, "conflict")
+            failed = {row["card_id"] for row in previous if row["result"] != "correct"}
+            cards = [c for c in cards if c["id"] in failed]
+        elif cmd.errors_only:
+            cards = [c for c in cards if c["error"]]
+        require(cards, 404, "no_cards")
+        last_asked = dict(
+            self.execute(
+                "SELECT card_id,max(started) FROM attempt WHERE user_id=? "
+                "AND kind='quiz' GROUP BY card_id"
+            )
+        )
+        # Rotate within each priority, so unseen personal words and older attempts get a turn.
+        cards.sort(
+            key=lambda c: (
+                not c["error"],
+                last_asked.get(c["id"], ""),
+                c["origin"] == "catalog",
+                not c["due"],
+                c["due_at"],
+                c["id"],
+            )
+        )
+        if not cmd.errors_only and not cmd.retry_quiz_id:
+            # Leave room for other words even after an entirely missed quiz.
+            mistakes = [c for c in cards if c["error"]]
+            others = [c for c in cards if not c["error"]]
+            cards = mistakes[:3] + others[:2] + mistakes[3:] + others[2:]
+        session = str(uuid4())
+        items = [self.start(c, "quiz", session, i) for i, c in enumerate(cards[:5], 1)]
+        return self.question(items[0], len(items))
+
+    def answer(self, cmd: s.QuizAnswer, id):
+        row, card = self.pending(cmd.item_id, ("quiz",))
+        require(row["session_id"] == id, 404, "not_found")
+        items = list(
+            self.execute(
+                "SELECT * FROM attempt WHERE user_id=? AND session_id=? ORDER BY position", id
+            )
+        )
+        pending = [v for v in items if not v["finished"]]
+        require(pending and pending[0]["id"] == cmd.item_id, 409, "conflict")
+        outcome = check_word(cmd.answer, card["target_cs"])
+        correct = outcome == "correct"
+        self.update("attempt", cmd.item_id, finished=self.at, result=outcome)
+        self.update("card", card["id"], quiz_error=None if correct else self.today)
+        score = sum(q["result"] == "correct" for q in items) + int(correct)
+        return dict(
+            correct=correct,
+            item=dict(
+                card_id=card["id"],
+                prompt=card["translation"],
+                answer=cmd.answer,
+                expected=card["target_cs"],
+                outcome=outcome,
+            ),
+            expected=card["target_cs"],
+            outcome=outcome,
+            score=score,
+            next=self.question(pending[1], len(items)) if len(pending) > 1 else None,
+            total=len(items),
+        )
+
+    def scene(self, cmd: s.Scene):
+        card = self.card(cmd.card_id)
+        require(card["status"] == "active", 409, "stale")
+        attempt = self.start(card, "scene")
+        scene = ENTRIES.get(card["entry_id"], {}).get("scene")
+        if not scene and card["target_cs"] == "objednat se":
+            scene = "Dobrý den, tady zubní ordinace. Jak vám můžu pomoct?"
+        if not scene:
+            prefix = {
+                "ru": "Скажите это по-чешски в новой ситуации",
+                "uk": "Скажіть це чеською в новій ситуації",
+                "en": "Say this in Czech in a new situation",
+            }[card["language"]]
+            scene = f"{prefix} — {card['prompt'] or card['translation']}"
+            return dict(id=attempt["id"], prompt=scene, language=card["language"])
+        return dict(id=attempt["id"], prompt=scene, language="cs")
+
+    def apply_scene(self, cmd: s.Answer, id):
+        _, card = self.pending(id, ("scene",))
+        outcome = scene_result(cmd.answer, card)
+        # A previous reveal can prime even an otherwise correct answer.
+        if (
+            outcome == "target_unassisted"
+            and self.execute(
+                "SELECT 1 FROM attempt WHERE user_id=? AND card_id=? AND "
+                "(revealed OR kind='quiz' OR kind='scene') AND finished>? LIMIT 1",
+                card["id"],
+                (self.now - timedelta(hours=24)).isoformat(),
+            ).fetchone()
+        ):
+            outcome = "assisted"
+        self.update("attempt", id, finished=self.at, result=outcome)
+        return dict(outcome=outcome, target_cs=card["target_cs"], example_cs=card["example_cs"])
