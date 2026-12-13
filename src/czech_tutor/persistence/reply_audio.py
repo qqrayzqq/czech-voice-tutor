@@ -3,13 +3,23 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from czech_tutor.persistence.models import Conversation, Message, ReplyAudio, User
 
 
 async def get_owned_reply(session: AsyncSession, user_id: int, reply_id: int):
+    starter = aliased(Message)
     result = await session.execute(
-        select(Message.text, User.response_mode)
+        select(Message.text, User.response_mode, starter.text)
+        .select_from(Message)
+        .outerjoin(
+            starter,
+            (starter.id == Message.reply_to_message_id)
+            & (starter.conversation_id == Message.conversation_id)
+            & (starter.role == "user")
+            & (starter.telegram_message_id < 0),
+        )
         .join(Conversation, Conversation.id == Message.conversation_id)
         .join(User, User.telegram_user_id == Conversation.telegram_user_id)
         .where(

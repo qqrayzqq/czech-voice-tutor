@@ -1,6 +1,7 @@
 """Bounded, single-attempt HeyGen synthesis and in-memory MP3 encoding."""
 
 import asyncio
+import math
 import re
 import unicodedata
 
@@ -38,6 +39,42 @@ MAX_MP3_BYTES = 2 * 1024 * 1024
 PCM_CHUNK_BYTES = 64 * 1024
 
 
+# Keep at most 600 ms of 44.1 kHz mono s16 until the stream ends.
+_FRAME = 882
+_TAIL = 30 * _FRAME * 2
+
+
+def _trim_detached_tail(pcm: bytes, text: str) -> bytes:
+    """Only remove isolated low-level noise after a strong vowel ending."""
+    if not re.search(r"[aeiouyáéěíóúůý][.!?,…»”]*$", text.strip().lower()):
+        return pcm
+    samples = memoryview(pcm).cast("h")
+    offset = len(samples) % _FRAME
+    levels = [
+        math.isqrt(sum(x * x for x in samples[i : i + _FRAME]) // _FRAME)
+        for i in range(offset, len(samples), _FRAME)
+    ]
+    # 40 ms near silence, then 60–360 ms softly audible, no later speech.
+    for i in range(max(4, len(levels) - 20), len(levels) - 4):
+        if max(levels[i : i + 2]) > 65:
+            continue
+        peak = max(levels[max(0, i - 10) : i])
+        end = levels[i + 2 :]
+        if (
+            peak >= 1850
+            and 85 <= max(end) <= min(360, peak // 12)
+            and sum(level >= 75 for level in end) >= 3
+        ):
+            # Fade only the quiet frame we keep, avoiding a click at the cut.
+            stop = offset + (i + 1) * _FRAME
+            result = bytearray(pcm[: 2 * stop])
+            quiet = memoryview(result).cast("h")[-_FRAME:]
+            for j, sample in enumerate(quiet):
+                quiet[j] = round(sample * (1 - j / (_FRAME - 1)))
+            return bytes(result)
+    return pcm
+
+
 def validate_spoken_text(value: str) -> None:
     # Brackets are provider control tags, including non-spoken arbitrary text.
     # Preserve the exact transcript instead of silently deleting its contents.
@@ -49,8 +86,15 @@ def validate_spoken_text(value: str) -> None:
         raise TTSError("Reply is unsuitable for speech.")
 
 
+def spoken_letter(value: str) -> str:
+    # A standalone letter, never the preposition in e.g. "Z Prahy".
+    return "zet" if value.strip() in {"Z", "Z."} else value
+
+
 def _prepare_spoken_text(value: str) -> str:
     validate_spoken_text(value)
+    value = spoken_letter(value)
+
     # Exact tokens only: preserve the saved reply and never guess unknown abbreviations.
     def pronounce(match: re.Match[str]) -> str:
         # Python's \w omits combining marks and invisible joiners attached to a token.
@@ -141,6 +185,7 @@ async def synthesize_speech(
                 if response.headers.get("content-type", "").split(";")[0] != "audio/pcm":
                     raise TTSError("Unexpected speech content type.")
                 encoder = _create_mp3_encoder()
+                tail = b""
                 pcm_size = 0
                 audio = bytearray()
                 async for chunk in response.aiter_bytes(chunk_size=PCM_CHUNK_BYTES):
@@ -149,12 +194,19 @@ async def synthesize_speech(
                         raise TTSError("Speech response exceeds the audio limit.")
                     if len(chunk) % 2:
                         raise TTSError("Invalid PCM audio.")
-                    encoded = await _encode_mp3_chunk(encoder, chunk)
+                    block = tail + chunk
+                    tail = block[-_TAIL:]
+                    if len(block) <= _TAIL:
+                        continue
+                    encoded = await _encode_mp3_chunk(encoder, block[:-_TAIL])
                     if len(audio) + len(encoded) > MAX_MP3_BYTES:
                         raise TTSError("Invalid encoded speech size.")
                     audio.extend(encoded)
                 if not pcm_size:
                     raise TTSError("Invalid PCM audio.")
+                audio.extend(await _encode_mp3_chunk(encoder, _trim_detached_tail(tail, text)))
+                if len(audio) > MAX_MP3_BYTES:
+                    raise TTSError("Invalid encoded speech size.")
                 encoded = await _encode_mp3_chunk(encoder, None)
                 if not audio and not encoded or len(audio) + len(encoded) > MAX_MP3_BYTES:
                     raise TTSError("Invalid encoded speech size.")
