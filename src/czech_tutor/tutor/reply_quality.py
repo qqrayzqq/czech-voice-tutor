@@ -7,8 +7,9 @@ sentence boundaries or the learner's task are ambiguous, preserve the text.
 import re
 import unicodedata
 
+from czech_tutor.tutor.grammar_guard import guard_agreement
 from czech_tutor.tutor.repair_intent import explicitly_disputes_previous
-from czech_tutor.tutor.schemas import Correction, TutorReply
+from czech_tutor.tutor.schemas import Correction, ShortEdit, TutorReply
 
 _QUOTED = re.compile(r'«[^»]*»|„[^“]*“|“[^”]*”|"[^"\n]*"|`[^`]*`|\'[^\'\n]*\'')
 # Match the tutor's stock UI direction only at a sentence boundary.
@@ -126,10 +127,27 @@ _STYLE_ONLY_REASON = re.compile(
 )
 
 
-def _style_only_advice(correction: Correction) -> Correction:
+_REGISTER_ONLY_REASON = re.compile(
+    r"(?:the original (?:is|uses) (?:an? )?(?:acceptable |valid )?(?:colloquial|informal) "
+    r"(?:form|variant|agreement)|"
+    r"исходный вариант (?:допустим в разговорной речи|разговорный)|"
+    r"початковий варіант (?:допустимий у розмовному мовленні|розмовний))"
+    r"[.;,]? (?:the (?:replacement|corrected form) is (?:the )?standard (?:form|equivalent)|"
+    r"исправленный вариант литературный|виправлений варіант літературний)[.!]?|"
+    r"(?:is )?the standard form; the original uses informal agreement[.!]?"
+)
+_FORMAL_REQUEST = re.compile(
+    r"spisovn|formáln|литературн|літературн|формальн|\bformal\b|\bstandard Czech\b", re.I
+)
+
+
+def _style_only_advice(correction: Correction, latest_text: str = "") -> Correction:
     # This checks the model's stated reason, not Czech grammar or preferred synonyms.
     reason = " ".join(_QUOTED.sub(" ", correction.explanation_ru).casefold().split())
-    if correction.kind == "error" and _STYLE_ONLY_REASON.fullmatch(reason):
+    if correction.kind == "error" and (
+        _STYLE_ONLY_REASON.fullmatch(reason)
+        or (_REGISTER_ONLY_REASON.fullmatch(reason) and not _FORMAL_REQUEST.search(latest_text))
+    ):
         return correction.model_copy(update={"kind": "advice"})
     return correction
 
@@ -144,6 +162,28 @@ def _clearly_latin_prose(text: str, examples: tuple[str, ...] = ()) -> bool:
     if not letters or any("LATIN" not in unicodedata.name(char, "") for char in letters):
         return False
     return len(re.findall(r"[^\W\d_]+", prose)) >= 2
+
+
+def _wrong_explanation_language(text: str, language: str, examples: tuple[str, ...] = ()) -> bool:
+    prose = _QUOTED.sub(" ", text)
+    for example in examples:
+        if example:
+            prose = prose.replace(example, " ")
+    # Script evidence is intentionally narrow. RU and UK cannot safely be
+    # separated this way, and unquoted Czech examples can resemble prose.
+    latin = re.findall(r"[^\W\d_]+", prose)
+    latin = [word for word in latin if all("LATIN" in unicodedata.name(c, "") for c in word)]
+    cyrillic = re.findall(r"[А-Яа-яЁёІіЇїЄєҐґ]+", prose)
+    if language == "en":
+        return len(cyrillic) >= 2 or bool(re.search(
+            r"\b(?:použij|používá|protože|potřebuje|předložka|předložce|správn[ýáé]|"
+            r"množné|jednotné|vyjádřit|koncovku|podstatné|sloveso)\b", prose, re.I
+        ))
+    return _clearly_latin_prose(text, examples) or (
+        bool(cyrillic) and len(latin) >= 2
+        and (bool(re.search(r"[čřěůČŘĚŮ]", prose))
+             or bool(re.search(r"\b(?:use|the|because|must|should|form|requires)\b", prose, re.I)))
+    )
 
 
 def _has_explicit_task(latest_text: str) -> bool:
@@ -218,31 +258,74 @@ def _limit_ordinary_reply(text: str, latest_text: str, answer_length: str) -> st
     return text[: ends[limit - 1]].rstrip()
 
 
+def _separate_spelling(reply: TutorReply) -> TutorReply:
+    """Only reclassify explicit accent explanations, never infer from spelling alone."""
+    edits = []
+    marks = list(reply.diacritics)
+    for edit in reply.corrections:
+        if (
+            edit.kind == "error"
+            and edit.original.isalpha()
+            and all("LATIN" in unicodedata.name(c, "") for c in edit.original)
+            and all("LATIN" in unicodedata.name(c, "") for c in edit.corrected)
+            and edit.original.casefold() != "rada"
+            and len(edit.original) > 3
+            and edit.corrected != edit.original
+            and "".join(
+                c for c in unicodedata.normalize("NFD", edit.corrected)
+                if not unicodedata.combining(c)
+            ) == "".join(
+                c for c in unicodedata.normalize("NFD", edit.original)
+                if not unicodedata.combining(c)
+            )
+            and re.search(
+                r"диакрит|діакрит|diacritic|accent mark|spelled with [áčďéěíňóřšťúůýž]\b",
+                edit.explanation_ru,
+                re.I,
+            )
+            and not re.search(
+                r"падеж|відмін|склон|узгод|согласован|\bcase\b|родов|множеств|множин|"
+                r"plural|singular|gender|agreement|declension|genitive|dative|accusative|"
+                r"instrumental|locative|nominative|vocative|tense|pronoun|займен|местоимен|"
+                r"лексич|значени|значенн|meaning|lexical",
+                edit.explanation_ru, re.I,
+            )
+        ):
+            mark = ShortEdit(original=edit.original, corrected=edit.corrected)
+            if mark not in marks:
+                marks.append(mark)
+        else:
+            edits.append(edit)
+    return reply.model_copy(update={"corrections": edits, "diacritics": marks})
+
+
 def enforce_reply_quality(
     reply: TutorReply,
     latest_text: str,
     *,
     answer_length: str,
     language_level: str | None = None,
+    voice: bool = False,
 ) -> TutorReply:
     """Normalize clearly invalid feedback without generating linguistic claims."""
-    hint = (
-        "Порівняй початковий і виправлений варіанти."
-        if reply.feedback_language == "uk"
-        else "Сравни исходный и исправленный варианты."
-    )
+    if not voice:
+        reply = _separate_spelling(reply)
+    reply = guard_agreement(reply, latest_text, voice=voice)
+    hint = {"uk": "Порівняй початковий і виправлений варіанти.",
+            "en": "Compare the original and corrected versions.",
+            "ru": "Сравни исходный и исправленный варианты."}[reply.feedback_language]
     corrections = [
         correction.model_copy(update={"explanation_ru": hint})
-        if reply.feedback_language != "en"
-        and _clearly_latin_prose(
-            correction.explanation_ru, (correction.original, correction.corrected)
+        if _wrong_explanation_language(
+            correction.explanation_ru, reply.feedback_language,
+            (correction.original, correction.corrected)
         )
         else correction
-        for correction in map(_style_only_advice, reply.corrections)
+        for correction in (_style_only_advice(c, latest_text) for c in reply.corrections)
     ]
     note = (
         ""
-        if reply.feedback_language != "en" and _clearly_latin_prose(reply.note_ru)
+        if _wrong_explanation_language(reply.note_ru, reply.feedback_language)
         else reply.note_ru
     )
     text = reply.reply_cs

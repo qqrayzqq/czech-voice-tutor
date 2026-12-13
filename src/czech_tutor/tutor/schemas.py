@@ -92,6 +92,7 @@ class ReplyToSend(BaseModel):
     )
     feedback_language: Literal["ru", "uk", "en"] = "ru"
     interface_language: Literal["ru", "uk", "en"] = "ru"
+    practice_instruction: str | None = None
 
 
 class ReplyFeedback(BaseModel):
@@ -118,6 +119,8 @@ class ReplyFeedback(BaseModel):
     )
     feedback_language: Literal["ru", "uk", "en"] = "ru"
     interface_language: Literal["ru", "uk", "en"] = "ru"
+    practice_instruction: str | None = None
+    learning_available: bool = Field(default=False, exclude_if=lambda value: not value)
     translation_available: bool = False
     translation_sentences: list[SentenceRange] = Field(default_factory=list)
     translation_sources: dict[str, list[SentenceRange]] = Field(default_factory=dict)
@@ -154,6 +157,7 @@ class ProfileSettings(BaseModel):
     response_mode: Literal["text", "voice"]
     interface_language: Literal["ru", "uk", "en"] = "ru"
     usage: ProfileUsage | None = None
+    can_open_crm: bool = False
 
 
 class UpdateInterfaceLanguage(BaseModel):
