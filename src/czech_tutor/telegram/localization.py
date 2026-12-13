@@ -4,6 +4,13 @@
 # ruff: noqa: E501
 
 _COPY = {
+    "retry_voice": ("Повторить", "Повторити"),
+    "retry_text": ("Речь распознана, но ответ не готов. Нажми «Повторить» — я отвечу по сохранённому тексту.", "Мовлення розпізнано, але відповіді немає. Натисни «Повторити», і я відповім за збереженим текстом."),
+    "retry_audio": ("Не удалось распознать речь. Нажми «Повторить» — я возьму то же голосовое из чата.", "Не вдалося розпізнати мовлення. Натисни «Повторити», і я візьму те саме голосове з чату."),
+    "retry_stale": ("Эта кнопка уже не действует. Открой /voice, чтобы проверить запись.", "Ця кнопка вже не діє. Відкрий /voice, щоб перевірити запис."),
+    "retry_download": ("Не удалось загрузить запись из чата. Попробуй ещё раз чуть позже.", "Не вдалося завантажити запис із чату. Спробуй ще раз трохи пізніше."),
+    "retry_duration": ("Голосовое · {seconds} с", "Голосове · {seconds} с"),
+    "voice_done": ("На последнее голосовое уже есть ответ в чате.", "На останнє голосове вже є відповідь у чаті."),
     "uncertain_review": ("Разбор: неясные места", "Розбір: неясні місця"),
     "request_busy": (
         "Я ещё готовлю предыдущий ответ. Повтори это действие после него.",
@@ -210,12 +217,12 @@ _COPY = {
     ),
     "asr_error": (
         (
-            "Не удалось распознать голосовое сообщение. Проверь /voice чуть позже или "
-            "запиши новое, если обработка завершилась."
+            "Не удалось проверить распознавание. Команда /voice покажет, "
+            "что случилось с записью."
         ),
         (
-            "Не вдалося розпізнати голосове повідомлення. Перевір /voice трохи пізніше "
-            "або запиши нове, якщо обробка завершилася."
+            "Не вдалося перевірити розпізнавання. Команда /voice покаже, "
+            "що сталося із записом."
         ),
     ),
     "voice_error": (
@@ -264,8 +271,24 @@ _COPY = {
         "Вибери свій рівень чеської. Якщо вагаєшся, вибери найближчий — потім можна змінити.",
     ),
     "setup_done": (
-        "Уровень {level} сохранён.",
-        "Рівень {level} збережено.",
+        "Отлично, начнём с уровня {level}! 🙌",
+        "Чудово, почнімо з рівня {level}! 🙌",
+    ),
+    "setup_voice": (
+        "Можешь писать или отправлять голосовые.",
+        "Можеш писати або надсилати голосові повідомлення.",
+    ),
+    "setup_hint": (
+        "Если забудешь слово, просто скажи его на родном языке.",
+        "Якщо забудеш слово, просто скажи його рідною мовою.",
+    ),
+    "setup_text_hint": (
+        "Если забудешь слово, просто напиши его на родном языке.",
+        "Якщо забудеш слово, просто напиши його рідною мовою.",
+    ),
+    "setup_translation": (
+        "Привет! Как дела? Что ты сегодня делал?",
+        "Привіт! Як справи? Що ти сьогодні робив?",
     ),
     "start_voice": (
         "Ahoj! Как прошёл день? Расскажи по-чешски — текстом или голосовым до 1 мин 30 с.",
@@ -318,6 +341,13 @@ _COPY = {
 }
 
 _EN = {
+    "retry_voice": "Retry",
+    "retry_text": "I have the transcript. Tap Retry to get a reply using that text.",
+    "retry_audio": "I couldn’t transcribe your message. Tap Retry to use the same recording from this chat.",
+    "retry_stale": "This button has expired. Use /voice to check the recording.",
+    "retry_download": "I couldn’t load the recording from this chat. Try again later.",
+    "retry_duration": "Voice message · {seconds} s",
+    "voice_done": "The reply to your last voice message is already in the chat.",
     "uncertain_review": "Review: unclear parts",
     "request_busy": "I am still preparing the previous reply. Try this action again afterwards.",
     "request_unavailable": "I could not accept your message right now. Please try again later.",
@@ -404,8 +434,8 @@ _EN = {
     "empty_text": "The text cannot be empty. Send an edited version or open /voice.",
     "error": "I could not get a reply right now. Please try again later.",
     "asr_error": (
-        "I could not transcribe the voice message. Check /voice later or record a "
-        "new one once processing has finished."
+        "I couldn’t check the transcription. Use /voice to check "
+        "the recording’s status."
     ),
     "voice_error": "I could not process the voice message right now. Try /voice again later.",
     "delivery_error": (
@@ -426,7 +456,11 @@ _EN = {
     "setup_level": (
         "Choose your Czech level. If unsure, choose the closest one — you can change it later."
     ),
-    "setup_done": "Level {level} saved.",
+    "setup_done": "Great, let’s start at level {level}! 🙌",
+    "setup_voice": "You can type or send voice messages.",
+    "setup_hint": "If you forget a word, just say it in your own language.",
+    "setup_text_hint": "If you forget a word, just write it in your own language.",
+    "setup_translation": "Hi! How are you? What did you do today?",
     "start_voice": (
         "Ahoj! How was your day? Tell me in Czech — by text or a voice message up "
         "to 1 minute 30 seconds."

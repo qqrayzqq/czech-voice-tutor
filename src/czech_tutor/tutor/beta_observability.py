@@ -25,7 +25,8 @@ RECORD_TIMEOUT_SECONDS = 0.25
 _CODES = {
     "request": frozenset({"busy", "storage_failed", "timed_out"}),
     "voice": frozenset({"duration_limit", "size_limit", "download_failed", "empty_audio",
-                        "no_speech", "asr_failed", "active_job", "processing_failed",
+                        "no_speech", "asr_rejected", "context_limit",
+                        "asr_failed", "active_job", "processing_failed",
                         "input_limit", "storage_failed", "llm_failed", "not_connected"}),
     "text": frozenset({"input_limit", "empty_input", "llm_failed", "storage_failed"}),
     "speech": frozenset({"synthesis_failed", "quota_fallback", "storage_failed"}),

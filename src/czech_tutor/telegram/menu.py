@@ -35,7 +35,7 @@ _DESCRIPTIONS = {
         "Видалити навчальну історію з підтвердженням",
     ),
     "start": ("Начало работы и обновление меню", "Початок роботи й оновлення меню"),
-    "admin": ("Бета-панель", "Бета-панель"),
+    "admin": ("CRM", "CRM"),
 }
 
 
@@ -49,7 +49,7 @@ for _name, _description in {
     "voice": "Return to the latest voice message",
     "delete_history": "Delete learning history with confirmation",
     "start": "Get started and refresh the menu",
-    "admin": "Бета-панель",
+    "admin": "CRM",
 }.items():
     _DESCRIPTIONS[_name] += (_description,)
 
@@ -113,15 +113,9 @@ def profile_keyboard(mini_app_url: str, language: str) -> InlineKeyboardMarkup:
 def _chat_menu_button(
     mini_app_url: str | None,
     language: str,
-    *,
-    is_reviewer: bool = False,
 ) -> MenuButtonWebApp | MenuButtonCommands:
     if not mini_app_url:
         return MenuButtonCommands()
-    if is_reviewer:
-        return MenuButtonWebApp(
-            text="Бета-панель", web_app=WebAppInfo(url=mini_app_page(mini_app_url, "admin.html"))
-        )
     return MenuButtonWebApp(
         text=ui("profile", language), web_app=WebAppInfo(url=_profile_url(mini_app_url, language))
     )
@@ -159,9 +153,7 @@ async def set_command_menu(
             )
             await bot.set_chat_menu_button(
                 chat_id=user_id,
-                menu_button=_chat_menu_button(
-                    mini_app_url, language, is_reviewer=is_reviewer and pilot_enabled
-                ),
+                menu_button=_chat_menu_button(mini_app_url, language),
             )
         return True
     except Exception:

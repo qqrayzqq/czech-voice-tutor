@@ -9,7 +9,13 @@ from aiogram.types import Message, ReplyKeyboardRemove
 from czech_tutor.telegram.chat_actions import chat_action
 from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.menu import command_list, profile_keyboard, set_command_menu
-from czech_tutor.telegram.onboarding import LANGUAGES, LEVELS, choice_keyboard, telegram_language
+from czech_tutor.telegram.onboarding import (
+    LANGUAGES,
+    LEVELS,
+    bold_line,
+    choice_keyboard,
+    telegram_language,
+)
 from czech_tutor.telegram.reply_sender import NoticeActions, SpeechActions, send_tutor_reply
 from czech_tutor.telegram.request_guard import RequestGuardActions, RequestGuardMiddleware
 from czech_tutor.telegram.voice_handlers import (
@@ -29,6 +35,7 @@ from czech_tutor.tutor.errors import (
     LLMError,
     StorageError,
 )
+from czech_tutor.tutor.practice import next_step_instruction
 from czech_tutor.tutor.practice_outcome import PracticeStartOutcome, PracticeStatus
 from czech_tutor.tutor.profile_service import ChatPreferences
 from czech_tutor.tutor.schemas import ReplyToSend
@@ -55,6 +62,7 @@ def create_router(
     preferences: ChatPreferences | None = None,
     load_usage: Callable[[int], Awaitable[UsageSnapshot]] | None = None,
     observability_factory: SessionFactory | None = None,
+    voice_allowed: Callable[[int], Awaitable[bool]] | None = None,
 ) -> Router:
     router = Router(name="local_text_bot")
 
@@ -159,8 +167,20 @@ def create_router(
                 user.id, user.username, telegram_language(user.language_code), level,
             )
             await refresh_menu(message, locale)
+            with_voice = voice_actions is not None and (
+                voice_allowed is None or await voice_allowed(user.id)
+            )
+            hint = (
+                f"{ui('setup_voice', locale)} {ui('setup_hint', locale)}"
+                if with_voice else ui("setup_text_hint", locale)
+            )
+            question = "Ahoj! Jak se máš? Co jsi dnes dělal?"
+            text = (
+                f"{ui('setup_done', locale, level=level)}\n\n{hint}\n\n"
+                f"{question}\n{ui('setup_translation', locale)}"
+            )
             await message.answer(
-                ui("setup_done", locale, level=level) + "\n\n" + await welcome(user.id, locale),
+                text, entities=[bold_line(text, question)],
                 reply_markup=ReplyKeyboardRemove(), parse_mode=None,
             )
 
@@ -311,6 +331,13 @@ def create_router(
 
         if answer is None:
             return outcome("duplicate", retry_available=False)
+
+        if practice_context is not None and message.message_id < 0:
+            instruction = next_step_instruction(
+                message.text, answer.interface_language, answer.reply_cs
+            )
+            if instruction:
+                answer = answer.model_copy(update={"practice_instruction": instruction})
 
         await clear_obsolete_controls(message, message.from_user.id, voice_actions)
         try:

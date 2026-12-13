@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from czech_tutor.config import Settings
 from czech_tutor.persistence import voice_jobs as jobs
 from czech_tutor.persistence.models import Conversation, Message, VoiceJob
-from czech_tutor.persistence.users import get_user, upsert_user
+from czech_tutor.persistence.users import get_user
 from czech_tutor.telegram.access_handlers import PILOT_REVIEWER_ID, create_access_router
 from czech_tutor.telegram.general_feedback import claim_quota_feedback
 from czech_tutor.telegram.handlers import create_router
@@ -21,6 +21,7 @@ from czech_tutor.telegram.localization import ui
 from czech_tutor.telegram.onboarding import telegram_language
 from czech_tutor.telegram.pilot_admin_handlers import create_pilot_admin_router
 from czech_tutor.telegram.practice_handlers import create_practice_router
+from czech_tutor.telegram.privacy import PrivacyGate
 from czech_tutor.telegram.recap_offer import send_recap_offer
 from czech_tutor.telegram.recovery_handlers import create_recovery_router
 from czech_tutor.telegram.reminder_handlers import create_reminder_router
@@ -36,6 +37,7 @@ from czech_tutor.tutor.delivery_service import confirm_reply_delivery
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_notice import claim_notice, complete_notice
 from czech_tutor.tutor.memory_service import MemoryService
+from czech_tutor.tutor.permissions import PermissionRequired, PermissionService
 from czech_tutor.tutor.pilot_activity import track_quota_limit, track_reply_delivery
 from czech_tutor.tutor.practice_recap import RecapService
 from czech_tutor.tutor.profile_service import ChatPreferences
@@ -47,6 +49,7 @@ from czech_tutor.tutor.text_delivery import can_deliver_reply, claim_text_recove
 from czech_tutor.tutor.text_service import process_text_message
 from czech_tutor.tutor.usage_policy import UsageLimitError, UsagePolicy
 from czech_tutor.tutor.usage_service import UsageGuard
+from czech_tutor.tutor.voice_retry import VoiceRetry, retry_choices
 from czech_tutor.tutor.voice_schemas import VoiceInput, VoiceReply
 from czech_tutor.tutor.voice_service import (
     cancel_unused_voice_reservations,
@@ -103,19 +106,27 @@ def create_dispatcher(
         session_factory, allowed_user_ids=settings.allowed_user_ids,
         admin_user_ids=settings.admin_user_ids,
     ) if settings.pilot_enabled else None
+    permissions = PermissionService(session_factory,
+        enforced=settings.privacy_enforcement_enabled)
+
+    async def permitted_access(user_id: int) -> bool:
+        return (await access.is_allowed(user_id) if access is not None
+                else user_id in settings.allowed_user_ids) and await permissions.allowed(user_id)
+
     context_kwargs = {"context_memory": True} if settings.memory_enabled else {}
     if settings.memory_enabled and (usage_guard is None or access is None):
         raise ValueError("Conversation memory requires pilot access and budget accounting.")
     memory_service = MemoryService(
-        session_factory, client, settings.openai_api_key, usage_guard, access.is_allowed,
+        session_factory, client, settings.openai_api_key, usage_guard, permitted_access,
     ) if settings.memory_enabled else None
     recap_service = RecapService(
-        session_factory, client, settings.openai_api_key, usage_guard, access.is_allowed,
+        session_factory, client, settings.openai_api_key, usage_guard, permitted_access,
     ) if usage_guard is not None and access is not None else None
 
     async def reset_context(user_id: int, username: str | None, chat_id: int, message_id: int):
         result = await reset_conversation_context(
-            session_factory, user_id, username, chat_id, message_id
+            session_factory, user_id, username, chat_id, message_id,
+            only_existing=permissions.enforced,
         )
         if usage_guard is not None:
             await cancel_unused_voice_reservations(session_factory, user_id, **usage_kwargs)
@@ -130,6 +141,7 @@ def create_dispatcher(
         *,
         practice_context: PracticeContext | None = None,
     ) -> ReplyToSend | None:
+        await permissions.require(telegram_user_id)
         return await process_text_message(
             session_factory=session_factory,
             client=client,
@@ -145,8 +157,7 @@ def create_dispatcher(
         )
 
     async def recap_allowed(user_id: int) -> bool:
-        return (await access.is_allowed(user_id) if access is not None
-                else user_id in settings.allowed_user_ids)
+        return await permitted_access(user_id)
 
     async def may_deliver(user_id: int, reply_id: int) -> bool:
         return await recap_allowed(user_id) and await can_deliver_reply(
@@ -176,6 +187,10 @@ def create_dispatcher(
             mini_app_url=settings.mini_app_url,
         )
 
+    async def list_retries(user_id: int, **filters):
+        await permissions.require(user_id, voice=True)
+        return await retry_choices(session_factory, user_id, **filters)
+
     async def process_voice(
         telegram_user_id: int,
         username: str | None,
@@ -185,7 +200,9 @@ def create_dispatcher(
         audio_bytes: bytes,
         *,
         duration_seconds: int | None = None,
+        retry_of: VoiceRetry | None = None,
     ) -> VoiceInput | None:
+        await permissions.require(telegram_user_id, voice=True)
         return await process_voice_message(
             session_factory=session_factory,
             client=client,
@@ -197,6 +214,7 @@ def create_dispatcher(
             telegram_file_id=telegram_file_id,
             audio_bytes=audio_bytes,
             defer_cleanup=True,
+            **({"retry_of": retry_of} if retry_of else {}),
             **({'duration_seconds': duration_seconds, **usage_kwargs} if usage_guard else {}),
         )
 
@@ -206,6 +224,7 @@ def create_dispatcher(
         )
 
     async def advance_voice(user_id: int, state: VoiceInput) -> VoiceReply | None:
+        await permissions.require(user_id, voice=True)
         return await confirm_voice_input(
             session_factory,
             client,
@@ -270,9 +289,7 @@ def create_dispatcher(
         try:
             async with session_factory.begin() as session:
                 learner = await get_user(session, user_id)
-                if learner is None:
-                    learner = await upsert_user(session, user_id, None)
-                return learner.interface_language
+                return learner.interface_language if learner is not None else 'ru'
         except SQLAlchemyError:
             return "ru"
 
@@ -288,6 +305,7 @@ def create_dispatcher(
         revision: int,
         recover: bool,
     ) -> VoiceReply | None:
+        await permissions.require(telegram_user_id, voice=True)
         return await confirm_voice_input(
             session_factory=session_factory,
             client=client,
@@ -301,6 +319,7 @@ def create_dispatcher(
         )
 
     async def confirm_with_cleanup(user_id, job_id, revision, recover, on_accepted):
+        await permissions.require(user_id, voice=True)
         return await confirm_voice_input(
             session_factory,
             client,
@@ -330,6 +349,7 @@ def create_dispatcher(
         )
 
     async def load_voice(telegram_user_id: int, job_id: int | None) -> VoiceInput | None:
+        await permissions.require(telegram_user_id, voice=True)
         return await load_voice_input(
             session_factory=session_factory,
             client=client,
@@ -370,6 +390,8 @@ def create_dispatcher(
     if settings.soniox_api_key:
         voice_actions = VoiceActions(
             process=process_voice,
+            retries=list_retries,
+            before_download=lambda user_id: permissions.require(user_id, voice=True),
             load=load_voice,
             request_edit=edit_voice,
             submit_edit=submit_edit,
@@ -388,6 +410,7 @@ def create_dispatcher(
         )
 
     async def prepare_audio(user_id: int, reply_id: int):
+        await permissions.require(user_id)
         return await prepare_speech(
             session_factory,
             client,
@@ -399,6 +422,7 @@ def create_dispatcher(
         )
 
     async def prepare_audio_with_notice(user_id: int, reply_id: int, on_reserved):
+        await permissions.require(user_id)
         return await prepare_speech(
             session_factory,
             client,
@@ -443,6 +467,31 @@ def create_dispatcher(
     )
     preferences = ChatPreferences(session_factory)
     dispatcher = Dispatcher()
+    dispatcher['permission_service'] = permissions
+    async def voice_access(user_id: int) -> bool:
+        return bool(voice_actions) and (
+            await access.is_allowed(user_id) if access else user_id in settings.allowed_user_ids
+        )
+
+    privacy_gate = PrivacyGate(
+        permissions, settings.mini_app_url, read_language=preferences.language,
+        voice_access=voice_access, allowed_ids=None if access else settings.allowed_user_ids,
+    )
+    dispatcher.update.outer_middleware(privacy_gate)
+
+    @dispatcher.errors(ExceptionTypeFilter(PermissionRequired))
+    async def permission_changed(event: ErrorEvent) -> bool:
+        message = event.update.message
+        actor = message.from_user if message else None
+        if event.update.callback_query:
+            actor = event.update.callback_query.from_user
+            message = event.update.callback_query.message
+        if actor and message and message.chat.type == 'private' and message.chat.id == actor.id:
+            language = await preferences.language(actor.id, telegram_language(actor.language_code))
+            await privacy_gate.prompt(bot or message.bot, actor.id, language,
+                                      voice=bool(getattr(message, "voice", None)))
+        return True
+
     dispatcher['recap_service'] = recap_service
     dispatcher.include_router(create_pilot_admin_router(
         session_factory, admin_user_ids=settings.admin_user_ids,
@@ -547,6 +596,8 @@ def create_dispatcher(
             notice_actions=NoticeActions(prepare_notice, finish_notice, may_deliver),
             load_language=load_language,
             preferences=preferences,
+            **({"voice_allowed": lambda user_id: permissions.allowed(user_id, voice=True)}
+               if voice_actions and permissions.enforced else {}),
             load_usage=usage_guard.snapshot if usage_guard is not None else None,
             reset_context=reset_context,
             request_guard=RequestGuardActions(
