@@ -75,6 +75,10 @@ def _uncertain_words(
     return sorted(positions) if limit is None else sorted(positions)[:limit]
 
 
+class SubmissionRejected(ASRError):
+    """The service explicitly declined to create a job, so no poll is pending."""
+
+
 class TranscriptionPending(ASRError):
     """The remote job is still active after the local polling budget."""
 
@@ -94,13 +98,14 @@ async def upload_audio_file(
     filename: str = "voice.ogg",
 ) -> str:
     """Upload audio bytes to Soniox Files API and return the file_id."""
+    mime = "audio/wav" if filename == "voice.wav" else "audio/ogg"
     if not audio_bytes:
         raise ASRError("Cannot upload empty audio data.")
     try:
         response = await client.post(
             f"{SONIOX_API_URL}/files",
             headers={"Authorization": f"Bearer {api_key}"},
-            files={"file": (filename, audio_bytes, "audio/ogg")},
+            files={"file": (filename, audio_bytes, mime)},
             timeout=30.0,
         )
         response.raise_for_status()
@@ -136,6 +141,8 @@ async def create_transcription_job(
             json=payload,
             timeout=15.0,
         )
+        if response.status_code == 429:
+            raise SubmissionRejected("Transcription submission rate limited.")
         response.raise_for_status()
         return _IdResponse.model_validate(response.json()).id
     except (httpx.HTTPError, ValueError):
