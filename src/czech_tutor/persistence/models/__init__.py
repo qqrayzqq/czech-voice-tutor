@@ -20,6 +20,7 @@ from czech_tutor.persistence.models.correction import MessageCorrection
 from czech_tutor.persistence.models.engagement import LearnerReport, ProductEvent
 from czech_tutor.persistence.models.general_feedback import GeneralFeedback, GeneralFeedbackPrompt
 from czech_tutor.persistence.models.message import Message
+from czech_tutor.persistence.models.permission import PermissionEvent, PermissionState
 from czech_tutor.persistence.models.practice import (
     PracticeFinishRequest,
     PracticePreference,
@@ -44,6 +45,8 @@ from czech_tutor.persistence.models.user import User
 from czech_tutor.persistence.models.voice_job import VoiceEditInput, VoiceJob
 
 __all__ = [
+    "PermissionEvent",
+    "PermissionState",
     "BetaAdminAction",
     "BetaIncident",
     "BetaParticipantNote",
