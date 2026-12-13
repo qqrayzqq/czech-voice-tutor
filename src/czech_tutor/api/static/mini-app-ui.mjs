@@ -5,6 +5,7 @@ import { t, onLanguageChange } from './localization.mjs';
 import { parseReplyId } from './feedback-client.mjs';
 import { parseVoiceJobId } from './voice-client.mjs';
 import { readTheme, saveTheme } from './theme.mjs';
+import { rememberTelegramContext } from './privacy-telegram.mjs';
 
 export function initialFeedbackTab(search, feedback) {
   const tab = new URLSearchParams(search).get('tab');
@@ -57,6 +58,7 @@ export function initializeMiniApp() {
   initializeNavIndicator();
   initializeDisclosures();
   const telegram = window.Telegram?.WebApp;
+  rememberTelegramContext(telegram);
   const themeButton = document.getElementById('theme-toggle');
   const closeButton = document.getElementById('close-button');
   const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -64,6 +66,7 @@ export function initializeMiniApp() {
   function applyTheme() {
     const theme = manualTheme || telegram?.colorScheme || (systemTheme.matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = theme;
+    themeButton.querySelector?.('use')?.setAttribute('href', './assets/icons.svg#' + (theme === 'dark' ? 'sun' : 'moon'));
     themeButton.setAttribute('aria-label', t(theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'));
   }
   themeButton.addEventListener('click', () => {
