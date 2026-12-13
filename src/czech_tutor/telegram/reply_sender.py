@@ -217,6 +217,8 @@ async def send_tutor_reply(
                     message, user_id, answer, mini_app_url, notices, observability_factory,
                 )
             text = answer.reply_cs
+            if answer.practice_instruction:
+                text = answer.practice_instruction + "\n\n" + text
             if uncertainty_only:
                 text += "\n\n" + uncertainty_notice(answer.interface_language)
             if audio.reason is not None:
@@ -283,10 +285,13 @@ async def send_tutor_reply(
             if not await _may_deliver(notices, user_id, answer.reply_id):
                 return None
             main_send_started = True
+            caption = "\n\n".join(filter(None, (
+                answer.practice_instruction,
+                uncertainty_notice(answer.interface_language) if uncertainty_only else None,
+            )))
             sent = await message.answer_voice(
                 voice=audio.file_id or BufferedInputFile(audio.mp3, filename="reply.mp3"),
-                **({"caption": uncertainty_notice(answer.interface_language), "parse_mode": None}
-                   if uncertainty_only else {}),
+                **({"caption": caption, "parse_mode": None} if caption else {}),
                 reply_markup=build_feedback_keyboard(
                     mini_app_url,
                     answer.reply_id,

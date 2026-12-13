@@ -4,23 +4,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from czech_tutor.persistence.feedback_queries import (
     get_corrections_for_message,
     get_feedback_source,
+    get_practice_starter,
     get_reply_for_user,
     get_voice_feedback_evidence,
 )
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.errors import StorageError
+from czech_tutor.tutor.practice import next_step_instruction
 from czech_tutor.tutor.schemas import Correction, ReplyFeedback
 from czech_tutor.tutor.speech_uncertainty import SpeechUncertainty, describe_speech_uncertainty
 
 
 def translation_texts(feedback: ReplyFeedback) -> dict[str, str]:
     """Resolve source identifiers against the saved, owner-checked feedback."""
-    texts = {"reply": feedback.reply_cs, "note": feedback.note_ru}
+    # English explanations cannot be segmented by the UI's Latin-script filter.
+    # Without trusted Czech spans, exclude them both from discovery and translation.
+    texts = {"reply": feedback.reply_cs}
+    if feedback.feedback_language != "en":
+        texts["note"] = feedback.note_ru
     for index, correction in enumerate(feedback.corrections):
         prefix = f"correction.{index}."
         texts[prefix + "original"] = correction.original
         texts[prefix + "corrected"] = correction.corrected
-        texts[prefix + "explanation"] = correction.explanation_ru
+        if feedback.feedback_language != "en":
+            texts[prefix + "explanation"] = correction.explanation_ru
     return texts
 
 
@@ -47,6 +54,12 @@ async def load_reply_feedback(
             await get_corrections_for_message(session, source_message_id) if learner_source else []
         )
         user = await get_user(session, telegram_user_id)
+        locale = (user.interface_language or "ru") if user else "ru"
+        instruction = None
+        if not learner_source:
+            starter = await get_practice_starter(session, reply_id, telegram_user_id)
+            instruction = (next_step_instruction(starter, locale, reply.text)
+                           if isinstance(starter, str) else None)
         uncertainty = None
         if learner_source and source[1]:
             evidence = await get_voice_feedback_evidence(session, reply_id, telegram_user_id)
@@ -81,5 +94,6 @@ async def load_reply_feedback(
         advice_count=sum(c.kind == "advice" for c in corrections) if status == "evaluated" else 0,
         feedback_status=status,
         feedback_language=reply.feedback_language or "ru",
-        interface_language=(user.interface_language or "ru") if user else "ru",
+        interface_language=locale,
+        practice_instruction=instruction,
     )

@@ -51,6 +51,25 @@ async def get_reply_for_user(
     return result.scalar_one_or_none()
 
 
+async def get_practice_starter(
+    session: AsyncSession, reply_id: int, telegram_user_id: int,
+) -> str | None:
+    source = aliased(Message)
+    result = await session.execute(
+        select(source.text)
+        .select_from(Message)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .join(source, source.id == Message.reply_to_message_id)
+        .where(
+            Message.id == reply_id, Message.role == "assistant",
+            Conversation.telegram_user_id == telegram_user_id,
+            source.role == "user", source.conversation_id == Message.conversation_id,
+            source.telegram_message_id < 0,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def get_corrections_for_message(
     session: AsyncSession,
     source_message_id: int,

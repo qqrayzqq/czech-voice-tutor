@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from czech_tutor.integrations.speech import SPEECH_MODEL, synthesize_speech, validate_spoken_text
 from czech_tutor.persistence import reply_audio as audio
 from czech_tutor.tutor.errors import StorageError, TTSError
+from czech_tutor.tutor.practice import SPOKEN_NEXT_STEP, is_next_step_starter, is_repair_draft
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
 
@@ -50,9 +51,14 @@ async def prepare_speech(
             owned = await audio.get_owned_reply(session, user_id, reply_id)
             if owned is None:
                 raise TTSError("Reply not found.")
-            text, mode = owned
+            text, mode, starter = owned
             if mode == "text":
                 return TextReply()
+            if starter and is_next_step_starter(starter):
+                cue = "Ve větě je chyba. Zkus ji opravit." if is_repair_draft(
+                    starter, text
+                ) else SPOKEN_NEXT_STEP
+                text = f"{cue}\n\n{text}"
             validate_spoken_text(text)
             reserved = await audio.reserve_audio(session, reply_id, SPEECH_MODEL, voice)
         if reserved:
