@@ -702,65 +702,6 @@ label,.br-field-label {
   width:220px;
   max-width:100%;
 }
-.br-choice-trigger {
-  min-height:44px;
-  width:100%;
-  padding:10px 12px;
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:16px;
-  border:1px solid var(--br-line);
-  border-radius:9px;
-  background:var(--br-paper);
-  font-size:13px;
-  text-align:left;
-}
-.br-choice-trigger svg {
-  width:16px;
-  height:16px;
-  transform:rotate(90deg);
-}
-.br-choice-trigger[aria-expanded=true] {
-  border-color:var(--br-green);
-}
-.br-choice-list {
-  position:absolute;
-  z-index:20;
-  top:calc(100% + 6px);
-  left:0;
-  right:0;
-  min-width:180px;
-  padding:5px;
-  overflow-y:auto;
-  overscroll-behavior:contain;
-  border:1px solid var(--br-line);
-  border-radius:11px;
-  background:var(--br-paper);
-  box-shadow:0 12px 28px #00000018;
-}
-.br-choice.opens-up .br-choice-list {
-  top:auto;
-  bottom:calc(100% - 17px);
-}
-.br-choice-list button {
-  display:block;
-  width:100%;
-  min-height:44px;
-  padding:10px 12px;
-  text-align:left;
-  border:0;
-  background:none;
-  border-radius:7px;
-  font-size:13px;
-}
-.br-choice-list button[aria-selected=true] {
-  font-weight:600;
-  color:var(--br-green);
-}
-.br-choice-list button.is-active {
-  background:var(--br-soft);
-}
 .br-check {
   display:flex;
   align-items:flex-start;
@@ -1114,4 +1055,16 @@ label,.br-field-label {
     animation:none!important;
     scroll-behavior:auto!important;
   }
+}
+
+/* Keep mobile controls inside the panel and leave room around open choices. */
+@media (max-width: 600px) {
+  .br-toolbar { gap: 14px; align-items: stretch; }
+  .br-toolbar > *, .br-choice, .br-box { min-width: 0; }
+  .br-toolbar .custom-choice, .br-toolbar .br-choice { width: 100%; }
+  .br-toolbar [role="combobox"] { min-height: 48px; }
+  .br-toolbar .choice-options { max-height: min(320px, 45dvh); overflow-y: auto; overscroll-behavior: contain; }
+  .br-top { row-gap: 16px; }
+  .br-detail-grid { gap: 16px; }
+  .br-box + .br-box { margin-top: 16px; }
 }

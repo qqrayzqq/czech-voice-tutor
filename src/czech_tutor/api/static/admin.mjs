@@ -277,6 +277,12 @@ export function startAdmin({documentImpl=document,windowImpl=window,api={loadDas
     if(target.id==='br-issue-note'){const row=reportById(s,s.issue);if(row){const draft=reportDraft(s,row);draft.edit(JSON.stringify({...JSON.parse(draft.text),note:target.value}));}}
   });
   view.addEventListener('change',event=>{if(event.target.id==='br-include-comment')s.diagnosticComment=event.target.checked;if(event.target.id==='br-summary-comments')s.summaryComments=event.target.checked;});
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!event.defaultPrevented&&s.confirm) {
+      event.preventDefault();
+      view.querySelector('[data-do="cancel-access"]')?.click();
+    }
+  });
   root.addEventListener('click',event=>{
     const b=event.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;
     if(b.id==='br-refresh'){refreshData();return;}

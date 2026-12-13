@@ -31,7 +31,7 @@ export function createDiagnostic(kind, selectedId, data, includeComment=false) {
 }
 export function choiceMarkup(id,label,options,value,disabled=false) {
   const selected=options.find(option=>option.value===String(value));
-  return `<div class="br-choice" id="${escapeHTML(id)}"><span id="${escapeHTML(id)}-label" class="br-field-label">${escapeHTML(label)}</span><button type="button" class="br-choice-trigger" data-choice-trigger role="combobox" aria-labelledby="${escapeHTML(id)}-label ${escapeHTML(id)}-value" aria-controls="${escapeHTML(id)}-list" aria-expanded="false" aria-haspopup="listbox" ${disabled?'disabled':''}><span id="${escapeHTML(id)}-value" data-choice-value>${escapeHTML(selected?.label||'Выберите')}</span><svg aria-hidden="true"><use href="./assets/icons.svg#chevron-right"/></svg></button><div class="br-choice-list" role="listbox" id="${escapeHTML(id)}-list" aria-labelledby="${escapeHTML(id)}-label" hidden></div></div>`;
+  return `<div class="br-choice custom-choice" id="${escapeHTML(id)}"><span id="${escapeHTML(id)}-label" class="br-field-label">${escapeHTML(label)}</span><button type="button" class="br-choice-trigger" id="${escapeHTML(id)}-trigger" data-choice-trigger role="combobox" aria-labelledby="${escapeHTML(id)}-label" aria-controls="${escapeHTML(id)}-list" aria-expanded="false" aria-haspopup="listbox" ${disabled?'disabled':''}><span id="${escapeHTML(id)}-value" data-choice-value>${escapeHTML(selected?.label||'Выберите')}</span><span class="choice-chevron" aria-hidden="true"></span></button><div class="br-choice-list choice-options" role="listbox" id="${escapeHTML(id)}-list" aria-labelledby="${escapeHTML(id)}-label" hidden></div></div>`;
 }
 export function mountChoice(root, options, value, onChange) { return initializeChoice(root,{options,value:String(value),onChange}); }
 
@@ -47,6 +47,8 @@ const INCIDENT_CODE_LABELS = Object.freeze({
   'voice.download_failed':'Не удалось загрузить голосовое',
   'voice.empty_audio':'В голосовом нет аудиоданных',
   'voice.no_speech':'В голосовом не удалось распознать речь',
+  'voice.asr_rejected':'Сервис не принял запись на распознавание',
+  'voice.context_limit':'История и голосовое не поместились в запрос',
   'voice.asr_failed':'Не удалось распознать голосовое',
   'voice.active_job':'Предыдущее голосовое ещё обрабатывается',
   'voice.processing_failed':'Не удалось завершить обработку голосового',
