@@ -1,4 +1,4 @@
-"""Private SQLite database for the desktop pilot, separate from the Alembic chain."""
+"""Learning transactions for the local SQLite pilot and PostgreSQL production."""
 
 import sqlite3
 from contextlib import contextmanager
@@ -102,6 +102,12 @@ _TABLES = (
 
 @contextmanager
 def transaction(path: Path, *, write: bool = True):
+    from czech_tutor.learning.pg_storage import PostgresStore
+
+    if isinstance(path, PostgresStore):
+        with path.transaction(write=write) as db:
+            yield db
+        return
     db = sqlite3.connect(path, timeout=5, isolation_level=None)
     db.row_factory = sqlite3.Row
     try:
