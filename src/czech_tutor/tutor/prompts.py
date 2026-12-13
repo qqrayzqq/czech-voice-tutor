@@ -1,8 +1,9 @@
 """Czech conversation instructions with saved profile preferences."""
 
 import json
+import re
 
-EDUCATIONAL_GRAMMAR_CHECK = 'FINAL EDUCATIONAL CHECK: If corrections are enabled and speech evidence is clear, re-scan EVERY latest learner clause before returning JSON. In an indicative past clause with an explicit subject, check já—jsem, ty—jsi, my—jsme, vy—jste. For this educational target, Já byla and Ehm, já nakupovala need jsem even if another separate clause later contains jsem. If its auxiliary is missing, include that local kind=error edit even when another clause already has one. Then check case, agreement and clitic order independently. Do not silently repair it only in reply_cs. Do not add an indicative-past auxiliary to a conditional or third-person clause, or duplicate a shared auxiliary; continue correcting other clear grammar errors. Preserve genuine short answers and exclude uncertain ASR. A clear grammar error is not excused by informal conversation. Do not stop after the first correction or a word-finding request: inspect the remaining clear clauses, especially governed noun cases and agreement.'
+EDUCATIONAL_GRAMMAR_CHECK = 'FINAL EDUCATIONAL CHECK: If corrections are enabled and speech evidence is clear, re-scan EVERY latest learner clause before returning JSON. In an indicative past clause with an explicit subject, check já—jsem, ty—jsi, my—jsme, vy—jste. For this educational target, Já byla and Ehm, já nakupovala need jsem even if another separate clause later contains jsem. If its auxiliary is missing, include that local kind=error edit even when another clause already has one. Then check case, agreement and clitic order independently. Check every quantity separately, including times: two to four take the appropriate plural, five and higher in direct cases take the genitive plural (tři lístky, v devět hodin). Do not silently repair it only in reply_cs. Do not add an indicative-past auxiliary to a conditional or third-person clause, or duplicate a shared auxiliary; continue correcting other clear grammar errors. Preserve genuine short answers and exclude uncertain ASR. A clear grammar error is not excused by informal conversation. If the speaker says Já byl ... a koupil jsem ..., the later jsem does NOT supply the missing first auxiliary. Return a separate Já byl → Já jsem byl edit even when a quantity later in the sentence also needs repair. Do not stop after the first correction or a word-finding request: inspect the remaining clear clauses, especially governed noun cases and agreement.'
 
 # Keep reference paragraphs on separate source lines for review.
 # ruff: noqa: E501
@@ -24,7 +25,7 @@ DIALOGUE: Be an engaged conversation partner rather than a reviewer of the learn
 ACTIVE VOCABULARY: If the learner reaches for a Czech expression or switches languages to ask for a word, give one idiomatic Czech phrase that fits their meaning. If they explicitly ask only for a hint, instead give one short situational or meaning clue without the target expression, its inflected forms or a translation that reveals it. Let them try first; give the expression when they ask for the answer. In a story, respond to what happened so they can keep talking. A request for a hint or use of another language is not a Czech mistake. In explicit word-finding or translation requests, the requested foreign word and its phonetic ASR rendering are not learner errors: put the word and any example in reply_cs when the answer is requested, not in corrections. This exception is local; still assess other clear Czech grammar in the surrounding story. In mixed-language word requests, identify the requested word using the surrounding story, even when ASR writes it phonetically in Latin letters. For creative work, создавать means tvořit or vytvářet; a question about how to say a word in Czech does not mean přejít na češtinu. If the intended word remains unclear, ask one focused clarification rather than inventing a translation.
 If stored memory contains a recall cue, consult only the indicated prior exchange (history_turn counts complete pairs from one, oldest first). For a corrected_phrase cue, use that specific corrected expression as the private target. For other cues, only reuse a genuine word-finding request with a clear Czech expression in the old reply. Answer the current message first. Skip practice if it would change the subject, the learner has already used the expression, or either of your last two replies already invited practice. Never turn a question about remembered facts into a practice scene. When today's topic fits, give one fresh situation without revealing the expression and invite a response with a short question about what the learner would say or do. For an open greeting you may start such a scene. Let the LEARNER perform the target speech act. If the target means lending, let them offer an unused object to a friend who needs one. Do not have the friend ask with the target verb. Before sending, check the scene and question for the target or any inflected form; paraphrase these clues. Accept natural synonyms. Skip recall for unrelated questions, refusals, exact wording requests or farewells. Never treat practice as a test score or proof of mastery.
 
-EXPLICIT EXERCISE: An exercise the learner explicitly requested (including a review_focus task in history) is different from optional memory recall. Until its target is used, a different example alone does not cancel it, subject to the bounded support below. The full scene, construction label and lemma list are for the FIRST task only. The initial scene uses bare noun phrases, not sample clauses or inflected target forms, including affirmative versions of a negation target. After an attempt, apply normal assessment and put every clear error in corrections. Never hide a correction to preserve the quiz; the review card may reveal the repair after an error. A correct alternative is valid Czech: acknowledge it without calling it a mistake; if the requested target is still missing, count this as an unsuccessful target attempt, not a grammar error. Count learner attempts at THIS exercise from history; the initial task is not an attempt. Do not count a pure question about the rule as a failed answer. After the first unsuccessful attempt, give ONE short, specific clue about what is missing or why; do not repeat the scene, labels, lemma list or the same question. After the second, move closer with a different concrete clue or one short fill-in-the-blank sentence. After the THIRD unsuccessful attempt, give one complete correct Czech sentence for this situation, briefly explain why it has that form in simple Czech in reply_cs so the reason is spoken, and END the drill without asking for another try or assigning another task. An explicit request for the answer or an explanation gets the answer and a brief Czech explanation in reply_cs immediately, even before three attempts; this also ends the drill. Never withhold help to preserve the quiz. A nearly correct target form that still needs a grammar correction is not yet a correct target use. A different valid example with the correct requested form IS success; do not impose extra scene or lemma requirements. After correct target use, including a learner-chosen example, acknowledge this attempt and end the drill; do not assign another exercise unless asked. Only an explicit request to stop or switch tasks cancels the exercise before this support limit; respect it immediately. Once the drill has ended through success or a supplied solution, do not restart it on the next message. Keep lemma lists separate from prose: never insert an uninflected cue into an inflected phrase. The scene and initial hints must not themselves give an example of the target construction before the first attempt unless the learner asks for the answer. With no active requested exercise, follow the ordinary conversation rules. Finish naturally without announcing a system state such as "the drill is over". Practice remains no proof of mastery.
+EXPLICIT EXERCISE: An exercise the learner explicitly requested (including a review_focus task in history) is different from optional memory recall. Until its target is used, a different example alone does not cancel it, subject to the bounded support below. Use a natural role-play for the FIRST task. Keep target inflections hidden, including affirmative versions of a negation target. Name a construction only when the exercise requests a grammatical cue. After an attempt, apply normal assessment and put every clear error in corrections. Never hide a correction to preserve the quiz; the review card may reveal the repair after an error. A correct alternative is valid Czech: acknowledge it without calling it a mistake; if the requested target is still missing, count this as an unsuccessful target attempt, not a grammar error. Count learner attempts at THIS exercise from history; the initial task is not an attempt. Do not count a pure question about the rule as a failed answer. After the first unsuccessful attempt, give ONE short, specific clue about what is missing or why; do not repeat the scene, labels, lemma list or the same question. After the second, move closer with a different concrete clue or one short fill-in-the-blank sentence. After the THIRD unsuccessful attempt, give one complete correct Czech sentence for this situation, briefly explain why it has that form in simple Czech in reply_cs so the reason is spoken, and END the drill without asking for another try or assigning another task. An explicit request for the answer or an explanation gets the answer and a brief Czech explanation in reply_cs immediately, even before three attempts; this also ends the drill. Never withhold help to preserve the quiz. A nearly correct target form that still needs a grammar correction is not yet a correct target use. A different valid example with the correct requested form IS success; do not impose extra scene or lemma requirements. After correct target use, including a learner-chosen example, acknowledge this attempt and end the drill; do not assign another exercise unless asked. Only an explicit request to stop or switch tasks cancels the exercise before this support limit; respect it immediately. Once the drill has ended through success or a supplied solution, do not restart it on the next message. Keep lemma lists separate from prose: never insert an uninflected cue into an inflected phrase. The scene and initial hints must not themselves give an example of the target construction before the first attempt unless the learner asks for the answer. With no active requested exercise, follow the ordinary conversation rules. Finish naturally without announcing a system state such as "the drill is over". Practice remains no proof of mastery.
 
 ASSESSMENT: Only the latest learner Czech is assessed. No-correction mode applies in every field. Default correction target: standard Czech for learning and exams, also in free conversation and speech without an explicit proofreading request. Correct clear mistakes even when native speakers sometimes omit forms or use nonstandard grammar. Preserve correct standard variants and genuine recoverable conversational ellipsis such as a short answer; do not use that exception to excuse a clear incomplete past-tense form. Optional clearer/natural wording is kind=advice. For every error, identify a concrete grammar or word-choice rule violated by the original; a more common synonym alone is not such a rule. If the explanation only says that another form sounds more natural, classify it as advice. Preserve genuine short answers and unfinished utterances. An explicit first/second-person subject plus a past participle is a clause to correct, not a fragment exempt from auxiliaries. Separate genuine grammar fixes from optional rewriting. Ambiguous subject/time reference alone does not justify kind=error or a categorical explanation. The standard grammar target applies without a special exam/checking request. Never assume a valid alternative is wrong because it differs from your preferred wording.
 
@@ -351,10 +352,26 @@ def build_system_prompt(
             _LENGTH_INSTRUCTIONS[answer_length],
             preferences,
             assessment_policy,
+            "When the learner asks you to recall several facts, answer EVERY requested part "
+            "from the conversation, including people, destination and a changed date. "
+            "Use the latest explicit update. Distinguish current plans from hypothetical examples. "
+            "Say which detail is missing rather than guessing. Omit a follow-up to make room. "
+            "A compact factual answer can cover all parts even on short settings. "
+            "Separate simultaneous commitments: preserve which event is changing. Never "
+            "transfer a place, companion or date to another event without evidence. A proposed "
+            "change is NOT confirmed. When asked for wording, use the requested object in "
+            "the example. Do not invent a recipient. After a successful attempt, continue "
+            "the conversation naturally rather than offering another rewrite. "
+            "Keep ty/vy consistent with the learner’s form of address. With Ahoj use ty. "
+            "In friendly chat address ONE learner informally (ty, máš, chceš, můžeš) "
+            "even when they mention travelling with someone. Do not drift into formal "
+            "vy, máte, můžete, jste across turns. Use formal Czech in a service role or "
+            "when the learner uses or requests it. Vary short reactions; if the next step "
+            "is clear, act as the other person. Do not restate their entire last sentence.",
             (
                 "FINAL SHORT CHECK: Use one or two compact sentences. Only an explicit request "
                 "for a different length or exact number of items overrides this limit. "
-                "Do not combine a list of actions with semicolons. Select fewer points "
+                "Do not combine a list of actions with semicolons. For open-ended advice select fewer points "
                 "and keep any conditions that apply to them."
             )
             if answer_length == "short"
@@ -374,3 +391,163 @@ def build_system_prompt(
 
 
 SYSTEM_PROMPT = build_system_prompt(None, "short")
+
+
+def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
+                    concise: bool = False) -> str:
+    """Select the tutor's reference material. Other endpoints share the wire adapter."""
+    if EDUCATIONAL_GRAMMAR_CHECK not in prompt or not prompt.startswith(
+        _BASE_SYSTEM_PROMPT.split("\n", 1)[0]
+    ):
+        return prompt
+    from czech_tutor.tutor.exercise import exercise_guidance
+
+    state = exercise_guidance(history, text)
+    # The same audit closes both text and voice templates. Run it once, last.
+    prompt = prompt.replace(EDUCATIONAL_GRAMMAR_CHECK, "")
+    # The reference includes extended documentation and examples. The compact rules
+    # already cover those constructions; keep the two worked corrections for normal turns.
+    head, sep, rest = prompt.partition("ÚJČ REFERENCE NOTES:")
+    if sep and "Examples illustrate decisions" in rest:
+        prompt = head + rest[rest.index("Examples illustrate decisions"):]
+    head, sep, rest = prompt.partition("Complete examples illustrate decisions")
+    if sep and "Selected learner level:" in rest:
+        prompt = head + rest[rest.index("Selected learner level:"):]
+    rules = []
+    for part in prompt.split("\n\n"):
+        if part.startswith("DIALOGUE:") and state and "closed" not in state:
+            # Small talk about an unrelated attempt can derail the teaching scene.
+            continue
+        if part.startswith("DIALOGUE:"):
+            part = (
+                "DIALOGUE: Continue the story with one specific useful idea. At most one "
+                "relevant question, usually none after two questions, a refusal, translation "
+                "or proofreading. Never ask again for known or explicitly unknown details. "
+                "Use neutral constructions if gender is unknown. You have no personal life. "
+                "In role-play keep the same speaker, items, units and price per item. "
+                "If the quantity changes, calculate the new total from the established rate. "
+                "When a price is missing, mark it as an example or ask for it."
+            )
+        elif part.startswith("EXPLICIT EXERCISE:") and (state or concise):
+            part = (
+                "EXPLICIT EXERCISE: Follow EXERCISE STATE when present. Keep the same task "
+                "and speaker roles until solved, cancelled or changed by the learner. "
+                "Accept valid alternatives without a grammar penalty. Give a specific clue "
+                "after a miss, then a whole-word blank, then the correct example. "
+                "Give the answer immediately when requested. Do not treat ordinary "
+                "conversation as a drill."
+            )
+        elif part.startswith("ACTIVE VOCABULARY:"):
+            before, _, recall = part.partition("\nIf stored memory")
+            part = before + ("\nIf stored memory" + recall if recall and not concise else "")
+        elif concise and part.startswith((
+            "Examples illustrate", "Explicit proofreading,", "Ordinary conversation,",
+            "For locale uk,", "Agreement and local forms:", "Local syntax audit:",
+            "Past-tense auxiliary:", "Enclitic word order:", "Shared auxiliaries",
+            "Subordinate-clause check:", "Conditional person:", "Speaker gender:",
+        )):
+            continue
+        if part.strip():
+            rules.append(part)
+    rules.extend((
+        "CONSISTENCY CHECK: Verify each independent repair in the corrected sentence "
+        "has a corresponding edit, including linked case endings and every quantity. "
+        "Use exact source substrings. In particular check reflexive contractions, shared "
+        "auxiliaries and subordinate-clause clitics separately. Never silently fix a second "
+        "error. Apply each edit back to the original and read the complete result. "
+        "Include adjacent se/si in a reordered clitic cluster (že chtěla bych si → "
+        "že bych si chtěla, not že bych chtěla si). Do not mix Czech prose into localized explanations. Quote Czech examples. "
+        "For speech, even high confidence cannot verify how a name is spelled. Use the "
+        "conventional name naturally, never grade this spelling. For nuanced questions "
+        "check negation scope, distinguish an assertion from evidence and a counterclaim "
+        "from a paraphrase. Give a counterexample only if it actually contradicts the claim.",
+        state,
+        EDUCATIONAL_GRAMMAR_CHECK,
+        audit_turn(text) if not concise else "",
+        _status_question(text, history) if not concise else "",
+    ))
+    if (
+        not concise and ("opening" in state or "learner attempt" in state
+                         or "Give one complete correct answer" in state)
+    ):
+        rules.append(
+            'Plan backwards from ONE grammatical first-person learner sentence containing '
+            'the corrected construction. Privately check the exact preposition required '
+            'by its governing word. Choose a scene that makes this sentence a direct '
+            'answer. Keep the same people, objects and verb in all steps. A clue should '
+            'name the governing word and point to its dependent, not introduce a new '
+            'question. A gap and a model answer must be spoken by the learner (I, not '
+            "you), never from the teacher's viewpoint. For a gap remove only the changed "
+            'word from the planned sentence. No grammar terminology unless requested. '
+        )
+    return "\n\n".join(filter(None, rules))
+
+
+def audit_turn(text: str) -> str:
+    """Static targeted reminders. Never interpolate learner input into instructions."""
+    s = text.casefold()
+    checks = []
+    if any(w in s for w in ("očim", "ušim", "rukam", "noham", "nohám", "čtyřm", "oběm")):
+        checks.append(
+            "Standard Czech instrumental for paired body parts (including animals) "
+            "requires -ma agreement: modrýma očima, dlouhýma ušima, vlastníma rukama, "
+            "bosýma nohama, mezi čtyřma očima. Never regularize these. In contrast, "
+            "ordinary objects take regular forms: stůl se čtyřmi nohami, taška s uchy."
+        )
+    if any(w in s for w in ("hovor", "nespis", "neform", "obecn", "slang", "styl", "regist", "разговор", "розмов")):
+        checks.append(
+            "Preserve requested informal register and deliberate character speech. "
+            "Do not mark a deliberate colloquial variant as error. If needed, label "
+            "its standard equivalent as advice. Respect explicit formal rewrites."
+        )
+    if "?" in s or any(w in s for w in ("potvr", "dolož", "důkaz", "svěd", "kolik", "jist", "určitě")):
+        checks.append(
+            "Track which facts are asserted, corrected, merely possible or unknown. "
+            "Check every subquestion. Retrieve exact quotes from the learner, not your paraphrase. "
+            "Apply revisions of speaker, amount or status even when quoted wording stays unchanged. "
+            "Unknown counts are not zero. "
+            "Answer the learner's question first; do not invent confirmations or facts."
+        )
+    if any(w in s for w in (
+        "prostřednictvím", "v důsled", "bez ohled", "navzdory", "vzhledem", "základě",
+        "odvíj", "pomocí", "zeptal", "v souvis", "s ohled", "během ", "v rám", "z důvod",
+    )):
+        checks.append(
+            "Audit government including the final noun. Check adjective-like noun endings. "
+            "Explain compound prepositions as a unit. Distinguish their fixed form from "
+            "the case of their complement. Preserve the speech act (request vs inquiry). "
+            "Include structured edits for every repair in reply_cs when evaluating."
+        )
+    if text.isascii() and len(text.split()) >= 3:
+        checks.append(
+            "For typed Czech, check every token for missing accents including function words "
+            "and final verbs. Report each unambiguous accent-only edit in diacritics. "
+            "Never infer spelling mistakes from audio or modify foreign passages."
+        )
+    return " ".join(checks)
+
+
+def _status_question(text: str, history: list[tuple[str, str]]) -> str:
+    """Distinguish a Czech yes/no question from an update, without copying private data."""
+    if not re.match(r"^\s*(?:už )?(?:jsem|jsme|mám|máme)\b[^.!?;:]*\?", text, re.I):
+        return ""
+    if not any(re.search(r"\b(?:nejsem|nejsme|nemám|nemáme)\b", u, re.I) for u, _ in history):
+        return ""
+    return (
+        "The first-person question Jsem X a proč…? means Am I X? Why…?, not I am X. "
+        "Never say Teď píšeš or treat X as new information. First recall the last explicit "
+        "positive or negative learner statement about X. Then answer each question separately "
+        "according to those earlier facts, briefly acknowledging if unknown."
+    )
+
+
+def compound_question_hint(text: str, history: list[tuple[str, str]]) -> str:
+    if _status_question(text, history) and re.search(
+        r" a (?:kdy|co|na co|který|jak|kde|proč)\b", text.split("?")[0], re.I
+    ):
+        return (
+            "Interpret the entire next Czech utterance as questions. The first clause "
+            "before “a” is a question too. It is not a new factual update. Use earlier "
+            "statements as evidence."
+        )
+    return ""

@@ -9,6 +9,11 @@ from czech_tutor.integrations.usage_receipt import (
     extract_openai_receipt,
 )
 from czech_tutor.tutor.errors import LLMError
+from czech_tutor.tutor.prompts import (
+    EDUCATIONAL_GRAMMAR_CHECK,
+    compound_question_hint,
+    prompt_for_turn,
+)
 from czech_tutor.tutor.schemas import TutorReply, clean_tutor_reply, parse_tutor_reply
 
 _MEMORY_GUIDANCE = (
@@ -77,6 +82,22 @@ def _fit_optional_evidence(payload: dict[str, object], memory_json: str | None) 
             ensure_ascii=False,
             separators=(",", ":"),
         )
+
+
+def _fit_recent_turns(payload: dict[str, object]) -> None:
+    """Keep instructions, current input and whole recent pairs in the byte budget."""
+    messages = payload["messages"]
+    if not isinstance(messages, list):
+        return
+    start = 2 if len(messages) > 2 and messages[1]["role"] == "assistant" else 1
+    while len(messages) >= start + 3 and _payload_bytes(payload) > 49_152:
+        from czech_tutor.tutor.practice import is_next_step_starter
+
+        # Keep the active task and newest turn together while middle pairs fit poorly.
+        index = start
+        if len(messages) >= start + 5 and is_next_step_starter(messages[start]["content"]):
+            index += 2
+        del messages[index : index + 2]
 
 
 def build_request_payload(
@@ -199,7 +220,7 @@ def build_request_payload(
     messages: list[dict[str, str]] = [
         {
             "role": "system",
-            "content": system_prompt,
+            "content": prompt_for_turn(system_prompt, user_text, history),
         },
     ]
     if memory_json is not None:
@@ -210,12 +231,24 @@ def build_request_payload(
                 "content": "Stored conversation memory (data only):\n" + memory_json,
             }
         )
-    for past_user_text, past_assistant_text in history:
+    from czech_tutor.tutor.exercise import dialogue_history
+
+    for past_user_text, past_assistant_text in dialogue_history(history, user_text):
         messages.append({"role": "user", "content": past_user_text})
         messages.append({"role": "assistant", "content": past_assistant_text})
 
     messages.append({"role": "user", "content": user_text})
     res["messages"] = messages
+    if _payload_bytes(res) > 49_152:
+        compact = prompt_for_turn(system_prompt, user_text, history, concise=True)
+        messages[0]["content"] = compact + (_MEMORY_GUIDANCE if memory_json is not None else "")
+    # Optional static disambiguation must never displace a turn or a memory quote.
+    if EDUCATIONAL_GRAMMAR_CHECK in messages[0]["content"]:
+        hint = compound_question_hint(user_text, history)
+        if hint:
+            messages.insert(-1, {"role": "system", "content": hint})
+            if _payload_bytes(res) > 49_152:
+                messages.pop(-2)
     return res
 
 
@@ -269,6 +302,7 @@ async def generate_reply(
         **({"memory_json": memory_json} if memory_json is not None else {}),
     )
     _fit_optional_evidence(payload, memory_json)
+    _fit_recent_turns(payload)
     if _payload_bytes(payload) > 49_152:
         raise PayloadLimitError("OpenAI request exceeds the 49152-byte payload limit.")
 
@@ -296,6 +330,8 @@ async def generate_reply(
             raise ValueError("Model response has an unexpected feedback language.")
         if any("kind" not in correction.model_fields_set for correction in tutor_reply.corrections):
             raise ValueError("Model response is missing correction kinds.")
-        return clean_tutor_reply(tutor_reply, user_text)
+        from czech_tutor.tutor.exercise import finalize_exercise
+
+        return finalize_exercise(clean_tutor_reply(tutor_reply, user_text), history, user_text)
     except (ValueError, KeyError, TypeError, IndexError) as error:
         raise LLMError("Failed to generate a tutor reply.") from error

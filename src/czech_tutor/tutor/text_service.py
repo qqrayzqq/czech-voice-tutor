@@ -21,6 +21,7 @@ from czech_tutor.persistence.voice_jobs import abandon_clarification_draft, find
 from czech_tutor.tutor.context import PracticeContext, trim_history
 from czech_tutor.tutor.conversation_context import load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StalePracticeError, StorageError
+from czech_tutor.tutor.exercise import historical_input, prepare_exercise_input
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
@@ -127,7 +128,13 @@ async def process_text_message(
                     latest_reply_id = context.latest_reply_id
                 else:
                     turns = await get_recent_turns(session, conversation.id, message_id)
-                    history_texts = [(user.text, assistant.text) for user, assistant in turns]
+                    history_texts = [
+                        (
+                            historical_input(user.text, getattr(user, "telegram_message_id", None)),
+                            assistant.text,
+                        )
+                        for user, assistant in turns
+                    ]
                     latest_reply_id = turns[-1][1].id if turns else 0
                 replacement_target_id = (
                     clarification[0]
@@ -169,7 +176,8 @@ async def process_text_message(
         result = await generate_metered_reply(
             generate_reply, usage_guard, telegram_user_id,
             f"llm:text:{telegram_chat_id}:{telegram_message_id}",
-            client, api_key, text, system_prompt, history, feedback_language=interface_language,
+            client, api_key, prepare_exercise_input(text, trusted=practice_context is not None),
+            system_prompt, history, feedback_language=interface_language,
             **({"memory_json": memory_json} if memory_json is not None else {}),
         )
     except (LLMError, UsageLimitError, StorageError, SQLAlchemyError, asyncio.CancelledError):

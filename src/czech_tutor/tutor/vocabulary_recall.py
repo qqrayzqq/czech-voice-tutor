@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from czech_tutor.persistence.history import get_recent_turns
 from czech_tutor.persistence.models import Message, MessageCorrection
-from czech_tutor.tutor.schemas import DIACRITICS_EXPLANATION_RU, DIACRITICS_EXPLANATION_UK
+from czech_tutor.tutor.schemas import (
+    DIACRITICS_EXPLANATION_EN,
+    DIACRITICS_EXPLANATION_RU,
+    DIACRITICS_EXPLANATION_UK,
+)
 from czech_tutor.tutor.spoken_numbers import count_words_as_digits
 
 _SHORT_PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž0-9]+(?: [a-záčďéěíňóřšťúůýž0-9]+){0,3}", re.I)
@@ -48,7 +52,7 @@ async def _recent_practice(
             MessageCorrection.message_id == source.id,
             MessageCorrection.kind == "error",
             MessageCorrection.explanation_ru.not_in(
-                (DIACRITICS_EXPLANATION_RU, DIACRITICS_EXPLANATION_UK)
+                (DIACRITICS_EXPLANATION_RU, DIACRITICS_EXPLANATION_UK, DIACRITICS_EXPLANATION_EN)
             ),
         )
         .order_by(MessageCorrection.id)

@@ -13,6 +13,10 @@ from czech_tutor.tutor.usage_service import UsageGuard
 logger = logging.getLogger(__name__)
 
 
+class PreflightUsageLimitError(UsageLimitError):
+    """A local transport denied admission before any provider request was sent."""
+
+
 async def _record_failure(
     guard: UsageGuard, key: str, cost: int | None, *, timeout_seconds: float | None = None
 ) -> None:
@@ -65,7 +69,7 @@ async def generate_metered_reply(
 
     try:
         return await generator(*args, **kwargs, on_receipt=receipt)
-    except PayloadLimitError:
+    except (PayloadLimitError, PreflightUsageLimitError):
         await _record_failure(guard, key, 0, timeout_seconds=usage_failure_timeout_seconds)
         raise
     except BaseException:
