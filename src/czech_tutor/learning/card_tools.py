@@ -1,4 +1,4 @@
-"""Optional, free-only card tools for the single-process local pilot."""
+"""Card helpers with durable per-user request reservations."""
 
 import ast
 import asyncio
@@ -18,6 +18,12 @@ from czech_tutor.learning.content import ALIASES, ENTRIES, LANGS, LEXICON, Probl
 from czech_tutor.learning.recordings import ASSETS, card_recording
 from czech_tutor.learning.reservations import finish, reserve
 from czech_tutor.tutor.errors import TTSError
+
+
+async def run_api(api, *args, **kwargs):
+    if callable(getattr(api, "arun", None)):
+        return await api.arun(*args, **kwargs)
+    return api.run(*args, **kwargs)
 
 
 @lru_cache(maxsize=1)
@@ -140,7 +146,7 @@ class CardTools:
                 return card["target_cs"], versions
             return cmd.text, versions
 
-        initial = api.run(read)
+        initial = await run_api(api, read)
         text = unicodedata.normalize("NFC", initial[0])
         if audio:
             clip = card_recording(speech.spoken_letter(text), self._voice)
@@ -184,7 +190,7 @@ class CardTools:
                 lib.permission("vocabulary_practice")["revision"],
             )
 
-        initial = api.run(read)
+        initial = await run_api(api, read)
         require(self.examples is not None, 503, "example_unavailable")
         text = unicodedata.normalize("NFC", cmd.target_cs)
         require(
@@ -255,7 +261,7 @@ class CardTools:
                 require(not self._slots.locked(), 429, "limit")
                 return reserve(lib, command.request_id, kind, digest, units)
 
-            prefix = api.run(claim, cmd, remember=False)
+            prefix = await run_api(api, claim, cmd, remember=False)
             if hit:
                 value = cached[1]
                 if isinstance(value, tuple):
@@ -265,13 +271,13 @@ class CardTools:
             try:
                 async with self._slots:
                     value = await fetch()
-                require(api.run(read) == initial, 409, "stale")
+                require(await run_api(api, read) == initial, 409, "stale")
                 success = True
             except Problem as exc:
                 if exc.status in (429, 503):
                     self._remember(cache_key, (exc.status, exc.code), 10)
                 raise
             finally:
-                finish(api, cmd.request_id, prefix, success)
+                await asyncio.to_thread(finish, api, cmd.request_id, prefix, success)
             self._remember(cache_key, value, 1800)
             return value
