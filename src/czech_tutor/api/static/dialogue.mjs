@@ -63,7 +63,9 @@ export function mountDialogue(telegram) {
   const status = el('p', 'talk-status');
   status.setAttribute('role', 'status');
   root.append(body, status);
-  panel.prepend(root);
+  const slot = panel.querySelector('[data-quick-practice]');
+  if (slot) slot.append(root);
+  else panel.prepend(root);
   let state,
     busy = false,
     draft = '',

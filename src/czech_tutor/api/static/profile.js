@@ -130,26 +130,21 @@ const failNextSave = {
 let loading = false;
 let ready = false;
 let menuUpdated;
-const hasLearning = Boolean(window.localConversation || document.documentElement?.hasAttribute?.('data-owner-practice'));
-if (!hasLearning) {
-  const cards = byId('nav-cards');
-  if (cards) cards.hidden = true;
-  const terms = document.querySelector?.('[data-document="terms"]');
-  if (terms) terms.hidden = true;
-}
+const localPreview = Boolean(window.localConversation || document.documentElement?.hasAttribute?.('data-owner-practice'));
+let localDialogue;
 let learning;
 
 const telegram = initializeMiniApp();
+const terms = document.querySelector?.('[data-document="terms"]');
+if (terms) terms.hidden = !localPreview;
 const generalFeedback = initializeGeneralFeedback({ telegram, demo, onOpenHelp: () => byId('nav-help').click() });
 const returnLink = miniAppReturnLink(window.location.search);
-const navigation = initializeProfileNavigation(telegram, { returnLink, hasLearning, onScreen: (key, reset) => learning?.show(key, reset), onShowProfile: () => {
+const navigation = initializeProfileNavigation(telegram, { returnLink, onScreen: (key, reset) => learning?.show(key, reset), onShowProfile: () => {
   void refreshUsageOnReturn();
   void activity?.refresh();
 } });
-const localDialogue = (window.localConversation || document.documentElement?.hasAttribute?.('data-owner-practice')) && !demo
-  ? import('./dialogue.mjs').then(({ mountDialogue }) => mountDialogue(telegram)) : null;
 const stopStarters = initializePracticeStarters({
-  localStart: window.localConversation && localDialogue ? async topic => (await localDialogue).start(topic) : null,
+  localStart: window.localConversation ? async topic => (await localDialogue)?.start(topic) : null,
   demo,
   startPractice: telegram?.initData ? (topic, id) => startPractice(topic, id, telegram.initData) : null,
   onStarted: () => telegram?.close(),
@@ -272,8 +267,11 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
     renderUsage();
     ready = true;
     if (!demo) {
-      if (hasLearning) learning ||= initializeLearning(telegram, true, () => preferences.level.selectedValue);
+      learning ||= initializeLearning(telegram, true, () => preferences.level.selectedValue);
       learning?.show(navigation.current());
+      if (!localDialogue && document.querySelector?.('[data-quick-practice]')) {
+        localDialogue = import('./dialogue.mjs').then(({ mountDialogue }) => mountDialogue(telegram));
+      }
     }
     activity ||= initializePracticeActivity({ telegram, demo });
     stopPilot ||= initializePilotProfile({ telegram, demo, generalFeedback });
@@ -316,7 +314,7 @@ Object.keys(radios).forEach(key => {
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
 function updatePrivacyLink() {
-  linkDocuments(telegram, getLanguage(), document, hasLearning);
+  linkDocuments(telegram, getLanguage(), document, localPreview);
   const privacyParams = new URLSearchParams(window.location.search);
   privacyParams.set('lang', getLanguage());
   const privacyTitle = byId('permissions-link-title');
