@@ -1,3 +1,4 @@
+import { failureCode, learningClient } from './learning-client.mjs';
 import { getLanguage, t } from './localization.mjs';
 import { bindTranslationSelection } from './translation-selection.mjs';
 import { bindSheetPosition } from './translation-sheet.mjs';
@@ -51,7 +52,7 @@ export async function requestTranslation(replyId, initData, range, fetchImpl = f
       cache: 'no-store', credentials: 'omit', redirect: 'error', signal: controller.signal,
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error(String(response.status));
+    if (!response.ok) throw new Error(await failureCode(response));
     const data = await response.json();
     if (!['ru', 'uk', 'en'].includes(data?.language) || typeof data.translation !== 'string' || !data.translation.trim()) {
       throw new Error('invalid-response');
@@ -60,7 +61,24 @@ export async function requestTranslation(replyId, initData, range, fetchImpl = f
   } finally { clearTimeout(timer); }
 }
 
-export function initializeReplyTranslation({ feedback, initData, demo, elements = [], doc = document }) {
+export function translationRanges(feedback, target, demo = false) {
+  const ranges = feedback.translation_sources?.[target.source]
+    || (target.source === 'reply' ? feedback.translation_sentences : null)
+    || ((demo || (feedback.learning_available === true && !target.latinOnly
+      && /^(reply|correction\.\d+\.(original|corrected))$/.test(target.source)))
+      && target.text.trim() ? [{ start: 0, end: [...target.text].length }] : []);
+  if (!Array.isArray(ranges)) return [];
+  // English prose uses Latin letters too. Sentence boundaries do not identify Czech.
+  if (target.latinOnly && (feedback.feedback_language ?? feedback.interface_language) === 'en') {
+    return ranges.filter(range => range?.language === 'cs');
+  }
+  return ranges;
+}
+
+export function initializeReplyTranslation({ feedback, initData, demo, elements = [], doc = document, learning = null }) {
+  const cards = feedback.learning_available === true && !demo;
+  const resolve = cards ? learningClient(initData) : null;
+  const l = (ru, uk, en) => ({ ru, uk, en })[getLanguage()] || ru;
   const byId = id => doc.getElementById(id);
   const original = byId('reply-text');
   const whole = byId('translate-reply');
@@ -71,6 +89,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
   const status = byId('translation-status');
   const result = byId('translation-result');
   const retry = byId('translation-retry');
+  const permissions = byId('translation-permissions');
   const targets = [{ element: original, text: feedback.reply_cs, source: 'reply' }, ...elements];
   const selections = [];
   let activeTarget = null;
@@ -114,13 +133,24 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     result.textContent = '';
     result.hidden = true;
     retry.hidden = true;
+    if (permissions) permissions.hidden = true;
+    learning?.clearSelection();
     sheet.hidden = false;
     sheet.querySelector('.translation-sheet-copy').scrollTop = 0;
     updateSheetSpace();
     try {
       if (!translations.has(key)) {
+        const selection = range ? { ...range, reply_id: feedback.reply_id, source: target.source } : null;
+        const canResolve = selection && /^(reply|correction\.\d+\.(original|corrected))$/.test(target.source);
         const pending = demo ? Promise.resolve(translateDemo(excerpt))
-          : requestTranslation(feedback.reply_id, initData,
+          : cards && canResolve ? resolve('drafts/resolve', selection).then(async draft => {
+            let translated = { translation: draft.translation || '', language: draft.language, draft };
+            if (!translated.translation && feedback.translation_available) {
+              try { translated = { ...await requestTranslation(feedback.reply_id, initData, selection), draft }; }
+              catch { /* Saving a word stays available when the translator fails. */ }
+            }
+            return translated;
+          }) : requestTranslation(feedback.reply_id, initData,
             range ? { ...range, source: target.source } : null);
         translations.set(key, pending.catch(error => {
           translations.delete(key);
@@ -131,18 +161,29 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
       if (current !== revision) return;
       result.lang = translated.language;
       result.textContent = translated.translation;
-      result.hidden = false;
-      status.textContent = '';
+      result.hidden = !translated.translation;
+      if (range && !demo) learning?.selection({ reply_id: feedback.reply_id, source: target.source,
+        start: range.start, end: range.end }, excerpt, translated);
+      status.textContent = translated.translation ? '' : l(
+        'Укажи значение при добавлении карточки.',
+        'Вкажи значення під час додавання картки.',
+        'Add a meaning when you save the card.');
       updateSheetSpace();
     } catch (error) {
       if (current !== revision) return;
       const reasons = {
+        '403': 'Нет доступа к этому переводу.',
+        privacy_permission_required: 'Для перевода нужно разрешить переписку с ботом.',
         '401': 'Открой разбор заново из чата.',
         '404': 'Открой разбор заново из чата.',
         '422': 'Выдели фразу в пределах одного предложения.',
         '429': 'Лимит переводов исчерпан. Попробуй позже.',
       };
       const reason = reasons[error.message];
+      if (permissions && error.message === 'privacy_permission_required') {
+        permissions.href = './permissions.html?lang=' + getLanguage();
+        permissions.hidden = false;
+      }
       status.textContent = t(reason || 'Не удалось загрузить перевод. Попробуй ещё раз.');
       retry.hidden = Boolean(reason) || demo;
       updateSheetSpace();
@@ -150,9 +191,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
   }
 
   for (const target of targets) {
-    const ranges = feedback.translation_sources?.[target.source]
-      || (target.source === 'reply' ? feedback.translation_sentences : null)
-      || (demo && target.text.trim() ? [{ start: 0, end: [...target.text].length }] : []);
+    const ranges = translationRanges(feedback, target, demo);
     target.selection = bindTranslationSelection(target.element, target.text, ranges,
       range => show(target, range), { latinOnly: target.latinOnly });
     selections.push(target.selection);
@@ -164,6 +203,8 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     result.textContent = '';
     status.textContent = '';
     retry.hidden = true;
+    if (permissions) permissions.hidden = true;
+    learning?.clearSelection();
     selections.forEach(selection => selection.clear());
   }
   function dismiss() {
@@ -180,7 +221,7 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
   closeButton.addEventListener('click', dismiss);
   retry.addEventListener('click', () => show(activeTarget, activeRange));
   doc.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !sheet.hidden) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !sheet.hidden && !doc.querySelector?.('[data-learning-open]')) {
       event.preventDefault();
       dismiss();
     }
@@ -193,6 +234,6 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     observer.observe(sheet);
   }
   byId('translation-help').hidden = false;
-  byId('reply-translation').hidden = !feedback.reply_cs.trim();
+  byId('reply-translation').hidden = !feedback.reply_cs.trim() || (!demo && !feedback.translation_available);
   return close;
 }

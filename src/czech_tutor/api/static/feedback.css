@@ -81,6 +81,17 @@
   gap: 12px 20px;
   margin-top: 14px;
 }
+.practice-instruction {
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border-left: 3px solid var(--green);
+  border-radius: 0 12px 12px 0;
+  background: var(--green-soft);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 #translation-hint, #translation-keys {
   flex: 1 1 16rem;
   margin: 0;

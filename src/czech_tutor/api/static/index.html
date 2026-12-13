@@ -21,14 +21,17 @@
   <link rel="stylesheet" href="./feedback-transcript.css">
   <link rel="stylesheet" href="./pilot.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./learning.css">
   <script type="module" src="./app.js"></script>
+  <link rel="stylesheet" href="./custom-choice.css">
+  <link rel="stylesheet" href="./feedback-polish.css">
 </head>
 <body class="feedback-app">
   <div class="page-shell">
     <header class="topbar">
-      <div class="brand" aria-label="Czech Voice Tutor">
+      <div class="brand" aria-label="Česky spolu">
         <span class="brand-mark" aria-hidden="true">č</span>
-        <span class="brand-name">Czech<span>voice tutor</span></span>
+        <span class="brand-name">Česky <span>spolu</span></span>
       </div>
       <div class="header-actions">
         <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему">
@@ -41,17 +44,11 @@
     </header>
 
 
-    <nav class="feedback-nav" aria-label="Разделы приложения">
-      <span class="feedback-nav-item" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg>Разбор</span>
-      <a id="feedback-profile-link" class="feedback-nav-item" href="./profile.html#profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg>Профиль</a>
-      <a id="feedback-help-link" class="feedback-nav-item" href="./profile.html#help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg>Помощь</a>
-    </nav>
-
     <main id="main-content">
       <header class="feedback-heading">
         <p id="demo-badge" class="demo-badge" hidden>Демо · вымышленный пример</p>
         <h1 id="page-title">Разбор ответа</h1>
-        <p id="page-description">Маленькие исправления. Больше уверенности в разговоре.</p>
+        <p id="page-description" hidden>Маленькие исправления. Больше уверенности в разговоре.</p>
       </header>
 
       <section id="loading-state" class="state-card" role="status" aria-live="polite">
@@ -82,7 +79,7 @@
 
         <div id="translation-help" class="translation-help" hidden>
           <svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg>
-          <p id="translation-hint">Для перевода нажми на чешское слово в карточках исправлений, подсказках или ответе бота. Для фразы зажми слово и протяни. Твоя реплика сверху не переводится.</p>
+          <p id="translation-hint">Нажми на слово для перевода. Для фразы удерживай слово и протяни.</p>
           <p id="translation-keys">Стрелки выбирают слово, Shift со стрелками выделяет фразу, Enter открывает перевод.</p>
         </div>
         <section id="corrections-panel" role="tabpanel" aria-labelledby="corrections-tab" tabindex="0">
@@ -96,10 +93,10 @@
           </div>
           <div id="advice-section" hidden><div class="section-heading"><h2>Как сказать естественнее</h2></div><div id="advice-list" class="correction-list"></div></div>
           <aside id="note-card" class="note-card" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><h2>Пояснение</h2><p id="note-text"></p></div></aside>
-          <p class="review-note"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg>Разбор подготовлен ИИ. Если правило кажется спорным, уточни его у преподавателя или в справочнике.</p>
         </section>
 
         <section id="reply-panel" role="tabpanel" aria-labelledby="reply-tab" tabindex="0" hidden>
+          <p id="practice-instruction" class="practice-instruction" role="note" hidden></p>
           <article class="reply-card"><p id="reply-text" lang="cs"></p><p id="reply-empty" class="reply-empty" hidden>В этом ответе нет сохранённого текста.</p></article>
           <div id="reply-translation" class="reply-translation" hidden>
             <button id="translate-reply" type="button">Перевести весь ответ</button>
@@ -117,7 +114,7 @@
                 <input type="hidden" name="kind" value="correction">
               </div>
               <label>Комментарий. Необязательно.<textarea name="comment" maxlength="1000" rows="3"></textarea></label>
-              <p class="pilot-note">Нужный ответ и вкладка прикрепятся автоматически. Автор увидит обращение, связанную реплику и разбор.</p>
+              <p class="pilot-note">Автор увидит твоё сообщение, ответ бота и разбор.</p>
               <div class="pilot-actions"><button type="submit">Отправить сообщение</button></div>
               <p id="pilot-report-status" class="pilot-status" role="status" aria-live="polite"></p>
             </form>
@@ -130,6 +127,7 @@
               <p id="translation-source" lang="cs"></p>
               <p id="translation-status" role="status"></p>
               <p id="translation-result" aria-live="polite" hidden></p>
+              <a id="translation-permissions" href="./permissions.html" hidden>Открыть разрешения</a>
               <button id="translation-retry" type="button" hidden>Повторить перевод</button>
             </div>
             <button id="translation-close" type="button" aria-label="Закрыть перевод"><span aria-hidden="true">×</span></button>
@@ -140,6 +138,15 @@
 
       <noscript><div class="state-card"><h2>Нужен JavaScript</h2><p>Для загрузки разбора открой страницу в Telegram с включённым JavaScript.</p></div></noscript>
     </main>
+    <section class="learning" data-learning hidden></section>
+
+    <nav class="feedback-nav" aria-label="Разделы приложения">
+      <a id="feedback-practice-link" class="feedback-nav-item" href="./profile.html#practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+      <a id="feedback-cards-link" class="feedback-nav-item" href="./profile.html#cards"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Карточки</span></a>
+      <a id="feedback-profile-link" class="feedback-nav-item" href="./profile.html#profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профиль</span></a>
+      <a id="feedback-settings-link" class="feedback-nav-item" href="./profile.html#settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
+      <a id="feedback-help-link" class="feedback-nav-item" href="./profile.html#help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>
+    </nav>
 
   </div>
 

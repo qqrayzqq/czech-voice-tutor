@@ -8,10 +8,8 @@
 .voice-app .header-actions { gap: 8px; margin-left: auto; }
 .voice-app .icon-button, .voice-app .back-button { min-width: 44px; min-height: 44px; }
 .voice-app .back-button { font-size: .875rem; }
-.voice-heading { padding: 28px 0 24px; }
-.voice-context { color: var(--green); font-size: .875rem; font-weight: 600; margin: 0 0 8px; }
+.voice-heading { padding: 20px 0 18px; }
 .voice-heading h1 { font-size: clamp(1.65rem, 5vw, 2rem); line-height: 1.25; letter-spacing: -.04em; }
-.voice-heading > p:last-child { color: var(--muted); font-size: 1rem; line-height: 1.6; margin: 12px 0 0; max-width: 60ch; }
 .voice-card { padding: 20px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
 .voice-field-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .voice-field-heading label { font-size: 1.0625rem; font-weight: 600; }

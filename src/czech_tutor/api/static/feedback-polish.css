@@ -1,0 +1,35 @@
+/* Feedback uses the same bottom navigation and spacing as the profile. */
+body.feedback-app .page-shell { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+body.feedback-app .feedback-nav {
+  position: fixed; z-index: 4; left: 50%; bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); width: min(calc(100% - 24px), 696px);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  padding: 6px; margin: 0; border: 1px solid var(--line); border-radius: 22px;
+  background: var(--surface);
+}
+body.feedback-app .feedback-nav-item {
+  flex-direction: column; flex-wrap: nowrap; gap: 4px; min-height: 56px;
+  padding: 7px 2px; font-size: .625rem; border-radius: 15px;
+}
+body.feedback-app .feedback-nav-item .icon { width: 21px; height: 21px; }
+body.feedback-app:has([data-learning-open]) .feedback-nav { display: none; }
+body.feedback-app .translation-rail { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+body.feedback-app .source-transcript__uncertainty-summary {
+  padding: 12px 14px; gap: 10px; text-decoration: none; min-height: 52px;
+}
+body.feedback-app .source-transcript__uncertainty-summary::after { margin-left: auto; }
+body.feedback-app .source-transcript__uncertainty .disclosure-content {
+  padding: 14px 16px;
+}
+body.feedback-app .source-transcript__uncertainty-explanation {
+  margin: 0; font-size: .875rem; line-height: 1.65;
+}
+body.feedback-app .source-transcript__uncertainty-summary .disclosure-icon {
+  width: 26px; height: 26px; flex-basis: 26px;
+}
+body.feedback-app .translation-help { display: none; }
+body.feedback-app .translation-help:focus-within { display: flex; }
+@media (max-width: 420px) {
+  body.feedback-app .source-transcript { padding: 18px; }
+  body.feedback-app .source-transcript__text { line-height: 1.8; margin-top: 18px; }
+}

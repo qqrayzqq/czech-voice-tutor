@@ -1,3 +1,4 @@
+import { initializeLearning } from './learning.mjs';
 import { FeedbackError, loadFeedback, parseReplyId, feedbackPresentation, feedbackHeading } from './feedback-client.mjs';
 import { initializeReplyTranslation, demoTranslation } from './feedback-translation.mjs';
 import { initializePilotReport } from './pilot-report.mjs';
@@ -38,8 +39,13 @@ function updateNavigation(index = initialFeedbackTab(window.location.search, cur
   params.set('tab', index === 1 ? 'reply' : 'corrections');
   params.set('return_to', 'reply');
   const profileLink = buildMiniAppLink('profile.html', params.toString());
+  const cards = byId('feedback-cards-link');
+  if (cards) cards.hidden = currentFeedback?.learning_available !== true;
   byId('feedback-profile-link').href = `${profileLink}#profile`;
   byId('feedback-help-link').href = `${profileLink}#help`;
+  for (const [id, hash] of [['feedback-practice-link', 'practice'], ['feedback-cards-link', 'cards'], ['feedback-settings-link', 'settings']]) {
+    if (byId(id)) byId(id).href = `${profileLink}#${hash}`;
+  }
   const demoParams = new URLSearchParams({ demo: '1', lang: getLanguage() });
   byId('demo-link').href = `?${demoParams}`;
 }
@@ -144,6 +150,9 @@ function renderFeedback(feedback) {
     byId('empty-description').textContent = t(description);
   }
   byId('reply-text').textContent = feedback.reply_cs;
+  byId('practice-instruction').textContent = feedback.practice_instruction || '';
+  byId('practice-instruction').lang = feedback.interface_language || getLanguage();
+  byId('practice-instruction').hidden = !feedback.practice_instruction?.trim();
   byId('reply-empty').hidden = Boolean(feedback.reply_cs.trim());
   byId('note-text').textContent = feedback.note_ru;
   byId('note-text').lang = feedback.feedback_language || 'ru';
@@ -152,9 +161,9 @@ function renderFeedback(feedback) {
     translationElements.push({ element: byId('note-text'), text: feedback.note_ru,
       source: 'note', latinOnly: true });
   }
-  if (demo || feedback.translation_available) {
+  if (demo || feedback.translation_available || feedback.learning_available === true) {
     closeTranslation = initializeReplyTranslation({ feedback, initData: telegram?.initData, demo,
-      elements: translationElements });
+      elements: translationElements, learning: demo ? null : initializeLearning(telegram) });
   }
   const explanationLanguage = feedback.feedback_language || 'ru';
   byId('explanation-language').textContent = t({ ru: 'Язык сохранённого объяснения: русский', uk: 'Язык сохранённого объяснения: украинский', en: 'Язык сохранённого объяснения: английский' }[explanationLanguage]);

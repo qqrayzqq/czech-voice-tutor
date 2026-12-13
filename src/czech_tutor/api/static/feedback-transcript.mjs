@@ -1,4 +1,6 @@
-import { t } from './localization.mjs';
+import { getLanguage, t } from './localization.mjs';
+
+const local = (ru, uk, en) => ({ ru, uk, en })[getLanguage()] || ru;
 
 export function buildTranscriptChanges(feedback) {
   const sourceText = typeof feedback?.source_text === 'string' ? feedback.source_text : '';
@@ -90,10 +92,15 @@ export function renderSourceTranscript(element, feedback) {
   let uncertaintyDetails;
   if (uncertainty.status) {
     uncertaintyDetails = node('details', 'source-transcript__uncertainty');
-    const summary = node('summary', 'source-transcript__uncertainty-summary', t('Не всё удалось расслышать'));
-    explanation = node('p', 'source-transcript__uncertainty-explanation', t(uncertainty.ranges.length
-      ? 'Выделенные слова могли распознаться неточно. Это не оценка твоего чешского. Разбор этих мест и соседних фраз может быть неполным.'
-      : 'Часть слов могла распознаться неточно. Это не оценка твоего чешского. Не удалось выделить конкретные слова. Разбор некоторых мест и соседних фраз может быть неполным.'));
+    const summary = node('summary', 'source-transcript__uncertainty-summary', local(
+      'Проверь распознанный текст', 'Перевір розпізнаний текст', 'Check the transcript'));
+    explanation = node('p', 'source-transcript__uncertainty-explanation', uncertainty.ranges.length
+      ? local('Подчёркнутые слова могли распознаться неточно. Это не ошибка в твоём чешском.',
+        'Підкреслені слова могли розпізнатися неточно. Це не помилка у твоїй чеській.',
+        'Underlined words may have been misheard. This is not a Czech mistake.')
+      : local('Некоторые слова могли распознаться неточно. Проверь текст своей записи.',
+        'Деякі слова могли розпізнатися неточно. Перевір текст свого запису.',
+        'Some words may have been misheard. Check the text of your recording.'));
     explanation.id = `${element.id || 'source-transcript'}-uncertainty-explanation`;
     uncertaintyDetails.append(summary, explanation);
     element.append(uncertaintyDetails);
