@@ -7,6 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 _BREAK = re.compile(r"""[.!?…]+[”’“»"')\]]*(?=\s|$)|\n+""")
 _ABBREVIATION = re.compile(r"\b(?:např|tj|tzv|resp|př|č|str|Ing|Mgr|MUDr|Bc|Dr)\.$", re.I)
+_DATE = re.compile(
+    r"\b(?:0?[1-9]|[12]\d|3[01])\.[ \t\u00a0]*(?:ledna|února|března|dubna|května|"
+    r"června|července|srpna|září|října|listopadu|prosince|"
+    r"(?:0?[1-9]|1[0-2])\.[ \t\u00a0]*\d{4})\b",
+    re.I,
+)
 
 
 class SentenceRange(BaseModel):
@@ -43,9 +49,15 @@ def sentence_ranges(text: str) -> list[SentenceRange]:
                 )
             )
 
+    date_dots = {
+        index + 1
+        for match in _DATE.finditer(text)
+        for index in range(match.start(), match.end())
+        if text[index] == "."
+    }
     for match in _BREAK.finditer(text):
         end = match.end()
-        if match[0] == "." and _ABBREVIATION.search(text, left, end):
+        if match[0] == "." and (end in date_dots or _ABBREVIATION.search(text, left, end)):
             continue
         append(end)
         left = end

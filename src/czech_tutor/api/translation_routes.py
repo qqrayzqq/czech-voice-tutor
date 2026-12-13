@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Annotated
@@ -29,7 +30,8 @@ async def translate_reply(
 ) -> TranslatedReply:
     state = request.app.state
     api_key = getattr(state.settings, "deepl_api_key", None)
-    if not api_key:
+    reply_translator = getattr(state, "reply_translator", None)
+    if not api_key and not callable(reply_translator):
         raise HTTPException(503, detail="Translation is not configured.")
     response.headers["Cache-Control"] = "no-store"
     token = uuid4().hex
@@ -51,7 +53,16 @@ async def translate_reply(
                        start_offset=start, end_offset=end)
             cached = await claim_translation(session, key, user_id, token, datetime.now(UTC))
         if cached is None:
-            cached = await translate(state.translation_client, api_key, source, language, context)
+            if callable(reply_translator):
+                try:
+                    async with asyncio.timeout(22):
+                        cached = await reply_translator(source, language, context)
+                except TimeoutError:
+                    raise TranslationUnavailable from None
+            else:
+                cached = await translate(
+                    state.translation_client, api_key, source, language, context
+                )
             async with state.session_factory.begin() as session:
                 if not await save_translation(session, key, token, cached):
                     raise TranslationUnavailable
