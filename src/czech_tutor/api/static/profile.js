@@ -1,3 +1,4 @@
+import { linkDocuments } from './public-links.mjs';
 import { initializeLocalization, getLanguage, setLanguage, t, onLanguageChange } from './localization.mjs';
 import { initializeMiniApp, revealMiniApp, buildMiniAppLink, miniAppReturnLink } from './mini-app-ui.mjs';
 import { initializeProfileNavigation } from './profile-navigation.mjs';
@@ -5,6 +6,7 @@ import { initializePracticeStarters } from './practice-starters.mjs';
 import { startPractice } from './practice-client.mjs';
 import { initializePilotProfile } from './pilot-profile.mjs';
 import { initializePracticeActivity } from './practice-activity.mjs';
+import { initializeLearning } from './learning.mjs';
 import { initializeGeneralFeedback } from './general-feedback.mjs';
 import { createProfilePreferences } from './profile-state.mjs';
 import { loadProfile, updateAnswerLength, updateLanguageLevel, updateResponseMode, updateInterfaceLanguage } from './profile-client.mjs';
@@ -128,15 +130,26 @@ const failNextSave = {
 let loading = false;
 let ready = false;
 let menuUpdated;
+const hasLearning = Boolean(window.localConversation || document.documentElement?.hasAttribute?.('data-owner-practice'));
+if (!hasLearning) {
+  const cards = byId('nav-cards');
+  if (cards) cards.hidden = true;
+  const terms = document.querySelector?.('[data-document="terms"]');
+  if (terms) terms.hidden = true;
+}
+let learning;
 
 const telegram = initializeMiniApp();
 const generalFeedback = initializeGeneralFeedback({ telegram, demo, onOpenHelp: () => byId('nav-help').click() });
 const returnLink = miniAppReturnLink(window.location.search);
-const navigation = initializeProfileNavigation(telegram, { returnLink, onShowProfile: () => {
+const navigation = initializeProfileNavigation(telegram, { returnLink, hasLearning, onScreen: (key, reset) => learning?.show(key, reset), onShowProfile: () => {
   void refreshUsageOnReturn();
   void activity?.refresh();
 } });
+const localDialogue = (window.localConversation || document.documentElement?.hasAttribute?.('data-owner-practice')) && !demo
+  ? import('./dialogue.mjs').then(({ mountDialogue }) => mountDialogue(telegram)) : null;
 const stopStarters = initializePracticeStarters({
+  localStart: window.localConversation && localDialogue ? async topic => (await localDialogue).start(topic) : null,
   demo,
   startPractice: telegram?.initData ? (topic, id) => startPractice(topic, id, telegram.initData) : null,
   onStarted: () => telegram?.close(),
@@ -155,6 +168,9 @@ textResponseToggle.addEventListener('keydown', event => {
 
 function renderPreference(key) {
   const preference = preferences[key];
+  const statusId = key === 'mode' ? 'response-mode-status' : key + '-status';
+  byId(statusId).hidden = !demo && !preference.saving && !preference.error && !preference.confirmed
+    && !(key === 'level' && !preference.savedValue);
   if (key === 'locale') {
     radios.locale.forEach(radio => {
       radio.checked = radio.value === preference.selectedValue;
@@ -245,6 +261,7 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
       }
       const settings = await loadProfile(telegram.initData);
       setPreferences(settings);
+      byId('owner-tools').hidden = settings.can_open_crm !== true;
       usage = settings.usage ?? null;
       setLanguage(settings.interface_language);
     }
@@ -254,6 +271,10 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
     Object.keys(preferences).forEach(renderPreference);
     renderUsage();
     ready = true;
+    if (!demo) {
+      if (hasLearning) learning ||= initializeLearning(telegram, true, () => preferences.level.selectedValue);
+      learning?.show(navigation.current());
+    }
     activity ||= initializePracticeActivity({ telegram, demo });
     stopPilot ||= initializePilotProfile({ telegram, demo, generalFeedback });
   } catch (error) {
@@ -295,10 +316,14 @@ Object.keys(radios).forEach(key => {
 byId('mode-retry').addEventListener('click', () => selectPreference('mode', preferences.mode.selectedValue));
 
 function updatePrivacyLink() {
-  const page = { ru: './privacy.html', uk: './privacy.uk.html', en: './privacy.en.html' }[getLanguage()];
+  linkDocuments(telegram, getLanguage(), document, hasLearning);
   const privacyParams = new URLSearchParams(window.location.search);
-  privacyParams.delete('lang');
-  byId('privacy-link').href = buildMiniAppLink(page.replace('./', ''), privacyParams.toString());
+  privacyParams.set('lang', getLanguage());
+  const privacyTitle = byId('permissions-link-title');
+  if (privacyTitle) privacyTitle.textContent = ({
+    ru: 'Данные и конфиденциальность', uk: 'Дані й конфіденційність', en: 'Privacy and data'
+  })[getLanguage()];
+  byId('permissions-link').href = buildMiniAppLink('permissions.html', privacyParams);
   byId('context-return').hidden = !returnLink;
   if (returnLink) {
     const returnParams = new URLSearchParams(window.location.search);

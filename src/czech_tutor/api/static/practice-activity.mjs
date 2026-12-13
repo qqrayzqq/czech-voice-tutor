@@ -1,6 +1,6 @@
 import { getLanguage, onLanguageChange, t } from './localization.mjs';
 import { pilotRequest } from './pilot-client.mjs';
-import { createStreakCelebration } from './streak-celebration.mjs';
+import { createStreakCelebration, streakEffect } from './streak-celebration.mjs';
 
 const dayMs = 86400000;
 const dateValue = value => {
@@ -64,9 +64,7 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
   const hostWindow = windowImpl || window;
   const byId = id => root.getElementById(`activity-${id}`);
   let data, version = 0, stopped = false, loading = false, failed = false, calendarSignature;
-  let storage;
-  try { if (!demo) storage = hostWindow.localStorage; } catch {}
-  const celebration = createStreakCelebration({ telegram: demo ? null : telegram, storage });
+  const celebration = createStreakCelebration();
   const motionPreference = hostWindow.matchMedia?.('(prefers-reduced-motion: reduce)');
   let animations = [], startTimer;
   let appActive = telegram?.isActive !== false;
@@ -96,36 +94,9 @@ export function initializePracticeActivity({ telegram, demo = false, root = docu
   function celebrate() {
     if (!readyForMotion() || !celebration.consume(data, { reducedMotion: motionPreference?.matches })) return;
     stopMotion();
-    const options = { duration: 1400, easing: 'cubic-bezier(.22,1,.36,1)' };
-    const effects = [
-      ['.activity-emblem', [
-        { transform: 'translateY(0) scale(1,1) rotate(0)' },
-        { transform: 'translateY(1px) scale(1.025,.97) rotate(0)', offset: .12 },
-        { transform: 'translateY(-3px) scale(1.04,1.1) rotate(-2deg)', offset: .34 },
-        { transform: 'translateY(-1px) scale(1.025,1.04) rotate(1.5deg)', offset: .62 },
-        { transform: 'translateY(0) scale(1,1) rotate(0)' },
-      ]],
-      ['.activity-core', [
-        { transform: 'scale(1,1)', opacity: 1 },
-        { transform: 'scale(.88,1.18) rotate(-3deg)', opacity: .8, offset: .3 },
-        { transform: 'scale(1.08,.96) rotate(2deg)', opacity: 1, offset: .6 },
-        { transform: 'scale(1,1) rotate(0)', opacity: 1 },
-      ], { duration: 1250, delay: 80 }],
-      ['.activity-halo', [
-        { opacity: 0, transform: 'scale(.88)' },
-        { opacity: .38, transform: 'scale(1.12)', offset: .36 },
-        { opacity: .12, transform: 'scale(1.18)', offset: .68 },
-        { opacity: 0, transform: 'scale(1.2)' },
-      ]],
-      ['.activity-day.is-today .activity-date', [
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.045)', offset: .4 },
-        { transform: 'scale(1)' },
-      ], { duration: 700, delay: 180 }],
-    ];
-    for (const [selector, frames, timing] of effects) {
+    for (const selector of ['.activity-emblem', '.activity-core', '.activity-halo', '.activity-day.is-today .activity-date']) {
       const element = card.querySelector(selector);
-      if (element?.animate) animations.push(element.animate(frames, { ...options, ...timing }));
+      if (element?.animate) animations.push(streakEffect(element, selector));
     }
   }
 

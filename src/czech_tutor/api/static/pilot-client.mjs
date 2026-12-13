@@ -19,13 +19,32 @@ export async function pilotRequest(path, initData, {
       ...(body ? { body: JSON.stringify(body) } : {}), signal: controller.signal,
       cache: 'no-store', credentials: 'omit', redirect: 'error',
     });
-    if (!response.ok) throw new PilotError({ 401: 'unauthorized', 403: 'unauthorized', 404: 'not-found', 409: 'conflict', 422: 'invalid-request', 429: 'limit' }[response.status] || 'unavailable');
+    if (!response.ok) {
+      let code;
+      try { code = (await response.json())?.detail?.code; } catch { /* Status remains usable. */ }
+      if (response.status === 429 && code === 'trial_limit') throw new PilotError('trial_limit');
+      throw new PilotError({ 401: 'unauthorized', 403: 'unauthorized', 404: 'not-found', 409: 'conflict', 422: 'invalid-request', 429: 'limit' }[response.status] || 'unavailable');
+    }
     try { return await response.json(); }
     catch { throw new PilotError('invalid-response'); }
   } catch (error) {
     if (error instanceof PilotError) throw error;
     throw new PilotError(controller.signal.aborted ? 'timeout' : 'network');
   } finally { clearTimeout(timer); }
+}
+
+// Never forward a caller's entire object, URL or Telegram profile as event data.
+function visibleEvent(name, context) {
+  const summary = name === 'summary_opened' || name === 'summary_details_opened';
+  const id = summary ? context?.session_id : context?.reply_id;
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  if (summary) return { name, session_id: id };
+  if (name === 'answer_tab_opened' || name === 'feedback_tab_opened') return { name, reply_id: id };
+  if (name === 'hint_opened' && typeof context.source === 'string'
+      && /^(note|correction\.\d+\.explanation)$/.test(context.source)) {
+    return { name, reply_id: id, source: context.source };
+  }
+  return null;
 }
 
 // A successful download is not an opening. Call only after visible render/disclosure.
@@ -38,11 +57,13 @@ export function createVisibleEventTracker({ initData, demo = false,
   const recorded = new Set();
   return async (name, context) => {
     if (demo || !initData || !isVisible()) return false;
-    const key = JSON.stringify([day(), name, context]);
+    const body = visibleEvent(name, context);
+    if (!body) return false;
+    const key = JSON.stringify([day(), body]);
     if (recorded.has(key)) return false;
     recorded.add(key);
     try {
-      await request('/api/events', initData, { method: 'POST', body: { name, ...context } });
+      await request('/api/events', initData, { method: 'POST', body });
       return true;
     } catch {
       recorded.delete(key);

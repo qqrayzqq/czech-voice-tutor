@@ -23,14 +23,16 @@
   <link rel="stylesheet" href="./recap-quotes.css">
   <link rel="stylesheet" href="./general-feedback.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./learning.css">
   <script type="module" src="./profile.js"></script>
+  <link rel="stylesheet" href="./custom-choice.css">
 </head>
 <body class="account-app">
   <div class="page-shell">
     <header class="topbar">
       <a id="home-link" class="brand" href="#profile">
         <span class="brand-mark" aria-hidden="true">č</span>
-        <span class="brand-name">Czech <span>voice tutor</span></span>
+        <span class="brand-name">Česky <span>spolu</span></span>
       </a>
       <div class="header-actions">
         <button id="theme-toggle" class="icon-button" type="button" aria-label="Переключить тему"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#moon"/></svg></button>
@@ -41,7 +43,7 @@
       <a id="context-return" class="context-return" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-left"/></svg><span id="context-return-label"></span></a>
       <div class="screen-heading">
         <h1 id="page-title" tabindex="-1">Профиль</h1>
-        <p id="page-description">Твой уровень и доступ к практике.</p>
+        <p id="page-description" hidden>Твой уровень и доступ к практике.</p>
       </div>
       <div id="account-area">
       <section id="profile-loading" class="state-card" role="status" aria-live="polite">
@@ -69,6 +71,9 @@
         <section id="profile-content" aria-label="Настройки профиля" hidden>
           <div id="profile-demo-notice" class="preview-notice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><p><strong>Демо профиля</strong><span>Можно попробовать настройки. Настройки бота не изменятся.</span></p></div>
           <section id="panel-profile">
+            <div class="help-links" id="owner-tools" hidden>
+              <a class="help-row" href="./admin.html"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg></span><span><strong>CRM</strong></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron-right"/></svg></a>
+            </div>
             <section id="practice-activity" class="activity-card" aria-label="Практика за неделю" hidden>
               <div id="activity-content" hidden>
                 <div class="activity-heading">
@@ -142,7 +147,9 @@
             <details id="pilot-reminders" class="pilot-details">
               <summary>Напоминания о практике</summary>
               <div class="pilot-body">
-                <p class="pilot-note">Только по твоему желанию. Не больше одного в день; если уже позанимался, напоминание пропустим.</p>
+                <p class="pilot-note">Не больше одного в день. После занятия напоминание пропустим.</p>
+                <p id="reminder-fallback" class="pilot-note" hidden>Можно отключить здесь в любой момент.</p>
+                <p id="pilot-reminders-permission-notice" class="pilot-note" hidden></p>
                 <p id="pilot-reminders-unavailable" class="pilot-note" hidden>Напоминания пока недоступны. Можно вернуться к практике в любое время.</p>
                 <form id="pilot-reminders-form" hidden>
                   <label class="pilot-switch-row"><span>Напоминать о практике</span><input name="enabled" type="checkbox" role="switch"></label>
@@ -178,9 +185,9 @@
                     </div>
                     <p class="pilot-note">Между 08:00 и 20:30 по выбранному часовому поясу. Может прийти немного позже.</p>
                   </div>
-                  <div class="pilot-actions"><button type="submit">Сохранить напоминания</button></div>
+                  <div class="pilot-actions reminder-save-fallback" hidden><button type="submit">Сохранить напоминания</button></div>
                 </form>
-                <div class="pilot-actions"><button id="pilot-reminders-pause" type="button" hidden>Пауза на неделю</button><button id="pilot-reminders-retry" type="button">Загрузить настройки</button></div>
+                <div class="pilot-actions"><button id="pilot-reminders-pause" type="button" hidden>Пауза на неделю</button><button id="pilot-reminders-retry" type="button" hidden>Попробовать ещё раз</button></div>
                 <p id="pilot-reminders-status" class="pilot-status" role="status" aria-live="polite"></p>
               </div>
             </details>
@@ -199,9 +206,8 @@
           <div id="locale-save-error" class="form-message form-error" role="alert" hidden><p>Не удалось сохранить язык. Возвращён предыдущий выбор. Попробуй ещё раз.</p></div>
         </section>
             <section class="profile-card answer-length-card" aria-label="Длина ответов">
-          <fieldset id="length-fieldset" aria-describedby="length-help">
+          <fieldset id="length-fieldset">
             <legend>Длина ответов бота</legend>
-            <p id="length-help" class="profile-description">Выбери удобный темп разговора.</p>
             <div class="length-grid">
               <label class="level-option"><input type="radio" name="answer_length" value="short" checked><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Короткие</span></span></label>
               <label class="level-option"><input type="radio" name="answer_length" value="medium"><span class="level-option-body length-option-body"><span class="level-option-top"><span class="length-preview" aria-hidden="true"><i></i><i></i><i></i></span><span class="level-check" aria-hidden="true"><svg class="icon"><use href="./assets/icons.svg#check"/></svg></span></span><span class="level-name">Средние</span></span></label>
@@ -218,7 +224,7 @@
             <h2 id="response-mode-title">Формат ответа</h2>
           </div>
           <label class="response-mode-choice" for="text-response-toggle">
-            <span class="response-mode-copy"><strong id="text-response-label">Только текст</strong><span>Читать ответы вместо голосовых.</span></span>
+            <span class="response-mode-copy"><strong id="text-response-label">Только текст</strong></span>
             <span class="response-switch">
               <input id="text-response-toggle" type="checkbox" role="switch" aria-labelledby="text-response-label" aria-describedby="response-mode-help">
               <span class="response-switch-track" aria-hidden="true"></span>
@@ -228,72 +234,69 @@
           <p id="response-mode-help" class="response-mode-help">Выключи, чтобы получать озвученные ответы.</p>
           <div id="mode-save-error" class="form-message form-error" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg><div><p>Не удалось подтвердить формат ответа. Твой выбор остался выделен.</p><button id="mode-retry" class="inline-retry" type="button">Повторить сохранение</button></div></div>
         </section>
-          </section>
-          <section id="panel-practice" hidden>
-            <article id="pilot-summary" class="pilot-details practice-summary" aria-labelledby="pilot-summary-title">
-              <h2 id="pilot-summary-title">Итоги разговора</h2>
-              <div class="pilot-body">
-                <section id="pilot-resume-context" class="practice-resume" data-quote-disclosure hidden>
-                  <h3>На чём остановились</h3>
-                  <p class="pilot-note">Последний ответ бота — продолжи разговор с этого места.</p>
-                  <blockquote id="pilot-resume-prompt" lang="cs" data-quote-text></blockquote>
-                  <button type="button" data-quote-toggle hidden>Показать полностью</button>
-                </section>
-                <div id="pilot-resume-actions" class="pilot-actions practice-return"><button id="pilot-resume" class="pilot-primary" type="button" hidden>Продолжить в чате</button></div>
-                <p id="pilot-summary-instructions" class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
-                <div id="pilot-summary-state" class="recap-state" role="status" aria-live="polite"></div>
-                <div id="pilot-summary-content" class="recap-content" hidden></div>
-                <p id="pilot-recap-language" class="pilot-note" hidden></p>
-                <p id="pilot-summary-note" class="pilot-note" hidden>Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.</p>
-                <div id="pilot-summary-actions" class="pilot-actions">
-                  <button id="pilot-finish" class="pilot-primary" type="button" hidden>Подвести итоги</button>
-                  <button id="pilot-next-step" class="pilot-primary" type="button" hidden>Потренироваться</button>
-                  <button id="pilot-summary-retry" type="button" aria-describedby="pilot-refresh-help">Обновить данные</button>
-                </div>
-                <p id="pilot-refresh-help" class="pilot-note">Обновляет данные на экране. Новый итог создаётся по кнопке «Подвести итоги» или команде /finish.</p>
-                <div id="pilot-summary-points" class="recap-points" hidden></div>
-                <aside id="general-feedback-nudge" class="general-feedback-nudge" aria-labelledby="general-feedback-nudge-title" hidden>
-                  <h3 id="general-feedback-nudge-title">Как прошла практика?</h3>
-                  <p>Можно оставить короткий отзыв.</p>
-                  <div class="pilot-actions"><button id="general-feedback-open" type="button">Оставить отзыв</button><button id="general-feedback-dismiss" class="general-feedback-dismiss" type="button">Не сейчас</button></div>
-                </aside>
-                <p id="pilot-summary-status" class="pilot-status" role="status" aria-live="polite"></p>
-              </div>
-            </article>
-            <article class="conversation-card" aria-labelledby="practice-title">
-              <h2 id="practice-title">Начать разговор</h2>
-              <p id="starter-help">Напиши или отправь голосовое на любую тему. Если не знаешь, с чего начать, выбери ситуацию.</p>
-              <div class="practice-starters">
-                <div class="starter-options" role="group" aria-label="Ситуация для разговора">
-                  <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
-                  <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
-                  <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">В кафе</button>
-                  <button id="starter-shopping" class="starter-option" type="button" aria-pressed="false">Покупки</button>
-                  <button id="starter-housing" class="starter-option" type="button" aria-pressed="false">Жильё</button>
-                  <button id="starter-health" class="starter-option" type="button" aria-pressed="false">У врача</button>
-                  <button id="starter-transport" class="starter-option" type="button" aria-pressed="false">Транспорт</button>
-                  <button id="starter-documents" class="starter-option" type="button" aria-pressed="false">МВД / OAMP</button>
-                  <button id="starter-post" class="starter-option" type="button" aria-pressed="false">На почте</button>
-                </div>
-                <button id="starter-start" class="primary-button" type="button" aria-describedby="starter-help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
-                <p id="starter-start-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
-                <details class="starter-preview">
-                  <summary id="starter-preview-title">Фраза для чата</summary>
-                  <textarea id="starter-phrase" class="starter-phrase" lang="cs" aria-labelledby="starter-preview-title" readonly rows="3" spellcheck="false"></textarea>
-                  <button id="starter-copy" class="starter-copy" type="button" aria-label="Скопировать фразу"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать</button>
-                  <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
-                </details>
-              </div>
-            </article>
-            <h2 class="section-title">Другие способы практики</h2>
-            <div class="upcoming-features">
-              <article class="upcoming-feature">
-                <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg></span><div><h3>Карточки слов</h3><p>Повторение слов из твоих разговоров.</p></div><span class="soon-label">Позже</span>
-              </article>
-              <article class="upcoming-feature">
-                <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg></span><div><h3>Квизы</h3><p>Короткие задания по знакомым темам.</p></div><span class="soon-label">Позже</span>
-              </article>
+            <div class="help-links">
+              <a class="help-row" id="permissions-link" href="./permissions.html"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#lock"/></svg></span><span><strong id="permissions-link-title">Данные и конфиденциальность</strong></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron-right"/></svg></a>
             </div>
+          </section>
+          <section id="panel-cards" hidden><p>Открой карточки в Telegram, чтобы добавить слова и начать повторение.</p></section>
+          <section id="panel-practice" hidden>
+            <details id="conversation-disclosure" class="lc-disclosure" open>
+              <summary><svg class="lc-art" aria-hidden="true"><use href="./assets/learning.svg#talk"/></svg><span>Начать разговор</span></summary>
+              <article class="conversation-card" aria-labelledby="practice-title">
+                <h2 id="practice-title">Начать разговор</h2>
+                <p id="starter-help">Выбери ситуацию или напиши боту на свою тему.</p>
+                <div class="practice-starters">
+                  <div class="starter-options" role="group" aria-label="Ситуация для разговора">
+                    <button id="starter-intro" class="starter-option" type="button" aria-pressed="true">Знакомство</button>
+                    <button id="starter-work" class="starter-option" type="button" aria-pressed="false">Работа</button>
+                    <button id="starter-everyday" class="starter-option" type="button" aria-pressed="false">В кафе</button>
+                    <button id="starter-shopping" class="starter-option" type="button" aria-pressed="false">Покупки</button>
+                    <button id="starter-housing" class="starter-option" type="button" aria-pressed="false">Жильё</button>
+                    <button id="starter-health" class="starter-option" type="button" aria-pressed="false">У врача</button>
+                    <button id="starter-transport" class="starter-option" type="button" aria-pressed="false">Транспорт</button>
+                    <button id="starter-documents" class="starter-option" type="button" aria-pressed="false">МВД / OAMP</button>
+                    <button id="starter-post" class="starter-option" type="button" aria-pressed="false">На почте</button>
+                  </div>
+                  <button id="starter-start" class="primary-button" type="button" aria-describedby="starter-help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span id="starter-start-label">Начать разговор</span></button>
+                  <p id="starter-start-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                  <details class="starter-preview">
+                    <summary id="starter-preview-title">Фраза для чата</summary>
+                    <textarea id="starter-phrase" class="starter-phrase" lang="cs" aria-labelledby="starter-preview-title" readonly rows="3" spellcheck="false"></textarea>
+                    <button id="starter-copy" class="starter-copy" type="button" aria-label="Скопировать фразу"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#copy"/></svg>Скопировать</button>
+                    <p id="starter-status" class="starter-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                  </details>
+                </div>
+              </article>
+            </details>
+            <details id="recap-disclosure" class="lc-disclosure">
+              <summary><svg class="lc-art" aria-hidden="true"><use href="./assets/learning.svg#pen"/></svg><span id="pilot-summary-title">Итоги разговора</span></summary>
+              <article id="pilot-summary" class="pilot-details practice-summary" aria-labelledby="pilot-summary-title">
+                <div class="pilot-body">
+                  <section id="pilot-resume-context" class="practice-resume" data-quote-disclosure hidden>
+                    <h3>На чём остановились</h3>
+                    <blockquote id="pilot-resume-prompt" lang="cs" data-quote-text></blockquote>
+                    <button type="button" data-quote-toggle hidden>Показать полностью</button>
+                  </section>
+                  <div id="pilot-resume-actions" class="pilot-actions practice-return"><button id="pilot-resume" class="pilot-primary" type="button" hidden>Продолжить в чате</button></div>
+                  <p id="pilot-summary-instructions" class="pilot-note">Подведи итоги здесь или отправь /finish в чате. Разговор и настройки сохранятся.</p>
+                  <div id="pilot-summary-state" class="recap-state" role="status" aria-live="polite"></div>
+                  <div id="pilot-summary-content" class="recap-content" hidden></div>
+                  <p id="pilot-recap-language" class="pilot-note" hidden></p>
+                  <p id="pilot-summary-note" class="pilot-note" hidden>Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.</p>
+                  <div id="pilot-summary-actions" class="pilot-actions">
+                    <button id="pilot-finish" class="pilot-primary" type="button" hidden>Подвести итоги</button>
+                    <button id="pilot-next-step" class="pilot-primary" type="button" hidden>Потренироваться</button>
+                    <button id="pilot-summary-retry" type="button">Обновить данные</button>
+                  </div>
+                  <div id="pilot-summary-points" class="recap-points" hidden></div>
+                  <aside id="general-feedback-nudge" class="general-feedback-nudge" aria-labelledby="general-feedback-nudge-title" hidden>
+                    <h3 id="general-feedback-nudge-title">Как прошла практика?</h3>
+                    <div class="pilot-actions"><button id="general-feedback-open" type="button">Оставить отзыв</button><button id="general-feedback-dismiss" class="general-feedback-dismiss" type="button">Не сейчас</button></div>
+                  </aside>
+                  <p id="pilot-summary-status" class="pilot-status" role="status" aria-live="polite"></p>
+                </div>
+              </article>
+            </details>
           </section>
         </section>
       </div>
@@ -325,28 +328,26 @@
             <p id="general-feedback-status" class="pilot-status" role="status" aria-live="polite"></p>
           </div>
         </details>
-        <article class="contact-card">
-          <span class="contact-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg></span>
-          <h2>Есть вопрос или идея?</h2>
-          <p>Напиши автору бота. Можно сообщить об ошибке, предложить улучшение или задать вопрос о своих данных.</p>
-          <a class="primary-button" href="https://t.me/qqrayzqq">Написать автору<svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></a>
-          <span class="contact-handle">@qqrayzqq</span>
-        </article>
         <div class="help-links">
-          <a id="privacy-link" class="help-row" href="./privacy.html"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg></span><span><strong>Данные и контакт</strong><small>Что сохраняется и как удалить историю.</small></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#chevron-right"/></svg></a>
+          <a class="help-row" href="https://t.me/qqrayzqq" rel="noreferrer"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg></span><span><strong>Написать в поддержку</strong></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></a>
+          <a class="help-row" data-document="privacy" href="/privacy?lang=ru" target="_blank" rel="noopener noreferrer"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#list-checks"/></svg></span><span><strong>Конфиденциальность</strong></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></a>
+          <a class="help-row" data-document="terms" href="/terms?lang=ru" target="_blank" rel="noopener noreferrer"><span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#info"/></svg></span><span><strong>Условия использования</strong></span><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#arrow-up-right"/></svg></a>
         </div>
         <section class="help-guide" aria-labelledby="help-guide-title">
           <h2 id="help-guide-title">Как пользоваться ботом</h2>
-          <details><summary>Как начать разговор?</summary><p>Напиши боту по-чешски или отправь голосовое до 1 мин 30 с. Если не хватает слова, опиши его по-русски или по-украински.</p></details>
+          <details><summary>Как начать разговор?</summary><p>Напиши по-чешски или отправь голосовое до 90 секунд. Тему можно выбрать в «Практике».</p></details>
           <details><summary>Где посмотреть исправления?</summary><p>Нажми «Посмотреть разбор» под ответом в чате. Текст голосового ответа доступен по кнопке «Текст ответа».</p></details>
-          <details><summary>Что делает /finish?</summary><p>Команда подводит итоги текущего разговора: темы, удачные формулировки и что стоит повторить. Можно нажать «Подвести итоги» в разделе «Практика». История не очищается; это не оценка уровня языка.</p></details>
+          <details><summary>Как добавить слово?</summary><p>В «Карточках» нажми «+ Слово» или выбери слово в разборе и сохрани его.</p></details>
+          <details><summary>Что делает /finish?</summary><p>Показывает темы разговора и что стоит повторить. Итоги также доступны в «Практике».</p></details>
           <details><summary>Как начать новую тему?</summary><p>Отправь /reset в чате. Бот начнёт новый разговор. Настройки и прошлые разборы сохранятся.</p></details>
         </section>
       </section>
       <noscript><div class="state-card"><h2>Нужен JavaScript</h2><p>Для открытия профиля включи JavaScript.</p></div></noscript>
     </main>
+    <section class="learning" data-learning hidden></section>
     <nav class="app-nav" aria-label="Разделы приложения">
       <a id="nav-practice" class="app-nav-item" href="#practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+      <a id="nav-cards" class="app-nav-item" href="#cards"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Карточки</span></a>
       <a id="nav-profile" class="app-nav-item" href="#profile" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профиль</span></a>
       <a id="nav-settings" class="app-nav-item" href="#settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
       <a id="nav-help" class="app-nav-item" href="#help"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>

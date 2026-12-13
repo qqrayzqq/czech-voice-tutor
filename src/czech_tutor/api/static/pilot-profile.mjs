@@ -3,7 +3,25 @@ import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { practiceEntry } from './practice-entry.mjs';
 import { bindExplicitDisclosure, createVisibleEventTracker, pilotRequest } from './pilot-client.mjs';
 import { startPractice, newPracticeRequestId, practiceErrorMessage } from './practice-client.mjs';
-import { onLanguageChange, t } from './localization.mjs';
+import { getLanguage, onLanguageChange, t } from './localization.mjs';
+import { reminderPermissionPatch } from './reminder-permission.mjs';
+
+const l = (ru, uk, en) => ({ ru, uk, en })[getLanguage()] || ru;
+
+export function recapEvidenceCount(count, language = getLanguage()) {
+  const value = Number.isSafeInteger(count) && count > 0 ? count : 1;
+  if (language === 'en') return value === 1 ? 'Practised in one message' : 'Practised in ' + value + ' messages';
+  const singular = value % 10 === 1 && value % 100 !== 11;
+  if (language === 'uk') return value === 1 ? 'Розібрали в одній репліці'
+    : 'Розібрали в ' + value + (singular ? ' репліці' : ' репліках');
+  return value === 1 ? 'Разобрали в одной реплике'
+    : 'Разобрали в ' + value + (singular ? ' реплике' : ' репликах');
+}
+
+export function canFinishCurrent(summary = {}) {
+  return summary.can_finish_current === true
+    || (!summary.finished_at && summary.recap_status === 'not_requested' && summary.exchange_count >= 3);
+}
 
 export function recapState(summary = {}) {
   const known = ['not_requested', 'generating', 'ready', 'unavailable', 'too_short'];
@@ -77,6 +95,46 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const busy = new Set();
   let reminders, summary, finishId;
   const entry = practiceEntry(window.location.search);
+  const recapDisclosure = byId('recap-disclosure');
+  // Telegram also links to the latest recap without a session id. The tab itself uses #practice.
+  const views = new URLSearchParams(window.location.search).getAll('view');
+  const recapEntry = recapDisclosure && views.length === 1 && views[0] === 'practice';
+  let stopRecapFocus = () => {};
+  if (recapEntry) {
+    recapDisclosure.open = true;
+    byId('conversation-disclosure').open = false;
+    const state = byId('pilot-summary-state');
+    state.textContent = l('Готовим итог разговора…', 'Готуємо підсумок розмови…', 'Preparing your conversation recap…');
+    state.classList.add('is-generating');
+    // Follow asynchronous content inserted above the recap until the learner interacts.
+    let active = true;
+    let frame;
+    const focusRecap = () => {
+      if (!active || byId('panel-practice').hidden || !recapDisclosure.open) return;
+      if (typeof window.requestAnimationFrame !== 'function') return;
+      window.cancelAnimationFrame?.(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (!active) return;
+        const top = recapDisclosure.getBoundingClientRect?.().top;
+        if (Number.isFinite(top) && Math.abs(top - 16) > 2)
+          window.scrollBy?.({ top: top - 16, behavior: 'instant' });
+      });
+    };
+    const observer = window.ResizeObserver ? new window.ResizeObserver(focusRecap) : null;
+    observer?.observe(byId('panel-practice'));
+    observer?.observe(recapDisclosure);
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const stop = () => {
+      active = false;
+      observer?.disconnect();
+      window.cancelAnimationFrame?.(frame);
+      events.forEach(name => document.removeEventListener(name, stop, true));
+    };
+    events.forEach(name => document.addEventListener(name, stop, { capture: true, passive: true }));
+    const timer = setTimeout(stop, 8000);
+    stopRecapFocus = () => { clearTimeout(timer); stop(); };
+    focusRecap();
+  }
   const nextStepRequestIds = new Map();
   const blockedNextSteps = new Set();
   let summaryRequested = false;
@@ -93,16 +151,24 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   };
   function stopPolling() { pollVersion++; clearTimeout(pollTimer); resolvePoll?.(); resolvePoll = null; }
   function failure(section, error) {
-      if (section === 'summary') {
+    if (section === 'summary') {
+      if (!summary) {
+        byId('pilot-summary-state').textContent = '';
+        byId('pilot-summary-state').classList.remove('is-generating');
+        byId('pilot-summary-retry').hidden = false;
+      }
       if (error.code === 'conflict') {
         entry.finishBody = null;
         entry.summaryPath = '/summary';
       }
-      setStatus(section, error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
-        : error.code === 'conflict' ? 'Разговор уже изменился. Обнови итоги и нажми «Подвести итоги» заново.'
+      setStatus(section, error.code === 'trial_limit' ? l('Тестовый бюджет закончился. Сохранённые итоги доступны.', 'Тестовий бюджет закінчився. Збережені підсумки доступні.', 'The test budget is used up. Saved recaps are still available.') : error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
+        : error.code === 'conflict' ? l('Разговор изменился. Закрой этот итог и открой свежий из чата.', 'Розмова змінилася. Закрий цей підсумок і відкрий новий із чату.', 'The conversation has changed. Close this recap and open the latest one from chat.')
         : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
       return;
     }
+    byId('pilot-reminders-retry').hidden = false;
+    const fallback = byId('pilot-reminders-form').querySelector('.reminder-save-fallback');
+    if (fallback) fallback.hidden = false;
     setStatus(section, error.code === 'unauthorized'
       ? 'Открой мини-приложение заново из Telegram. Твой выбор остался на экране.'
       : 'Не удалось подтвердить действие. Твой выбор сохранён на экране — попробуй ещё раз.', true);
@@ -134,7 +200,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   function ensureChoices() {
     if (hourChoice) return;
     const time = byId('pilot-reminders-form').elements.time;
-    const updateTime = () => { time.value = `${hourChoice.value}:${minuteChoice.value}`; renderReminderAvailability(); };
+    const updateTime = () => { time.value = `${hourChoice.value}:${minuteChoice.value}`; renderReminderAvailability(); queueReminderSave(); };
     hourChoice = initializeChoice(byId('pilot-hour-choice'), {
       options: Array.from({ length: 13 }, (_, index) => { const value = String(index + 8).padStart(2, '0'); return { value, label: value }; }),
       value: '19', onChange: hour => {
@@ -144,7 +210,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       },
     });
     minuteChoice = initializeChoice(byId('pilot-minute-choice'), { options: minuteOptions('19'), value: '00', onChange: updateTime });
-    zoneChoice = initializeChoice(byId('pilot-timezone-choice'), { options: timezoneOptions(), value: 'Europe/Prague', onChange: () => renderReminderAvailability() });
+    zoneChoice = initializeChoice(byId('pilot-timezone-choice'), { options: timezoneOptions(), value: 'Europe/Prague', onChange: () => { renderReminderAvailability(); queueReminderSave(); } });
   }
   function reminderValue() {
     const form = byId('pilot-reminders-form');
@@ -153,7 +219,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       time: form.elements.time.value, timezone: form.elements.timezone.value };
   }
   function reminderPatch() {
-    return Object.fromEntries(Object.entries(reminderValue()).filter(([key, next]) => JSON.stringify(next) !== JSON.stringify(reminders?.[key])));
+    return reminderPermissionPatch(reminders, reminderValue());
+  }
+  let reminderSaveTimer;
+  function queueReminderSave() {
+    clearTimeout(reminderSaveTimer);
+    reminderSaveTimer = setTimeout(saveReminderChanges, 450);
   }
   function renderReminderAvailability() {
     if (!reminders) return;
@@ -178,6 +249,10 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     zoneChoice.setOptions(timezoneOptions());
     zoneChoice.setValue(reminders.timezone);
     for (const input of form.querySelectorAll('input[name="day"]')) input.checked = reminders.days.includes(Number(input.value));
+    const notice = byId('pilot-reminders-permission-notice');
+    if (notice) notice.hidden = true;
+    const fallback = byId('reminder-fallback');
+    if (fallback) fallback.hidden = true;
     renderReminderAvailability();
   }
   function pauseStatus() {
@@ -220,7 +295,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
           addText(pair, 'span', ' → ');
         }
         addText(pair, 'strong', shortRecapText(point.corrected, 70));
-        addText(row, 'span', t('Разбирали в {count} репликах', { count: point.occurrences }), 'recap-evidence-label');
+        addText(row, 'span', recapEvidenceCount(point.occurrences), 'recap-evidence-label');
         block.append(row);
       }
     }
@@ -247,7 +322,10 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const sessionId = summary.session_id;
     details.open = Boolean(wasOpen);
     detailsKey = key;
-    addText(details, 'summary', t('Примеры и подробности'));
+    details.className = 'recap-examples';
+    const detailsTitle = addText(details, 'summary', '');
+    addText(detailsTitle, 'span', t('Примеры и подробности'));
+    const examplesBody = addText(details, 'div', '', 'recap-examples-body');
     bindExplicitDisclosure(details, () => {
       if (!parent.hidden && !byId('panel-practice').hidden) {
         void trackOpen('summary_details_opened', { session_id: sessionId });
@@ -256,14 +334,10 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const hasGenerated = includeGenerated && (compact.topics.length || summary.recap_successes?.length || summary.recap_phrases?.length);
     parent.hidden = !(hasGenerated || compact.observations.length || compact.allReview.length || summary.practice_points?.length || summary.recap_next_step);
     if (parent.hidden) return;
-    if (compact.topics.length) {
-      const list = addText(recapSection(details, 'Что обсудили'), 'ul', '');
-      for (const item of compact.topics) addText(list, 'li', item.text);
-    }
     const reuse = compact.observations.filter(item => item.kind === 'reuse');
     const successes = includeGenerated ? summary.recap_successes || [] : [];
     if (reuse.length || successes.length) {
-      const block = recapSection(details, 'Что получилось');
+      const block = recapSection(examplesBody, 'Что получилось');
       for (const item of reuse) {
         const row = addText(block, 'div', '', 'recap-progress');
         for (const text of item.text_examples) addText(row, 'p', text);
@@ -280,7 +354,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
         quoteToggle(row, `reuse:${JSON.stringify([item.before_examples, item.after_examples])}`);
       }
       for (const item of successes) {
-        addText(block, 'p', item.text);
+        if (compact.success?.text !== item.text) addText(block, 'p', item.text);
         if (item.quote_cs) {
           const group = addText(block, 'div', '');
           const quote = addText(group, 'blockquote', item.quote_cs);
@@ -290,7 +364,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       }
     }
     if (compact.allReview.length || summary.practice_points?.length) {
-      const block = recapSection(details, 'Что можно повторить');
+      const block = recapSection(examplesBody, 'Что можно повторить');
       const points = [...compact.allReview];
       for (const point of summary.practice_points || []) {
         if (!points.some(item => item.original === point.original && item.corrected === point.corrected && item.explanation === point.explanation)) points.push(point);
@@ -306,18 +380,18 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       }
     }
     if (includeGenerated && summary.recap_phrases?.length) {
-      const block = recapSection(details, 'Выражения из разговора');
+      const block = recapSection(examplesBody, 'Выражения из разговора');
       for (const item of summary.recap_phrases) {
         const row = addText(block, 'div', '', 'recap-phrase');
         addText(row, 'strong', item.phrase_cs).lang = 'cs';
         if (item.meaning) addText(row, 'span', item.meaning);
       }
     }
-    if (summary.recap_next_step) addText(recapSection(details, 'Следующий шаг'), 'p', summary.recap_next_step);
-    for (const item of compact.observations.filter(item => item.kind !== 'reuse')) addText(details, 'p', item.text, 'pilot-note recap-participation');
-    if (includeGenerated) addText(details, 'p', t(summary.recap_partial
-      ? 'Этот итог охватывает последнюю часть разговора. Одного удачного употребления недостаточно, чтобы считать выражение выученным.'
-      : 'Попробуй эти выражения в новой ситуации — следующий шаг поможет начать.'), 'pilot-note');
+
+    for (const item of compact.observations.filter(item => item.kind !== 'reuse')) addText(examplesBody, 'p', item.text, 'pilot-note recap-participation');
+    if (includeGenerated && summary.recap_partial) addText(examplesBody, 'p',
+      l('Только последняя часть разговора.', 'Лише остання частина розмови.', 'Only the latest part of the conversation.'), 'pilot-note');
+    parent.hidden = !examplesBody.childElementCount;
     parent.append(details);
   }
   function renderSummary() {
@@ -332,8 +406,8 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
         : 'Разговор можно продолжить или подвести итоги сейчас. Итог появится только по твоему запросу.',
       generating: 'Собираем итоги разговора… Можно остаться здесь или вернуться в чат.',
       ready: '', unavailable: summary.practice_points?.length
-        ? 'Полный итог этого разговора недоступен. Ниже остались сохранённые исправления. Продолжи разговор — подведём итоги новых реплик.'
-        : 'Полный итог этого разговора недоступен. Продолжи разговор — подведём итоги новых реплик.',
+        ? l('Не удалось собрать полный итог. Сохранённые исправления доступны ниже.', 'Не вдалося зібрати повний підсумок. Збережені виправлення доступні нижче.', 'The full recap could not be created. Your saved corrections are below.')
+        : l('Не удалось собрать итог этого разговора.', 'Не вдалося зібрати підсумок цієї розмови.', 'The recap could not be created.'),
       too_short: 'Пока мало материала для подробного итога. Продолжи разговор — вернёмся к итогам после нескольких реплик.',
     };
     byId('pilot-summary-state').textContent = t(messages[state]);
@@ -352,7 +426,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     }
     byId('pilot-summary-note').hidden = true;
     byId('pilot-resume').hidden = !summary.can_resume;
-    byId('pilot-summary-instructions').hidden = Boolean(summary.finished_at);
+    byId('pilot-summary-instructions').hidden = true;
     const resume = byId('pilot-resume');
     resume.classList.toggle('pilot-primary', !summary.finished_at);
     (summary.finished_at ? byId('pilot-summary-actions') : byId('pilot-resume-actions')).append(resume);
@@ -361,21 +435,27 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     byId('pilot-resume-prompt').textContent = prompt;
     byId('pilot-resume-context').dataset.quoteKey = `resume:${prompt}`;
     renderNextStepAvailability();
-    byId('pilot-finish').hidden = empty || ['ready', 'generating', 'too_short', 'unavailable'].includes(state);
-    byId('pilot-finish').textContent = t('Подвести итоги');
-    byId('pilot-summary-retry').hidden = empty;
+    byId('pilot-finish').hidden = !canFinishCurrent(summary) || state === 'generating';
+    byId('pilot-finish').textContent = summary.finished_at
+      ? l('Подвести итоги новых реплик', 'Підбити підсумки нових реплік', 'Recap new messages')
+      : t('Подвести итоги');
+    byId('pilot-summary-retry').hidden = state !== 'generating';
+    byId('pilot-summary-retry').textContent = t('Обновить данные');
     quotes.refresh();
     recordVisibleSummary();
   }
   function recordVisibleSummary() {
-    if (!summary?.session_id || byId('panel-practice').hidden) return;
+    if (!summary?.session_id || byId('panel-practice').hidden || (recapDisclosure && !recapDisclosure.open)) return;
     if (byId('pilot-summary-content').hidden && byId('pilot-summary-points').hidden) return;
     void trackOpen('summary_opened', { session_id: summary.session_id });
   }
   function renderNextStepAvailability() {
     const button = byId('pilot-next-step');
-    button.hidden = !(summary?.finished_at && recapState(summary) === 'ready' && summary.recap_next_step?.trim());
+    const usable = recapState(summary) === 'ready'
+      || (recapState(summary) === 'unavailable' && (summary.review_focus?.length || summary.practice_points?.length));
+    button.hidden = !(summary?.finished_at && usable && summary.recap_next_step?.trim());
     button.disabled = busy.has('summary') || blockedNextSteps.has(summary?.session_id);
+    button.textContent = l('Попробовать в разговоре', 'Спробувати в розмові', 'Try it in conversation');
   }
   const samples = {
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
@@ -386,8 +466,20 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     await perform(section, async () => {
       const finishing = section === 'summary' && entry.finishBody && !demo;
       const path = section === 'summary' ? entry.summaryPath : `/${section}`;
-      const data = demo ? structuredClone(samples[section])
-        : finishing ? await request('/finish', 'POST', entry.finishBody) : await request(path);
+      let data;
+      if (finishing) {
+        try {
+          data = await request('/finish', 'POST', entry.finishBody);
+        } catch (error) {
+          if (error.code !== 'conflict') throw error;
+          // A newer reply invalidates an invitation. Only read until the learner
+          // explicitly chooses to finish the current conversation.
+          entry.finishBody = null;
+          data = await request('/summary');
+        }
+      } else {
+        data = demo ? structuredClone(samples[section]) : await request(path);
+      }
       if (finishing) {
         entry.finishBody = null;
         if (data.session_id) entry.summaryPath = `/summary?session_id=${data.session_id}`;
@@ -417,14 +509,19 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     recordVisibleSummary();
     if (!byId('panel-practice').hidden && !summaryRequested) { summaryRequested = true; void load('summary'); }
   };
+  recapDisclosure?.addEventListener('toggle', recordVisibleSummary);
   document.addEventListener('click', loadVisibleSummary);
   window.addEventListener('hashchange', loadVisibleSummary);
   window.addEventListener('popstate', loadVisibleSummary);
   document.addEventListener('visibilitychange', recordVisibleSummary);
   loadVisibleSummary();
-  byId('pilot-reminders-form').addEventListener('change', () => { setStatus('reminders', ''); renderReminderAvailability(); });
+  byId('pilot-reminders-form').addEventListener('change', () => { setStatus('reminders', ''); renderReminderAvailability(); queueReminderSave(); });
   byId('pilot-reminders-form').addEventListener('submit', event => {
     event.preventDefault();
+    clearTimeout(reminderSaveTimer);
+    saveReminderChanges();
+  });
+  function saveReminderChanges() {
     if (!reminders || reminders.available === false) return;
     const value = reminderValue();
     if (value.enabled && !value.days.length) { setStatus('reminders', 'Выбери хотя бы один день.', true); byId('pilot-reminders-form').querySelector('[name="day"]').focus(); return; }
@@ -433,9 +530,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     void perform('reminders', async () => {
       reminders = demo ? { ...reminders, ...patch } : await request('/reminders', 'PATCH', patch);
       renderReminders();
+      const fallback = byId('pilot-reminders-form').querySelector('.reminder-save-fallback');
+      if (fallback) fallback.hidden = true;
+      byId('pilot-reminders-retry').hidden = true;
       setStatus('reminders', demo ? 'В демо настройки не сохраняются.' : 'Настройки напоминаний сохранены.');
     }, 'Сохраняем…');
-  });
+  }
   byId('pilot-reminders-pause').addEventListener('click', () => {
     void perform('reminders', async () => {
       reminders = demo ? { ...reminders, snoozed_until: new Date(Date.now() + 7 * 86400000).toISOString() }
@@ -464,6 +564,8 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       summary = demo ? { ...summary, session_id: 1, finished_at: new Date().toISOString(), recap_status: 'ready', recap_topics: [{ text: t('Разговор о работе'), source_ids: [] }], recap_successes: [], recap_phrases: [], recap_next_step: t('В следующий раз можно уточнить условия новой роли.'), general_feedback_requested: true }
         : await request('/finish', 'POST', { request_id: finishId });
       finishId = null;
+      entry.finishBody = null;
+      if (summary.session_id) entry.summaryPath = '/summary?session_id=' + summary.session_id;
       renderSummary(); setStatus('summary', '');
       generalFeedback?.offer(summary.general_feedback_requested === true);
       if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
@@ -490,7 +592,8 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   window.addEventListener('pagehide', stopPolling);
   const stop = onLanguageChange(() => { if (zoneChoice) zoneChoice.setOptions(timezoneOptions()); renderSummary(); });
   return () => {
-    stop(); stopPolling(); quotes.destroy(); choices().forEach(choice => choice.destroy());
+    stopRecapFocus(); clearTimeout(reminderSaveTimer); stop(); stopPolling(); quotes.destroy(); choices().forEach(choice => choice.destroy());
+    recapDisclosure?.removeEventListener('toggle', recordVisibleSummary);
     document.removeEventListener('click', loadVisibleSummary);
     window.removeEventListener('hashchange', loadVisibleSummary);
     window.removeEventListener('popstate', loadVisibleSummary);

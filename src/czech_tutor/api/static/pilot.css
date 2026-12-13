@@ -38,17 +38,7 @@
 .pilot-switch-row input:checked { background: var(--green); border-color: var(--green); }
 .pilot-switch-row input:checked::after { transform: translateX(18px); background: var(--on-green); }
 .pilot-time-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.custom-choice { position: relative; min-width: 0; margin: 10px 0; }
-.custom-choice > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--page); color: var(--ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
-.custom-choice [data-choice-value] { min-width: 0; overflow-wrap: anywhere; }
-.choice-chevron { width: 7px; height: 7px; flex: 0 0 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: 0 3px 4px 0; }
-.custom-choice.is-open { z-index: 20; }
-.custom-choice.is-open > button { border-color: var(--green); }
-.choice-options { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 21; box-sizing: border-box; padding: 5px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border: 1px solid var(--green); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px #0002; }
-.custom-choice.opens-up .choice-options { top: auto; bottom: calc(100% - 23px); }
-.choice-options [role="option"] { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 11px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.choice-options [role="option"].is-active { outline: 2px solid var(--green); outline-offset: -2px; background: var(--green-soft); }
-.choice-options [role="option"][aria-selected="true"] { font-weight: 700; color: var(--green); }
+.pilot-body .custom-choice { margin: 10px 0; }
 .pilot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .pilot-actions :is(button,a),.pilot-body > button { min-width: 0; min-height: 44px; max-width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 9px; color: var(--green); background: var(--surface); text-decoration: none; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
 .pilot-actions button[type="submit"],.pilot-actions .pilot-primary { background: var(--green); color: var(--on-green); border-color: var(--green); }
@@ -87,7 +77,7 @@
 .pilot-rating-options .pilot-choice-card { padding: 10px 8px; justify-content: center; }
 .pilot-rating-options .pilot-choice-card span { padding: 0; }
 .pilot-rating-options .pilot-choice-card::after { display: none; }
-@media (hover: hover) { .pilot-choice-card:hover,.pilot-day:hover,.custom-choice > button:hover { border-color: var(--green); } .pilot-actions button:not(:disabled):hover { filter: brightness(.96); } }
+@media (hover: hover) { .pilot-choice-card:hover,.pilot-day:hover { border-color: var(--green); } .pilot-actions button:not(:disabled):hover { filter: brightness(.96); } }
 @media (max-width: 360px) { .pilot-body { padding-inline: 12px; } .pilot-actions > * { flex: 1 1 auto; text-align: center; } }
 @media (max-width: 600px) { .pilot-days { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 
@@ -111,36 +101,88 @@
 :where(.account-app, .feedback-app) .pilot-day { overflow-wrap: anywhere; }
 :where(.account-app, .feedback-app) .pilot-note { font-size: .8125rem; }
 @media (prefers-reduced-motion: no-preference) {
-  :where(.account-app, .feedback-app) .choice-options { animation: ui-disclose 140ms var(--ui-ease); }
   :where(.account-app, .feedback-app) .pilot-switch-row input::after { transition: transform 160ms var(--ui-ease); }
 }
 
-/* The same select-only combobox is used for reports and all reminder fields. */
-.custom-choice > button {
-  min-height: 52px; border-radius: 12px; padding: 13px 15px;
-  background: var(--surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 3%, transparent);
-  font-size: .9375rem; line-height: 1.5;
-}
-.custom-choice.is-open > button { outline: 3px solid var(--green-soft); outline-offset: 1px; }
-.custom-choice.is-open .choice-chevron { transform: rotate(225deg); margin-bottom: -2px; }
-.choice-chevron { transition: transform 180ms var(--ui-ease); }
-.choice-options {
-  padding: 6px; border-color: var(--line); border-radius: 14px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--ink) 14%, transparent);
-  scrollbar-width: thin;
-}
-.choice-options [role="option"] {
-  position: relative; padding: 13px 34px 13px 12px; border-radius: 9px;
-  font-size: .9375rem; line-height: 1.5;
-}
-.choice-options [role="option"][aria-selected="true"] { background: var(--green-soft); font-weight: 600; }
-.choice-options [role="option"][aria-selected="true"]::after {
-  content: ''; position: absolute; right: 15px; top: calc(50% - 6px); width: 5px; height: 10px;
-  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
-}
-.choice-options [role="option"].is-active { outline: 2px solid var(--green); outline-offset: -2px; }
 .report-kind-choice { margin-top: 16px; }
 .pilot-body textarea { border-radius: 12px; padding: 14px; min-height: 112px; }
 .pilot-actions { gap: 10px; }
 .pilot-actions :is(button,a),.pilot-body > button { border-radius: 11px; min-height: 48px; }
 .recap-points .ui-disclosure { border: 1px solid var(--line); }
+
+/* Saved lesson summaries stay readable inside the practice disclosure. */
+.account-app #recap-disclosure #pilot-summary .pilot-body {
+  padding: 6px clamp(16px, 5vw, 24px) 24px;
+}
+.account-app #recap-disclosure #pilot-summary .recap-state {
+  margin: 0 0 16px;
+  padding: 0;
+  line-height: 1.65;
+}
+.account-app #recap-disclosure #pilot-summary .recap-section {
+  margin: 20px 0;
+}
+.account-app #recap-disclosure #pilot-summary .recap-section h3 {
+  margin-bottom: 8px;
+  font-size: 1rem;
+}
+.account-app #recap-disclosure #pilot-summary .recap-section p {
+  margin-block: 8px;
+  font-size: .9375rem;
+  line-height: 1.7;
+}
+.account-app #recap-disclosure .recap-points {
+  margin-top: 20px;
+}
+.account-app #recap-disclosure .recap-points details {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: clip;
+}
+.account-app #recap-disclosure .recap-points summary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 58px;
+  padding: 14px 16px;
+  margin: 0;
+  line-height: 1.45;
+}
+.account-app #recap-disclosure .recap-points summary > span:not(.disclosure-icon) {
+  flex: 1;
+  min-width: 0;
+}
+.account-app #recap-disclosure .recap-points summary .disclosure-icon {
+  display: none;
+}
+.account-app #recap-disclosure .recap-points summary::after {
+  flex: 0 0 8px;
+  margin-left: auto;
+  margin-right: 2px;
+}
+.account-app #recap-disclosure .recap-points .disclosure-content {
+  padding: 0;
+}
+.account-app #recap-disclosure .recap-examples-body {
+  padding: 2px 16px 14px;
+}
+.account-app #recap-disclosure .recap-examples-body > .recap-section:first-child {
+  margin-top: 16px;
+}
+.account-app #recap-disclosure .recap-practice-point:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.account-app #recap-disclosure .pilot-actions {
+  gap: 10px;
+}
+.account-app #recap-disclosure .pilot-rating {
+  margin-top: 22px;
+  padding-top: 16px;
+}
+.account-app #pilot-reminders .pilot-body {
+  padding: 4px 18px 20px;
+}
+.account-app #pilot-reminders .reminder-save-fallback[hidden] {
+  display: none;
+}

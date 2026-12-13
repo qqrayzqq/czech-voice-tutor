@@ -2,6 +2,7 @@ import { t, onLanguageChange } from './localization.mjs';
 
 const screens = {
   practice: ['Практика', 'Немного чешского в твоём дне.'],
+  cards: ['Карточки', ''],
   profile: ['Профиль', 'Твой уровень и доступ к практике.'],
   settings: ['Настройки', 'Подстрой разговор под себя.'],
   help: ['Помощь', 'Всё, что может пригодиться.'],
@@ -18,13 +19,20 @@ export function profileScreen(search, hash) {
   return Object.hasOwn(screens, requested) ? requested : 'profile';
 }
 
-export function initializeProfileNavigation(telegram, { returnLink = null, onShowProfile } = {}) {
+export function initializeProfileNavigation(telegram, { returnLink = null, hasLearning = true, onShowProfile, onScreen } = {}) {
   const byId = id => document.getElementById(id);
   const buttons = Object.keys(screens).map(key => [key, byId(`nav-${key}`)]);
-  const route = () => profileScreen(window.location.search, window.location.hash);
+  const route = () => {
+    const screen = profileScreen(window.location.search, window.location.hash);
+    return screen === 'cards' && !hasLearning ? 'practice' : screen;
+  };
   const params = new URLSearchParams(window.location.search);
   const feedbackEntry = params.getAll('feedback').length === 1 && params.get('feedback') === '1';
   if (feedbackEntry) window.history.replaceState(window.history.state, '', '#help');
+  if (!feedbackEntry && params.get('cards') === '1' && window.location.hash === '#practice' && !params.has('view')) {
+    params.delete('cards');
+    window.history.replaceState(window.history.state, '', (params.size ? '?' + params : window.location.pathname) + '#cards');
+  }
   let current = route();
   const positions = new Map();
   let depth = window.history.state?.[stateKey]?.depth || 0;
@@ -49,6 +57,7 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
       if (key === current) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    onScreen?.(current);
     byId('account-area').hidden = current === 'help';
     if (current === 'profile') onShowProfile?.();
     byId('page-title').textContent = t(screens[current][0]);
@@ -61,7 +70,7 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
   }
 
   function navigate(key, { replace = false } = {}) {
-    if (key === current) return;
+    if (key === current) { if (key === 'cards') onScreen?.(current, true); return; }
     remember();
     if (!replace) depth++;
     const scroll = positions.get(key) || 0;
@@ -70,7 +79,7 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
     current = key;
     render();
     restoreScroll();
-    byId('page-title').focus({ preventScroll: true });
+    if (key !== 'cards') byId('page-title').focus({ preventScroll: true });
   }
 
   for (const [key, button] of buttons) {
@@ -98,6 +107,8 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
   window.addEventListener('pageshow', restore);
 
   const back = () => {
+    const learning = document.querySelector?.('[data-learning-open]');
+    if (learning && !learning.hasAttribute('data-cards-home')) { learning.dispatchEvent(new Event('learning-back')); return; }
     if (depth > 0) window.history.back();
     else if (current !== 'profile') navigate('profile', { replace: true });
     else if (returnLink) window.location.assign(returnLink.href);
@@ -117,5 +128,5 @@ export function initializeProfileNavigation(telegram, { returnLink = null, onSho
   });
   if (!window.history.state?.[stateKey]) remember();
   render();
-  return { restoreScroll };
+  return { restoreScroll, current: () => current };
 }

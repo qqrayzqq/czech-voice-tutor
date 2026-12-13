@@ -50,7 +50,7 @@ export async function copyStarter(text, {
 export function initializePracticeStarters({
   document = globalThis.document,
   clipboard = globalThis.navigator?.clipboard,
-  startPractice = null, onStarted = () => {}, makeRequestId = newPracticeRequestId, demo = false,
+  localStart = null, startPractice = null, onStarted = () => {}, makeRequestId = newPracticeRequestId, demo = false,
 } = {}) {
   const byId = id => document.getElementById(id);
   const phrase = byId('starter-phrase');
@@ -122,6 +122,7 @@ export function initializePracticeStarters({
   });
   start.addEventListener('click', async () => {
     if (starting || sent || blockedTopics.has(selected)) return;
+    if (localStart) return localStart(selected);
     if (demo || !startPractice) {
       startMessage = 'Открой профиль в Telegram, чтобы начать разговор.';
       render();
