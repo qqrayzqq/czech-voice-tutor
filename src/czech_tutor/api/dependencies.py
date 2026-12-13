@@ -25,10 +25,13 @@ async def get_current_user_id(
     try:
         access_service = getattr(request.app.state, "access_service", None)
         if access_service is None:
-            return get_mini_app_user_id(init_data, settings.bot_token, settings.allowed_user_ids)
+            user_id = get_mini_app_user_id(init_data, settings.bot_token, settings.allowed_user_ids)
+            await check_generation_permission(request, user_id)
+            return user_id
         user_id = validate_mini_app_identity(init_data, settings.bot_token)
         if not await access_service.is_allowed(user_id):
             raise MiniAppAuthError("Mini App user is not allowed.")
+        await check_generation_permission(request, user_id)
         return user_id
     except MiniAppAuthError:
         raise HTTPException(
@@ -65,3 +68,24 @@ async def verify_telegram_webhook(
             status_code=403,
             detail="Invalid Webhook authentication.",
         )
+
+
+async def check_generation_permission(request: Request, user_id: int) -> None:
+    """Server-side gate on generation/edit paths, leaving rights and reads accessible."""
+    path = request.url.path
+    generation = (
+        path in {'/api/practice/start', '/api/practice/finish'}
+        or (path.startswith('/api/feedback/') and path.endswith('/translation'))
+        or path.startswith('/api/voice-jobs/')
+    )
+    if not generation:
+        return
+    permissions = getattr(request.app.state, 'permission_service', None)
+    if permissions is None:
+        from czech_tutor.tutor.permissions import PermissionService
+        settings = getattr(request.app.state, 'settings', None)
+        permissions = PermissionService(getattr(request.app.state, 'session_factory', None),
+            enforced=getattr(settings, 'privacy_enforcement_enabled', False))
+    if not await permissions.allowed(user_id, voice=path.startswith('/api/voice-jobs/')):
+        raise HTTPException(403, detail={'code': 'privacy_permission_required'},
+                            headers={'Cache-Control': 'no-store'})

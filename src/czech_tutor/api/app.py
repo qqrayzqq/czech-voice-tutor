@@ -17,6 +17,7 @@ from czech_tutor.api.beta_routes import router as beta_router
 from czech_tutor.api.dependencies import get_current_user_id, verify_telegram_webhook
 from czech_tutor.api.engagement_routes import router as engagement_router
 from czech_tutor.api.practice_routes import router as practice_router
+from czech_tutor.api.privacy_routes import router as privacy_router
 from czech_tutor.api.progress_routes import router as progress_router
 from czech_tutor.api.reminder_routes import router as reminder_router
 from czech_tutor.api.translation_routes import router as translation_router
@@ -30,8 +31,10 @@ from czech_tutor.persistence.users import get_user
 from czech_tutor.telegram.access_handlers import send_approval_notice
 from czech_tutor.telegram.bootstrap import create_dispatcher
 from czech_tutor.telegram.menu import set_command_menu
+from czech_tutor.tutor.beta_admin import OWNER_ID
 from czech_tutor.tutor.errors import StorageError
 from czech_tutor.tutor.feedback_service import load_reply_feedback, translation_texts
+from czech_tutor.tutor.permissions import PermissionService
 from czech_tutor.tutor.profile_service import (
     load_profile,
     load_profile_usage,
@@ -68,6 +71,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.translation_client = client
             dispatcher = create_dispatcher(settings, app.state.session_factory, client, bot=bot)
             app.state.dispatcher = dispatcher
+            app.state.permission_service = PermissionService(
+                app.state.session_factory,
+                enforced=getattr(settings, 'privacy_enforcement_enabled', False),
+            )
             app.state.access_service = (
                 dispatcher['access_service'] if settings.pilot_enabled else None
             )
@@ -90,16 +97,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await bot.session.close()
 
 
+class MiniAppFiles(StaticFiles):
+    """Keep local legal previews out of the ordinary application."""
+
+    def lookup_path(self, path: str):
+        filename, stat = super().lookup_path(path)
+        if "public-docs" in FilePath(filename.casefold()).parts:
+            return "", None
+        return filename, stat
+
+
 def create_app() -> FastAPI:
     app = FastAPI(lifespan=lifespan)
 
     @app.middleware("http")
     async def private_beta_responses(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/api/admin/beta/"):
+        if request.url.path.startswith(("/api/admin/beta/", "/api/privacy/", "/api/profile")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
+    app.include_router(privacy_router)
     app.include_router(beta_router)
     app.include_router(voice_router)
     app.include_router(practice_router)
@@ -109,7 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(reminder_router)
     app.mount(
         "/mini-app",
-        StaticFiles(directory=FilePath(__file__).resolve().parent / "static", html=True),
+        MiniAppFiles(directory=FilePath(__file__).resolve().parent / "static", html=True),
         name="mini-app",
     )
 
@@ -143,13 +161,19 @@ def create_app() -> FastAPI:
         if feedback is None:
             raise HTTPException(404, detail="Reply not found.")
         settings = getattr(request.app.state, "settings", None)
-        if getattr(settings, "deepl_api_key", None):
+        cards = bool(getattr(request.app.state, "learning_available", False))
+        translator = bool(getattr(settings, "deepl_api_key", None)) or callable(
+            getattr(request.app.state, "reply_translator", None)
+        )
+        if translator or cards:
             return feedback.model_copy(update={
-                "translation_available": True,
+                "learning_available": cards,
+                "translation_available": translator,
                 "translation_sentences": sentence_ranges(feedback.reply_cs),
                 "translation_sources": {key: sentence_ranges(text)
                                         for key, text in translation_texts(feedback).items()
-                                        if text.strip()},
+                                        if text.strip() and (translator or key == "reply"
+                                            or key.endswith((".original", ".corrected")))},
             })
         return feedback
 
@@ -187,6 +211,10 @@ def create_app() -> FastAPI:
             )
         if profile is None:
             raise HTTPException(404, detail="Profile not found.")
+        if telegram_user_id == OWNER_ID and getattr(
+            request.app.state.settings, "pilot_enabled", False
+        ):
+            profile = profile.model_copy(update={"can_open_crm": True})
         return profile
 
     @app.patch("/api/profile/language-level")
