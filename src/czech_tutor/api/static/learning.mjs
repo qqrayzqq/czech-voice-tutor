@@ -1,0 +1,1323 @@
+import { localTranslation, collectSets, lookup, searchText, batches } from './learning-sets.mjs';
+import { exampleParts } from './learning-examples.mjs';
+import { clips, collection } from './assets/cs-clips.mjs';
+import { getLanguage } from './localization.mjs';
+import { learningClient } from './learning-client.mjs';
+
+const audioKey = (text) =>
+  text
+    .trim()
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[.?!…]+$/u, '');
+const pronunciation = new Map(
+  Object.entries(clips).map(([term, [start, end, stop = end]]) => [audioKey(term), [start, stop]])
+);
+const l = (ru, uk, en) => ({ ru, uk, en })[getLanguage()];
+const cardsTitle = () => l('Карточки', 'Картки', 'Cards');
+const addTitle = () => l('Добавить карточку', 'Додати картку', 'Add card');
+const retryTitle = () => l('Попробовать ещё раз', 'Спробувати ще раз', 'Try again');
+const permissionsTitle = () => l('Данные и конфиденциальность', 'Дані й конфіденційність', 'Privacy and data');
+const byId = (id) => document.getElementById(id);
+function tag(name, cls, text) {
+  const node = document.createElement(name);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(svg.namespaceURI, 'use');
+  use.setAttribute('href', './assets/icons.svg#' + name);
+  svg.append(use);
+  return svg;
+}
+function button(label, fn, cls = 'lc-action') {
+  const el = tag('button', cls, label);
+  el.type = 'button';
+  el.addEventListener('click', fn);
+  return el;
+}
+function panel(...nodes) {
+  const el = tag('section', 'lc-panel');
+  el.append(...nodes);
+  return el;
+}
+function row(title, subtitle, fn, symbol) {
+  const el = button('', fn, 'lc-row');
+  if (symbol) el.append(icon(symbol));
+  const label = tag('span', null, title);
+  if (subtitle) label.append(tag('small', null, subtitle));
+  el.append(label, icon('chevron-right'));
+  return el;
+}
+function cs(text, cls = 'lc-term') {
+  const el = tag('p', cls, text);
+  el.lang = 'cs';
+  return el;
+}
+function note(text) {
+  return tag('p', 'lc-note', text);
+}
+function permissionLink() {
+  const link = tag('a', 'lc-alt', permissionsTitle());
+  link.href = './permissions.html?lang=' + getLanguage();
+  return link;
+}
+function errorText(code) {
+  switch (code) {
+    case '401':
+      return l(
+        'Открой приложение заново из чата.',
+        'Відкрий застосунок знову з чату.',
+        'Reopen the app from chat.'
+      );
+    case 'privacy_permission_required':
+      return l(
+        'Проверь разрешения на практику.',
+        'Перевір дозволи на практику.',
+        'Check your practice permissions.'
+      );
+    case '403':
+      return l(
+        'Нет доступа к этому действию.',
+        'Немає доступу до цієї дії.',
+        'You cannot access this action.'
+      );
+    case 'no_cards':
+      return l(
+        'Нет карточек для этого задания.',
+        'Немає карток для цього завдання.',
+        'No cards for this exercise.'
+      );
+    case '404':
+    case '409':
+      return l(
+        'Данные изменились. Открой карточки заново.',
+        'Дані змінилися. Відкрий картки знову.',
+        'Data changed. Reopen your cards.'
+      );
+    case '422':
+      return l(
+        'Проверь заполненные поля и выделенный фрагмент.',
+        'Перевір поля й виділений уривок.',
+        'Check the fields and selected text.'
+      );
+    case '429':
+      return l(
+        'Лимит исчерпан. Попробуй позже.',
+        'Ліміт вичерпано. Спробуй пізніше.',
+        'Limit reached. Try later.'
+      );
+    case 'trial_limit':
+      return l('Тестовый бюджет закончился. Слова можно сохранять и повторять вручную.', 'Тестовий бюджет закінчився. Слова можна зберігати й повторювати вручну.', 'The test budget is used up. You can still save and review words manually.');
+    case 'example_daily_limit':
+      return l('Новый пример можно создать завтра.', 'Новий приклад можна створити завтра.', 'You can generate another example tomorrow.');
+    case 'example_unavailable':
+      return l('Не получилось придумать пример. Можно ввести свой.', 'Не вдалося створити приклад. Введи свій.', 'Could not generate an example. You can enter your own.');
+    case 'translation_daily_limit':
+      return l('На сегодня переводы закончились. Введи вручную.', 'На сьогодні переклади закінчилися. Введи вручну.', 'No translations left today. Enter one manually.');
+    case 'translation_budget':
+      return l('Перевод временно недоступен. Введи вручную.', 'Переклад тимчасово недоступний. Введи вручну.', 'Translation is temporarily unavailable. Enter one manually.');
+    case 'translation_unavailable':
+      return l(
+        'Перевод недоступен. Введи значение вручную.',
+        'Переклад недоступний. Введи значення вручну.',
+        'Translation unavailable. Enter the meaning yourself.'
+      );
+    case 'audio_unavailable':
+      return l(
+        'Звук сейчас недоступен.',
+        'Звук зараз недоступний.',
+        'Audio is unavailable right now.'
+      );
+    default:
+      return l(
+        'Нет подтверждения от сервера. Попробуй ещё раз.',
+        'Немає підтвердження від сервера. Спробуй ще раз.',
+        'No confirmation from the server. Try again.'
+      );
+  }
+}
+
+// A view in the existing page. History contains no text, server ids or credentials.
+export function initializeLearning(telegram, profile = false, getLevel = () => 'A1') {
+  const request = learningClient(telegram?.initData);
+  async function api(...args) {
+    const active = epoch;
+    const response = await request(...args);
+    if (active !== epoch) throw Error('cancelled');
+    return response;
+  }
+  const main = byId('main-content');
+  const root = document.querySelector?.('[data-learning]');
+  if (!root) return null;
+  let state,
+    epoch = 0,
+    pending = false,
+    previousFocus,
+    position,
+    origin,
+    audio,
+    sequence = 0;
+  const notice = tag('div', 'lc-status');
+  notice.setAttribute('role', 'status');
+  const content = tag('div', 'lc-stack');
+  const heading = tag('h1');
+  heading.tabIndex = -1;
+  let goBack = () => history.back();
+  function backAction() {
+    if (!pending) goBack();
+  }
+  const back = button('', backAction, 'lc-back');
+  back.append(icon('arrow-left'));
+  const toolbar = tag('div', 'lc-toolbar');
+  const add = button(
+    '',
+    () => {
+      if (!pending) edit({});
+    },
+    'lc-add'
+  );
+  root.append(toolbar, notice, content);
+  root.addEventListener('learning-back', backAction);
+  function stop() {
+    sequence++;
+    if (audio) {
+      audio.pause();
+      URL.revokeObjectURL(audio.src);
+      audio = null;
+    }
+    document
+      .querySelectorAll('.lc-speaker[aria-pressed=true]')
+      .forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  }
+  let exampleResetTimer;
+  function close() {
+    if (root.hidden) return;
+    clearTimeout(exampleResetTimer);
+    stop();
+    epoch++;
+    pending = false;
+    toolbar.inert = false;
+    content.inert = false;
+    content.removeAttribute('aria-busy');
+    root.hidden = true;
+    root.removeAttribute('data-learning-open');
+    main.hidden = false;
+    content.replaceChildren();
+    notice.replaceChildren();
+    if (!profile) {
+      telegram?.BackButton?.hide();
+      window.scrollTo(0, position);
+      previousFocus?.focus({ preventScroll: true });
+    }
+  }
+  function open() {
+    if (!root.hidden) return;
+    stop();
+    previousFocus = document.activeElement;
+    position = scrollY;
+    if (!profile) history.pushState({ ...history.state, learning: true }, '');
+    main.hidden = true;
+    root.hidden = false;
+    root.dataset.learningOpen = '';
+    telegram?.BackButton?.show();
+  }
+  function page(title, parent = () => history.back()) {
+    clearTimeout(exampleResetTimer);
+    stop();
+    goBack = parent;
+    heading.textContent = title;
+    root.dataset.view = '';
+    back.hidden = false;
+    root.removeAttribute('data-cards-home');
+    toolbar.replaceChildren(back, heading, add);
+    add.hidden = true;
+    add.textContent = l('+ Слово', '+ Слово', '+ Word');
+    back.setAttribute('aria-label', l('Назад', 'Назад', 'Back'));
+    notice.replaceChildren();
+    content.replaceChildren();
+    window.scrollTo(0, 0);
+    if (pending) focusAfterLoad = heading;
+    else heading.focus({ preventScroll: true });
+  }
+  window.addEventListener('pagehide', stop);
+  if (!profile) window.addEventListener('popstate', close);
+  if (!profile)
+    telegram?.BackButton?.onClick?.(() => {
+      if (!root.hidden) backAction();
+    });
+  document.addEventListener('keydown', (e) => {
+    if (!e.defaultPrevented && e.key === 'Escape' && !root.hidden) {
+      e.preventDefault();
+      backAction();
+    }
+  });
+  let generation = 0, focusAfterLoad;
+  async function load() {
+    const mark = ++generation;
+    const snapshot = await api('state');
+    if (mark !== generation) return;
+    if (!Array.isArray(snapshot.cards) || !snapshot.progress)
+      throw Error('invalid-response');
+    state = snapshot;
+  }
+  async function run(task) {
+    if (pending) return;
+    const token = epoch;
+    pending = true;
+    focusAfterLoad = document.activeElement;
+    content.inert = true;
+    toolbar.inert = true;
+    content.setAttribute('aria-busy', 'true');
+    notice.replaceChildren();
+    const waiting = setTimeout(() => {
+      if (token === epoch) notice.textContent = l('Загрузка…', 'Завантаження…', 'Loading…');
+    }, 400);
+    try {
+      await task();
+      if (token === epoch && notice.textContent === l('Загрузка…', 'Завантаження…', 'Loading…'))
+        notice.replaceChildren();
+    } catch (error) {
+      if (token !== epoch) return;
+      notice.textContent = errorText(error.message);
+      if (error.message === 'privacy_permission_required') notice.append(permissionLink());
+      else if (['409', '404', 'no_cards'].includes(error.message))
+        notice.append(button(cardsTitle(), () => launch('cards'), 'lc-alt'));
+      else if (!['401', '403', '422', 'trial_limit', 'example_daily_limit'].includes(error.message))
+        notice.append(button(retryTitle(), () => run(task), 'lc-alt'));
+      notice.scrollIntoView({ block: 'nearest' });
+    } finally {
+      clearTimeout(waiting);
+      if (token === epoch) {
+        pending = false;
+        toolbar.inert = false;
+        content.inert = false;
+        content.removeAttribute('aria-busy');
+        if (root.contains(focusAfterLoad)) focusAfterLoad.focus({ preventScroll: true });
+        focusAfterLoad = null;
+      }
+    }
+  }
+  function launch(key, draft) {
+    open();
+    page(draft ? addTitle() : cardsTitle());
+    origin = { key, draft };
+    const token = epoch;
+    run(async () => {
+      await load();
+      if (token !== epoch) return;
+      if (!state.permission || state.text_permission === false) return requestPermission();
+      if (draft) {
+        if (!draft.range) return edit(draft);
+        // Share the in-flight selection lookup with a fast tap on Add.
+        const resolved = (await draft.lookup) || (await api('drafts/resolve', draft.range));
+        if (token === epoch)
+          return edit({
+            ...resolved,
+            translation: resolved.translation || draft.translation,
+            edited: resolved.edited === true || (!resolved.translation && Boolean(draft.translation)),
+            range: draft.range,
+          });
+      }
+      groups = collectSets((await api('catalog')).topics, getLanguage());
+      const level = getLevel()?.toUpperCase();
+      if (profileLevel !== level || !selectedLevel) {
+        profileLevel = level;
+        selectedLevel = groups.some((group) => group.level === level) ? level : level === 'C2' ? 'C1' : 'A1';
+      }
+      deck();
+    });
+  }
+  function requestPermission() {
+    page(cardsTitle());
+    const backToChat = button(l('В чат', 'До чату', 'Back to chat'), () => telegram?.close());
+    content.append(panel(note(l(
+      'Начни занятия в чате, затем возвращайся к своим словам.',
+      'Почни заняття в чаті, потім повертайся до своїх слів.',
+      'Start practising in chat, then come back to your words.'
+    )), backToChat));
+  }
+  let collectionBlob;
+  const recordings = new Map();
+  function personalAudio(item) {
+    const key = JSON.stringify([item.id, item.target_cs]);
+    if (!recordings.has(key)) {
+      const job = request('pronunciation', { card_id: item.id }).finally(() => recordings.delete(key));
+      recordings.set(key, job);
+    }
+    return recordings.get(key);
+  }
+
+  function speaker(item, target = notice) {
+    const clip = pronunciation.get(audioKey(item.target_cs));
+    if (!clip && (!state?.card_speech || !item.id)) return document.createDocumentFragment();
+    const el = button(
+      '',
+      async () => {
+        const playing = el.getAttribute('aria-pressed') === 'true';
+        stop();
+        target.replaceChildren();
+        if (playing) return;
+        const token = sequence;
+        el.setAttribute('aria-pressed', 'true');
+        const finish = () => {
+          if (token === sequence) stop();
+        };
+        const fail = () => {
+          if (token !== sequence) return;
+          stop();
+          target.textContent = l(
+            'Не удалось воспроизвести. Попробуй ещё раз.',
+            'Не вдалося відтворити. Спробуй ще раз.',
+            'Could not play audio. Try again.'
+          );
+        };
+        try {
+          let blob;
+          if (!clip) {
+            el.setAttribute('aria-busy', 'true');
+            try {
+              blob = await personalAudio(item);
+            } finally {
+              el.removeAttribute('aria-busy');
+            }
+          } else {
+            collectionBlob ??= fetch(collection, { credentials: 'omit', redirect: 'error' })
+              .then((r) => {
+                if (!r.ok) throw Error('audio');
+                return r.blob();
+              })
+              .catch((error) => {
+                collectionBlob = null;
+                throw error;
+              });
+            blob = (await collectionBlob).slice(...clip, 'audio/mpeg');
+          }
+
+          if (token !== sequence) return;
+          audio = new Audio(URL.createObjectURL(blob));
+          audio.onended = finish;
+          audio.onerror = fail;
+          await audio.play();
+        } catch (error) {
+          if (token !== sequence) return;
+          fail();
+          if (!clip) target.textContent = errorText(error.message === '429' ? 'audio_unavailable' : error.message);
+        }
+      },
+      'lc-speaker'
+    );
+    el.append(icon('volume-2'));
+    el.setAttribute('aria-pressed', 'false');
+    el.setAttribute('aria-label', l('Послушать', 'Послухати', 'Listen') + ' · ' + item.target_cs);
+    return el;
+  }
+
+  function summary(card) {
+    const line = tag('div', 'lc-line');
+    line.append(cs(card.target_cs), speaker(card));
+    const translation = tag('p', null, card.translation);
+    translation.lang = card.language;
+    const box = panel(line, translation);
+    box.append(example(card));
+    if (card.grammar && getLanguage() === 'ru') box.append(note(card.grammar));
+    return box;
+  }
+  let selectedLevel, profileLevel;
+  let groups = [],
+    selectedTab = 0,
+    query = '';
+  const active = () => state.cards.filter((c) => c.status === 'active');
+  const wordsTitle = () => l('Мои слова', 'Мої слова', 'My words');
+  const setsTitle = () => l('Наборы', 'Набори', 'Sets');
+  const dueTitle = () => l('К повторению', 'До повторення', 'Due now');
+  const tabs = () => [
+    l('Все', 'Усі', 'All'),
+    l('Учу', 'Вчу', 'Learning'),
+    l('Выучено', 'Вивчено', 'Learned'),
+  ];
+  const matchesTab = (card, index) => index === 0 || Boolean(card.known) === (index === 2);
+  const fraction = (value, total) => value + l(' из ', ' з ', ' of ') + total;
+  function art(name) {
+    const svg = icon(name);
+    svg.setAttribute('class', 'lc-art');
+    svg.querySelector('use').setAttribute('href', './assets/learning.svg#' + name);
+    return svg;
+  }
+  function meter(value, max) {
+    const bar = tag('progress', 'lc-meter');
+    bar.max = max;
+    bar.value = value;
+    bar.setAttribute('aria-label', fraction(value, max));
+    return bar;
+  }
+  function segment(cards, selected) {
+    const group = tag('div', 'lc-tabs');
+    tabs().forEach((label, i) => {
+      const tab = button(
+        '',
+        () => {
+          if (selected == null) {
+            query = '';
+          }
+          selectedTab = i;
+          words();
+        },
+        'lc-tab'
+      );
+      if (selected != null) tab.setAttribute('aria-pressed', String(selected === i));
+      tab.append(tag('strong', null, cards.filter((c) => matchesTab(c, i)).length), tag('span', null, label));
+      group.append(tab);
+    });
+    return group;
+  }
+  function deck() {
+    if (!profile && !groups.length) {
+      history.back();
+      return;
+    }
+    page(cardsTitle());
+    back.hidden = true;
+    root.dataset.cardsHome = '';
+    add.hidden = false;
+    const cards = active();
+    const due = cards
+      .filter((c) => c.due)
+      .sort(
+        (a, b) => Number(a.phase === 'new') - Number(b.phase === 'new') || a.due_at.localeCompare(b.due_at)
+      );
+    const top = tag('div', 'lc-hero');
+    const copy = tag('div');
+    copy.append(
+      tag(
+        'span',
+        null,
+        due.length
+          ? dueTitle()
+          : cards.length
+            ? l('На сегодня всё', 'На сьогодні все', 'All caught up')
+            : l('Начни с набора', 'Почни з набору', 'Start with a set')
+      )
+    );
+    if (due.length) copy.prepend(tag('strong', null, due.length));
+    const cta = button(
+      due.length
+        ? l('Повторить сейчас', 'Повторити зараз', 'Review now')
+        : cards.length
+          ? l('Повторить ещё', 'Повторити ще', 'Practise again')
+          : l('Выбрать набор', 'Обрати набір', 'Choose a set'),
+      () => {
+        if (cards.length) start(due.length ? due : cards, deck);
+        else allSets();
+      }
+    );
+    top.append(copy, art('cards'), cta);
+    content.append(top);
+    if (cards.length) content.append(button(
+      l('Проверить себя', 'Перевірити себе', 'Test yourself'),
+      () => quiz(false),
+      'lc-alt lc-quiz-start'
+    ));
+    content.append(tag('h2', null, wordsTitle()), segment(cards));
+    const title = tag('div', 'lc-line');
+    title.append(
+      tag('h2', null, setsTitle()),
+      button(l('Все наборы', 'Усі набори', 'All sets') + ' · ' + groups.length, allSets, 'lc-link')
+    );
+    const levels = tag('div', 'lc-tabs lc-levels');
+    levels.setAttribute('role', 'group');
+    levels.setAttribute('aria-label', l('Уровень набора', 'Рівень набору', 'Set level'));
+    const list = tag('div', 'lc-stack');
+    function select(level) {
+      selectedLevel = level;
+      for (const tab of levels.children) tab.setAttribute('aria-pressed', String(tab.textContent === level));
+      list.replaceChildren(
+        ...groups.filter((group) => group.level === level).map((group) => cover(group, deck))
+      );
+    }
+    for (const level of new Set(groups.map((group) => group.level))) {
+      levels.append(button(level, () => select(level), 'lc-level'));
+    }
+    select(selectedLevel);
+    content.append(title, levels, list);
+
+  }
+  function returnToList(render, row) {
+    const y = window.scrollY;
+    return () => {
+      render();
+      const item = content.querySelectorAll('.lc-word-copy')[row];
+      if (item) {
+        if (pending) focusAfterLoad = item;
+        else item.focus({ preventScroll: true });
+      }
+      window.scrollTo(0, y);
+    };
+  }
+  function words() {
+    page(wordsTitle(), deck);
+    add.hidden = false;
+    const cards = active();
+    const input = tag('input', 'lc-search');
+    input.type = 'search';
+    input.value = query;
+    input.placeholder = l(
+      'Поиск по словам и переводам',
+      'Пошук за словами й перекладами',
+      'Search words and translations'
+    );
+    input.setAttribute('aria-label', input.placeholder);
+    content.append(segment(cards, selectedTab), input);
+    const list = tag('div', 'lc-list lc-words');
+    function show() {
+      const term = searchText(query);
+      list.replaceChildren();
+      for (const card of cards) {
+        if (
+          !matchesTab(card, selectedTab) ||
+          !searchText(card.target_cs + ' ' + card.translation).includes(term)
+        )
+          continue;
+        const row = list.children.length;
+        const line = wordLine(card, () => detail(card, false, returnToList(words, row)));
+        const remove = button(
+          l('Удалить', 'Видалити', 'Delete'),
+          () => confirmDelete(card, returnToList(words, row)),
+          'lc-remove'
+        );
+        remove.setAttribute('aria-label', remove.textContent + ' · ' + card.target_cs);
+        line.append(remove);
+        list.append(line);
+      }
+      if (!list.children.length)
+        list.append(
+          note(
+            query
+              ? l('Ничего не найдено', 'Нічого не знайдено', 'No matches')
+              : selectedTab === 2
+                ? l(
+                    'Отметь слово как выученное в его карточке.',
+                    'Познач слово як вивчене в його картці.',
+                    'Mark a word as learned on its card.'
+                  )
+                : l(
+                    'Добавь слово или выбери набор.',
+                    'Додай слово або обери набір.',
+                    'Add a word or choose a set.'
+                  )
+          )
+        );
+    }
+    input.oninput = () => {
+      query = input.value;
+      show();
+    };
+    show();
+    content.append(list);
+  }
+  function wordLine(card, fn) {
+    const line = tag('div', 'lc-word');
+    const text = fn ? button('', fn, 'lc-word-copy') : tag('div', 'lc-word-copy');
+    const term = tag('strong', null, card.target_cs);
+    term.lang = 'cs';
+    const translation = tag('small', null, card.translation);
+    translation.lang = card.language;
+    text.append(term, translation);
+    line.append(text, speaker(card));
+    return line;
+  }
+  function allSets() {
+    page(l('Все наборы', 'Усі набори', 'All sets'), deck);
+    for (const group of groups) content.append(cover(group, allSets));
+  }
+  function cover(group, parent) {
+    const find = lookup(active());
+    const count = group.entries.filter(find).length;
+    const total = group.entries.length;
+    const box = parent
+      ? button(
+          '',
+          () => {
+            const y = scrollY;
+            setView(group, () => {
+              parent();
+              window.scrollTo(0, y);
+            });
+          },
+          'lc-cover'
+        )
+      : tag('section', 'lc-cover');
+    const info = tag('span', 'lc-group');
+    const meta = tag('span', 'lc-meta');
+    meta.append(tag('b', null, group.level), tag('span', null, fraction(count, total)));
+    info.append(
+      tag('strong', null, group.title),
+      Object.assign(tag('small', null, group.description), { lang: 'cs' }),
+      meta,
+      meter(count, total)
+    );
+    box.append(art(group.art), info);
+    return box;
+  }
+  function setView(group, parent) {
+    page(setsTitle(), parent);
+    const here = () => setView(group, parent);
+    const find = lookup(active());
+    const saved = group.entries.map(find).filter(Boolean);
+    const missing = group.entries.filter((e) => !find(e));
+    function save(entries, stay = false) {
+      const y = scrollY;
+      run(async () => {
+        try {
+          // Starter words have no server catalogue id. Save them through the personal card endpoint.
+          const find = lookup(active());
+          const remaining = entries.filter((entry) => !find(entry));
+          for (const entry_ids of batches(remaining.filter((e) => !e.translations)))
+            await api('imports', { entry_ids });
+          for (const { target_cs, translation, language, example_cs } of remaining.filter(
+            (e) => e.translations
+          )) {
+            await api('cards', {
+              origin: 'manual',
+              target_cs,
+              translation,
+              language,
+              example_cs,
+            });
+          }
+        } catch (error) {
+          if (error.message !== 'cancelled') {
+            await load();
+            here();
+          }
+          throw error;
+        }
+        await load();
+        here();
+        if (stay) window.scrollTo(0, y);
+      });
+    }
+    content.append(cover(group));
+    if (missing.length)
+      content.append(
+        button(l('Добавить весь набор', 'Додати весь набір', 'Add entire set'), () => save(missing))
+      );
+    if (saved.length)
+      content.append(
+        button(
+          missing.length
+            ? l('Повторить добавленные', 'Повторити додані', 'Review saved words')
+            : l('Повторить набор', 'Повторити набір', 'Review set'),
+          () => start(saved, here),
+          missing.length ? 'lc-link' : 'lc-action'
+        )
+      );
+    const list = tag('div', 'lc-list lc-words');
+    for (const entry of group.entries) {
+      const card = find(entry);
+      const line = wordLine(
+        { ...entry, entry_id: entry.id, id: null },
+        card ? () => detail(card, false, returnToList(here, group.entries.indexOf(entry))) : null
+      );
+      if (card) {
+        const check = tag('span', 'lc-added');
+        check.append(icon('check'));
+        check.setAttribute('role', 'img');
+        check.setAttribute('aria-label', l('Добавлено', 'Додано', 'Saved'));
+        line.append(check);
+      } else {
+        const plus = button('+', () => save([entry], true), 'lc-plus');
+        plus.setAttribute('aria-label', addTitle() + ' · ' + entry.target_cs);
+        line.append(plus);
+      }
+      list.append(line);
+    }
+    content.append(list);
+  }
+  function confirmDelete(card, parent) {
+    const matches = lookup([card]);
+    const inSet = groups.some(set => set.entries.some(matches));
+    page(l('Удалить карточку?', 'Видалити картку?', 'Delete card?'), parent);
+    content.append(
+      summary(card),
+      note(
+        l(
+          'Карточка и история её повторений удалятся из «Моих слов».',
+          'Картку та історію повторень буде видалено з «Моїх слів».',
+          'This deletes the card and its review history from My words.'
+        ) + (inSet ? l(' В наборе слово останется.', ' У наборі слово залишиться.', ' The word stays in the set.') : '')
+      ),
+      button(l('Отмена', 'Скасувати', 'Cancel'), parent),
+      button(
+        l('Удалить', 'Видалити', 'Delete'),
+        () =>
+          run(async () => {
+            await api('cards/' + card.id, { expected_revision: card.revision }, 'DELETE');
+            await load();
+            parent();
+          }),
+        'lc-danger'
+      )
+    );
+  }
+  function detail(card, saved = false, parent = deck) {
+    page(
+      saved
+        ? card.duplicate
+          ? l('Уже в карточках', 'Вже в картках', 'Already saved')
+          : l('Карточка сохранена', 'Картку збережено', 'Card saved')
+        : l('Карточка', 'Картка', 'Card'),
+      parent
+    );
+    content.append(summary(card));
+    if (card.status === 'active')
+      content.append(
+        button(l('Повторить карточку', 'Повторити картку', 'Review card'), () => start([card], parent))
+      );
+    const list = tag('div', 'lc-list');
+    list.append(
+      row(
+        card.known
+          ? l('Вернуть в изучение', 'Повернути до вивчення', 'Return to learning')
+          : l('Отметить как выученное', 'Позначити як вивчене', 'Mark as learned'),
+        '',
+        () =>
+          run(async () => {
+            await api('cards/' + card.id, { expected_revision: card.revision, known: !card.known }, 'PATCH');
+            await load();
+            parent();
+          }),
+        'check'
+      ),
+      row(l('Изменить карточку', 'Змінити картку', 'Edit card'), '', () => edit(card, parent), 'sliders-horizontal')
+    );
+    content.append(
+      list,
+      button(
+        l('Удалить карточку', 'Видалити картку', 'Delete card'),
+        () => confirmDelete(card, parent),
+        'lc-danger'
+      )
+    );
+  }
+
+  function field(parent, name, label, value = '', max = 160, required = true) {
+    const wrapper = tag('label', 'lc-field', label);
+    const el = tag(name === 'example_cs' ? 'textarea' : 'input');
+    if (name === 'example_cs') el.rows = 3;
+    el.name = name;
+    el.value = value || '';
+    el.required = required;
+    el.maxLength = max;
+    el.autocomplete = 'off';
+    if (['target_cs', 'example_cs', 'answer'].includes(name)) el.lang = 'cs';
+    wrapper.append(el);
+    parent.append(wrapper);
+    return el;
+  }
+  function addTranslation(form, target, meaning, language) {
+    const status = note('');
+    status.setAttribute('role', 'status');
+    form.append(status);
+    const controls = [];
+    let revision = 0,
+      busy = false;
+    function refresh() {
+      for (const { control, source } of controls) {
+        control.disabled = busy || !source.value.trim();
+      }
+    }
+    function changed() {
+      revision++;
+      status.replaceChildren();
+      refresh();
+    }
+    function attach(source, destination, reverse) {
+      const languages = {
+        ru: l('русский', 'російською', 'Russian'),
+        uk: l('украинский', 'українською', 'Ukrainian'),
+        en: l('английский', 'англійською', 'English'),
+        cs: l('чешский', 'чеською', 'Czech'),
+      };
+      const label = l('Перевести на ', 'Перекласти ', 'Translate to ') + languages[reverse ? 'cs' : language];
+      const control = button(
+        label,
+        async () => {
+          const text = source.value.trim();
+          if (busy || pending || !text) return;
+          const before = revision;
+          busy = true;
+          refresh();
+          status.textContent = l('Перевожу…', 'Перекладаю…', 'Translating…');
+          try {
+            const value =
+              localTranslation(text, language, reverse) ||
+              (await api('translate', { direction: reverse ? 'to_cs' : 'from_cs', language, text }))
+                .translation;
+            if (!form.isConnected || revision !== before || pending) return;
+            const apply = () => {
+              destination.value = value;
+              destination.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            if (destination.value.trim() && destination.value !== value) {
+              status.replaceChildren(
+                tag('span', null, value),
+                button(l('Заменить', 'Замінити', 'Replace'), apply, 'lc-translate')
+              );
+            } else apply();
+          } catch (error) {
+            if (revision === before) status.textContent = errorText(error.message);
+          } finally {
+            busy = false;
+            refresh();
+          }
+        },
+        'lc-translate'
+      );
+      control.dataset.direction = reverse ? 'to_cs' : 'from_cs';
+      controls.push({ control, source });
+      const wrapper = source.parentElement;
+      const row = tag('div', 'lc-translate-row');
+      row.append(wrapper, control);
+      form.insertBefore(row, status);
+      source.addEventListener('input', changed);
+    }
+    attach(target, meaning, false);
+    attach(meaning, target, true);
+    refresh();
+  }
+
+  function exampleEditor(form, c, target, meaning) {
+    const box = tag('div', 'lc-example-editor');
+    form.append(box);
+    const displayed = c.range ? '' : exampleParts(c).join('') || c.example_cs || '';
+    const input = field(box, 'example_cs', l('Пример', 'Приклад', 'Example'), displayed, 500, false);
+    input.rows = 2;
+    input.placeholder = l('По-чешски, необязательно', 'Чеською, необов’язково', 'In Czech, optional');
+    const actions = tag('div', 'lc-example-actions');
+    const status = note('');
+    status.setAttribute('role', 'status');
+    const preview = tag('div', 'lc-example-preview');
+    box.append(actions, status, preview);
+    let revision = 0, busy = false, another = Boolean(displayed), lastGenerated = null;
+    const nextVariant = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
+    let variant = another ? nextVariant() : 0;
+    function apply(value, generated = false) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      lastGenerated = generated ? value : null;
+      input.focus();
+    }
+    function offer(value, generated = false) {
+      if (!input.value.trim() || (generated && input.value.trim() === lastGenerated)) {
+        return apply(value, generated);
+      }
+      if (value === input.value.trim()) {
+        status.textContent = l('Этот пример уже в поле.', 'Цей приклад уже в полі.', 'This example is already in the field.');
+        return;
+      }
+      preview.replaceChildren(
+        cs(value, 'lc-example'),
+        button(l('Заменить', 'Замінити', 'Replace'), () => apply(value, generated), 'lc-translate'),
+        button(l('Отмена', 'Скасувати', 'Cancel'), () => preview.replaceChildren(), 'lc-translate')
+      );
+    }
+    if (c.range && c.example_cs) {
+      actions.append(button(
+        l('Взять исходную фразу', 'Взяти початкову фразу', 'Use original sentence'),
+        () => offer(c.example_cs), 'lc-translate lc-original'
+      ));
+    }
+    const label = tag('span');
+    const generate = button('', async () => {
+      if (busy || pending || generate.disabled) return;
+      const before = revision;
+      busy = true;
+      status.textContent = '';
+      preview.replaceChildren();
+      refresh();
+      try {
+        const data = await api('examples', {
+          target_cs: target.value.trim(),
+          translation: meaning.value.trim(),
+          language: c.language || getLanguage(),
+          variant,
+          exclude_example: input.value.trim().replace(/[\r\n\t]+/g, ' '),
+        });
+        if (!form.isConnected) return;
+        state.example_blocked_until = data.example_blocked_until;
+        if (before !== revision || pending) return;
+        another = true;
+        variant = nextVariant();
+        offer(data.example_cs, true);
+      } catch (error) {
+        if (!form.isConnected || pending) return;
+        if (error.message === 'example_daily_limit') {
+          const latest = await api('state').catch(() => null);
+          if (form.isConnected && latest) state.example_blocked_until = latest.example_blocked_until;
+        }
+        if (before === revision) status.textContent = errorText(error.message);
+      } finally {
+        busy = false;
+        if (form.isConnected) refresh();
+      }
+    }, 'lc-translate lc-generate');
+    generate.append(icon('star'), label);
+    if (state.card_examples) actions.append(generate);
+    function refresh() {
+      const remaining = Date.parse(state.example_blocked_until) - Date.now();
+      const blocked = remaining > 0;
+      generate.disabled = busy || blocked || !target.value.trim() || !meaning.value.trim();
+      generate.setAttribute('aria-busy', String(busy));
+      label.textContent = busy
+        ? l('Придумываю…', 'Придумую…', 'Writing…')
+        : another
+          ? l('Другой пример', 'Інший приклад', 'Another example')
+          : l('Придумать пример', 'Придумати приклад', 'Generate example');
+      clearTimeout(exampleResetTimer);
+      if (blocked) {
+        status.textContent = errorText('example_daily_limit');
+        exampleResetTimer = setTimeout(() => {
+          if (!form.isConnected) return;
+          status.textContent = '';
+          refresh();
+        }, remaining + 100);
+      }
+    }
+    for (const control of [target, meaning, input]) control.addEventListener('input', () => {
+      revision++;
+      lastGenerated = null;
+      if (control !== input) {
+        another = false;
+        variant = 0;
+      }
+      status.textContent = '';
+      preview.replaceChildren();
+      refresh();
+    });
+    refresh();
+    return () => {
+      const value = input.value.trim().replace(/[\r\n\t]+/g, ' ');
+      return !c.range && value === displayed ? c.example_cs || '' : value;
+    };
+  }
+
+  function edit(c, parentView = deck) {
+    page(
+      c.id ? l('Изменить карточку', 'Змінити картку', 'Edit card') : addTitle(),
+      c.id ? () => detail(c, false, parentView) : c.range ? () => history.back() : deck
+    );
+    const form = tag('form', 'lc-panel');
+    const target = field(form, 'target_cs', l('По-чешски', 'Чеською', 'In Czech'), c.target_cs);
+    const translation = field(
+      form,
+      'translation',
+      l('Значение', 'Значення', 'Meaning') + ' · ' + (c.language || getLanguage()).toUpperCase(),
+      c.translation,
+      300
+    );
+    addTranslation(form, target, translation, c.language || getLanguage());
+    const readExample = exampleEditor(form, c, target, translation);
+    const related = note('');
+    form.append(related);
+    function duplicates() {
+      const normal = (s) => s.trim().normalize('NFC').toLocaleLowerCase('cs');
+      const matches = state.cards.filter(
+        (x) => x.id !== c.id && normal(x.target_cs) === normal(target.value)
+      );
+      related.hidden = !matches.length;
+      related.textContent =
+        l('Уже есть', 'Уже є', 'Already saved') + ' · ' + matches.map((x) => x.translation).join(', ');
+    }
+    target.addEventListener('input', duplicates);
+    duplicates();
+    const submit = tag('button', 'lc-action', l('Сохранить', 'Зберегти', 'Save'));
+    submit.type = 'submit';
+    form.append(submit);
+    content.append(form);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      for (const input of [target, translation])
+        if (input && !input.value.trim()) {
+          input.value = '';
+          input.reportValidity();
+          return;
+        }
+      run(async () => {
+        const data = {
+          target_cs: target.value.trim(),
+          translation: translation.value.trim(),
+          example_cs: readExample(),
+        };
+        let result;
+        if (c.id) result = await api('cards/' + c.id, { ...data, expected_revision: c.revision }, 'PATCH');
+        else {
+          const source = c.range
+            ? {
+                ...c.range,
+                origin: 'reply',
+                fragment: c.fragment,
+                edited:
+                  c.edited ||
+                  data.target_cs !== c.target_cs ||
+                  data.translation !== c.translation ||
+                  data.example_cs !== (c.example_cs || ''),
+              }
+            : { origin: 'manual' };
+          result = await api('cards', { ...data, ...source, language: c.language || getLanguage() });
+        }
+        if (
+          state.card_speech &&
+          (!c.id || result.target_cs !== c.target_cs) &&
+          !pronunciation.has(audioKey(result.target_cs))
+        ) {
+          // Saving never waits for the voice service. The speaker can retry a failed request.
+          void personalAudio(result).catch(() => {});
+        }
+        await load();
+        detail(result, true, profile ? parentView : () => history.back());
+      });
+    };
+  }
+  function example(card) {
+    const text = cs('', 'lc-example');
+    exampleParts(card).forEach((part, i) => text.append(i % 2 ? tag('mark', null, part) : part));
+    text.hidden = !text.textContent;
+    if (text.textContent.startsWith('– ')) text.classList.add('lc-prompt');
+    return text;
+  }
+  function quiz(errorsOnly = false, retryQuizId = null) {
+    const answers = [];
+    run(async () => showQuestion(await api('quizzes', {
+      errors_only: errorsOnly, ...(retryQuizId ? { retry_quiz_id: retryQuizId } : {})
+    })));
+
+    function outcomeTitle(outcome) {
+      return outcome === 'correct' ? l('Верно', 'Правильно', 'Correct')
+        : outcome === 'diacritics' ? l('Проверь диакритику', 'Перевір діакритику', 'Check the diacritics')
+          : l('Ещё потренируем', 'Ще потренуємо', 'Keep practising');
+    }
+
+    function answerCard(item) {
+      const row = tag('article', 'lc-quiz-answer lc-quiz-' + item.outcome);
+      row.append(tag('strong', 'lc-quiz-verdict', outcomeTitle(item.outcome)));
+      const prompt = tag('p', 'lc-quiz-prompt', item.prompt);
+      prompt.lang = getLanguage();
+      row.append(prompt);
+      const own = tag('div', 'lc-quiz-comparison');
+      own.append(tag('span', 'lc-quiz-label', l('Твой ответ', 'Твоя відповідь', 'Your answer')));
+      own.append(cs(item.answer, 'lc-quiz-written'));
+      const expected = tag('div', 'lc-quiz-comparison');
+      expected.append(tag('span', 'lc-quiz-label', l('Верный ответ', 'Правильна відповідь', 'Correct answer')));
+      expected.append(cs(item.expected, 'lc-quiz-expected'));
+      if (item.outcome !== 'correct') row.append(own);
+      row.append(expected);
+      return row;
+    }
+
+    function showQuestion(question) {
+      page(l('Проверить себя', 'Перевірити себе', 'Test yourself'), deck);
+      root.dataset.view = 'quiz';
+      const box = panel(meter(question.index, question.total));
+      box.append(note(l('Как сказать по-чешски?', 'Як сказати чеською?', 'How would you say this in Czech?')));
+      const cue = tag('p', 'lc-question', question.prompt);
+      cue.lang = question.language;
+      box.append(cue);
+      const form = tag('form', 'lc-quiz-form');
+      const answer = field(form, 'quiz_answer', l('Твой ответ', 'Твоя відповідь', 'Your answer'), '', 500);
+      answer.lang = 'cs';
+      answer.autocomplete = 'off';
+      answer.spellcheck = false;
+      answer.required = true;
+      const submit = tag('button', 'lc-action', l('Проверить', 'Перевірити', 'Check'));
+      submit.type = 'submit';
+      form.append(submit);
+      box.append(form);
+      content.append(box);
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (!answer.value.trim() || pending) return;
+        const submitted = answer.value.trim();
+        run(async () => {
+          const result = await api('quizzes/' + question.id + '/answers', {
+            item_id: question.item_id, answer: submitted
+          });
+          const item = result.item || {
+            card_id: null, prompt: question.prompt, answer: submitted,
+            expected: result.expected, outcome: result.outcome
+          };
+          answers.push(item);
+          form.replaceChildren(answerCard(item));
+          content.append(button(
+            result.next ? l('Следующее слово', 'Наступне слово', 'Next word') : l('Результат', 'Результат', 'Results'),
+            () => result.next ? showQuestion(result.next) : finish(result, question.id),
+            'lc-action'
+          ));
+        });
+      };
+      if (pending) focusAfterLoad = answer;
+      else answer.focus({ preventScroll: true });
+    }
+
+    function finish(result, quizId) {
+      run(async () => {
+        await load();
+        page(l('Результат', 'Результат', 'Results'), deck);
+        const box = panel(art('cards'), tag('h2', null,
+          l('Верно', 'Правильно', 'Correct') + ' · ' + result.score + ' / ' + result.total));
+        const diacritics = answers.filter(item => item.outcome === 'diacritics').length;
+        if (diacritics) box.append(note(l('Диакритика', 'Діакритика', 'Diacritics') + ' · ' + diacritics));
+        content.append(box);
+        const history = tag('div', 'lc-quiz-history');
+        for (const item of answers) history.append(answerCard(item));
+        content.append(history);
+        if (result.score < result.total) content.append(button(
+          l('Повторить ошибки', 'Повторити помилки', 'Retry mistakes'),
+          () => quiz(true, quizId),
+          'lc-action'
+        ));
+        content.append(button(cardsTitle(), deck, 'lc-alt'));
+      });
+    }
+  }
+  function start(cards, parent) {
+    const ids = cards.map((c) => c.id);
+    let cursor = 0;
+    const missed = [];
+    async function next() {
+      if (cursor >= ids.length) {
+        await load();
+        page(l('Готово', 'Готово', 'Done'), parent);
+        const box = panel(
+          art('cards'),
+          tag('h2', null, l('Повторено', 'Повторено', 'Reviewed') + ' · ' + ids.length)
+        );
+        box.classList.add('lc-finish');
+        content.append(box);
+        if (missed.length)
+          content.append(
+            button(l('Ещё раз', 'Ще раз', 'Try again') + ' · ' + missed.length, () =>
+              start(
+                active().filter((c) => missed.includes(c.id)),
+                parent
+              )
+            )
+          );
+        content.append(button(cardsTitle(), deck, missed.length ? 'lc-alt' : 'lc-action'));
+        return;
+      }
+      const c = active().find((c) => c.id === ids[cursor]);
+      if (!c) throw Error('409');
+      const attempt = await api('reviews/next', { mode: c.due ? 'scheduled' : 'free', card_id: c.id });
+      if (!attempt.attempt_id || attempt.card_id !== c.id) throw Error('409');
+      const path = 'reviews/' + attempt.attempt_id;
+      page(l('Повторение', 'Повторення', 'Review'), parent);
+      root.dataset.view = 'review';
+      const count = tag('span', 'lc-count', cursor + 1 + ' / ' + ids.length);
+      toolbar.append(count);
+      const face = tag('section', 'lc-face');
+      const term = cs(c.target_cs, 'lc-question');
+      if (c.target_cs.length > 26) term.classList.add('lc-long');
+      const actions = tag('div', 'lc-stack');
+      face.append(speaker(c), term, example(c));
+      content.append(meter(cursor + 1, ids.length), face, actions);
+      function reveal(answer) {
+        const translation = tag('strong', 'lc-answer', answer.card.translation);
+        translation.lang = answer.card.language;
+        face.classList.add('lc-revealed');
+        face.append(translation);
+        let graded = false;
+        const grades = tag('div', 'lc-grades');
+        for (const [grade, label] of [
+          ['again', l('Не знаю', 'Не знаю', 'Again')],
+          ['hard', l('Сложно', 'Складно', 'Hard')],
+          ['good', l('Знаю', 'Знаю', 'Good')],
+        ]) {
+          const submit = button(
+            label,
+            () =>
+              run(async () => {
+                // A failed request for the next word must not submit this rating twice.
+                if (graded) return next();
+                const result = await api(path + '/grade', { grade });
+                graded = true;
+                state.cards = state.cards.map((card) => (card.id === c.id ? result.card : card));
+                state.progress.due = active().filter((c) => c.due).length;
+                if (grade === 'again') missed.push(c.id);
+                cursor++;
+                grades.replaceChildren();
+                await next();
+              }),
+            'lc-grade lc-' + grade
+          );
+          grades.append(submit);
+        }
+        actions.replaceChildren(grades);
+        if (pending) focusAfterLoad = grades.firstElementChild;
+      }
+      if (attempt.revealed) reveal(attempt);
+      else
+        actions.append(
+          button(l('Показать перевод', 'Показати переклад', 'Show translation'), () =>
+            run(async () => reveal(await api(path + '/reveal', {})))
+          )
+        );
+    }
+    run(next);
+  }
+  if (profile) {
+    function show(key, reset = false) {
+      if (key !== 'cards') return close();
+      if (root.hidden) launch('cards');
+      else if (reset && !pending && state?.permission && state.text_permission && groups.length) deck();
+    }
+    return { close, show };
+  }
+
+  const area = tag('div', 'lc-translation');
+  byId('translation-result').after(area);
+  function clearSelection() {
+    stop();
+    area.replaceChildren();
+    area.hidden = true;
+  }
+  function selection(range, fragment, translated) {
+    clearSelection();
+    area.hidden = false;
+    const source = {
+      translation: translated.translation,
+      language: translated.language,
+      target_cs: translated.draft?.target_cs || fragment,
+    };
+    const supported = range.source === 'reply' || /^correction\.\d+\.(?:original|corrected)$/.test(range.source);
+    const line = tag('div', 'lc-line');
+    const soundStatus = note('');
+    soundStatus.setAttribute('role', 'status');
+    const save = button(addTitle(), () => launch('cards', source));
+    save.prepend(icon('layers'));
+    area.append(line, save, soundStatus);
+    if (!supported) return;
+    const token = sequence;
+    source.range = range;
+    source.lookup = (translated.draft ? Promise.resolve(translated.draft) : api('drafts/resolve', range))
+      .then((draft) => {
+        if (token === sequence && area.isConnected) {
+          if (draft.target_cs !== fragment) line.append(cs(draft.target_cs));
+          line.append(speaker(draft, soundStatus));
+        }
+        return draft;
+      })
+      .catch((error) => {
+        if (token !== sequence) return;
+        if (error.message === 'privacy_permission_required') {
+          soundStatus.textContent = errorText(error.message);
+          soundStatus.append(permissionLink());
+        }
+      });
+  }
+  return { clearSelection, selection };
+}

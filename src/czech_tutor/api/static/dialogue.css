@@ -1,0 +1,239 @@
+.talk {
+  margin: 0 0 16px;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid color-mix(in srgb, var(--green) 28%, var(--line));
+  border-radius: 20px;
+  background: linear-gradient(140deg, var(--green-soft), var(--surface) 72%);
+  overflow-wrap: anywhere;
+  scroll-margin-top: 12px;
+}
+.talk-body,
+.talk-log,
+.talk-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.talk h2,
+.talk h3,
+.talk p {
+  margin: 0;
+}
+.talk h2 {
+  font-size: 1.28rem;
+  letter-spacing: -0.03em;
+}
+.talk h3 {
+  font-size: 1rem;
+}
+.talk-title,
+.talk-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.talk-title {
+  justify-content: space-between;
+}
+.talk-buttons > * {
+  flex: 1 0 auto;
+}
+.talk-badge {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.talk .talk-action {
+  min-height: 44px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 550;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.talk-sub,
+.talk-status,
+.talk-tip,
+.talk-result {
+  font-size: 0.91rem;
+  line-height: 1.5;
+}
+.talk-sub,
+.talk-result span {
+  color: var(--muted);
+}
+.talk .talk-status:not(:empty) {
+  margin-top: 12px;
+}
+.talk-status:empty {
+  display: none;
+}
+.talk-log {
+  max-height: 42vh;
+  overflow: auto;
+  gap: 10px;
+}
+.talk-message {
+  justify-self: start;
+  max-width: 94%;
+  padding: 13px 15px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 3px;
+  line-height: 1.5;
+}
+.talk-message.me {
+  justify-self: end;
+  background: var(--green);
+  color: var(--button-text);
+  border-radius: 16px 16px 3px 16px;
+}
+.talk-tip,
+.talk-result {
+  border-left: 3px solid var(--green);
+  padding: 4px 12px;
+  gap: 4px;
+}
+.talk-tip .talk-buttons {
+  margin-top: 10px;
+}
+.talk-input {
+  box-sizing: border-box;
+  resize: vertical;
+  width: 100%;
+  padding: 12px;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.talk button:disabled {
+  opacity: 0.55;
+}
+.talk .talk-action:hover {
+  border-color: var(--green);
+}
+.talk :focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+/* The current conversation stays central; completed situations appear after the answer. */
+.talk-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.talk-position,
+.talk-history,
+.talk-caption,
+.talk-due {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.talk-badge {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.talk-history {
+  padding-top: 6px;
+}
+.talk-tip {
+  border: 1px solid color-mix(in srgb, var(--green) 35%, var(--line));
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--green-soft);
+  display: grid;
+  gap: 9px;
+}
+.talk-hint-title {
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+.talk-hint-start {
+  color: var(--green);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.talk-results {
+  display: grid;
+  gap: 16px;
+}
+.talk-result {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  gap: 9px;
+}
+.talk-result .talk-outcome {
+  color: var(--green);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.talk-target {
+  font-size: 1.06rem;
+  color: var(--ink);
+}
+.talk-meaning {
+  color: var(--ink);
+  font-size: 1.06rem;
+  line-height: 1.5;
+}
+.talk-result .talk-caption {
+  margin-top: 7px;
+}
+.talk-response {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.talk-due {
+  margin-top: 7px;
+}
+.talk-timer-note {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.talk [hidden] {
+  display: none !important;
+}
+.talk .primary-button {
+  max-width: 100%;
+}
+@media (max-width: 360px) {
+  .talk {
+    padding: 16px;
+  }
+  .talk-buttons {
+    gap: 8px;
+  }
+  .talk-buttons > * {
+    flex: 1 1 calc(50% - 8px);
+  }
+  .talk-message {
+    max-width: 100%;
+    padding: 12px;
+  }
+  .talk-result {
+    padding: 15px;
+  }
+}
+.talk-hint-start {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
