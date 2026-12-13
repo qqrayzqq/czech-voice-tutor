@@ -18,7 +18,6 @@
   <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./privacy.css">
   <script type="module" src="./privacy.mjs"></script>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body class="account-app privacy-view">
   <main class="privacy-page">
@@ -27,13 +26,16 @@
       <nav aria-label="Мова сторінки"><a lang="ru" hreflang="ru" href="./privacy.html">Русский</a> <a lang="uk" hreflang="uk" href="./privacy.uk.html" aria-current="page">Українська</a> <a lang="en" hreflang="en" href="./privacy.en.html">English</a></nav>
     </header>
     <h1>Дані й контакт</h1>
-    <p class="privacy-intro">Бот зберігає діалоги. Так можна продовжити вчорашню розмову й повернутися до своїх помилок.</p>
-    <section class="owner-contact" aria-labelledby="owner-title">
-      <h2 id="owner-title">Зв’язатися з автором</h2>
+    <p class="privacy-intro">Ти спілкуєшся з AI для практики чеської. Відповіді та розпізнавання мовлення можуть містити помилки; озвучення синтетичне. Бот зберігає діалоги, щоб продовжувати розмову й повертатися до розбору.</p>
+    <div class="privacy-questions">
+      <details>
+        <summary>Хто відповідає за дані</summary>
+        <div class="owner-contact">
+      <p>Бота надає Vladyslav Asyrbabayan, podnikající fyzická osoba (OSVČ), IČO 30349575.</p>
       <p>Напиши мені, якщо хочеш запитати про свої дані, отримати їхню копію або припинити користуватися ботом.</p>
       <a href="https://t.me/qqrayzqq">Написати в Telegram <span>@qqrayzqq</span></a>
-    </section>
-    <div class="privacy-questions">
+        </div>
+      </details>
       <details>
         <summary>Що зберігається після заняття?</summary>
         <p>В історії залишаються твої повідомлення, розшифровки голосових, відповіді бота та їх озвучення, виправлення й короткий зміст діалогу. Бот зберігає навчальну історію, доки ти її не видалиш.</p>
@@ -51,10 +53,15 @@
         <p>Надішли в чаті <code>/delete_history</code> й підтвердь видалення. Бот видалить навчальну історію, виправлення, розшифровки, короткий зміст, підсумки занять, звернення щодо пов’язаних відповідей і збережене озвучення відповідей. Нотатка власника про цього учасника також видаляється; стани пов’язаних звернень видаляються разом зі зверненнями.</p>
         <p>Налаштування, доступ і журнал рішень про допуск, облік квот, загальні відгуки про бота й технічні ідентифікатори для очищення збережуться. Технічні події без вмісту листування зберігаються до планового очищення. Повідомлення в Telegram залишаться в чаті. У зовнішніх сервісів можуть зберігатися дані обробки.</p>
       </details>
+      <details>
+        <summary>Що залишається на пристрої?</summary>
+        <p>Тема інтерфейсу й технічна ознака навігації всередині Telegram зберігаються в sessionStorage до завершення сесії. Ця ознака не містить Telegram ID і не надає доступу до даних. Декоративна анімація серії використовує лише пам’ять відкритої сторінки. Шрифти й іконки завантажуються із цього сайту; Telegram SDK підключається на сторінці даних лише за наявності Telegram-контексту.</p>
+      </details>
     </div>
   </main>
   <nav class="app-nav" aria-label="Розділи застосунку">
     <a class="app-nav-item" href="./profile.html?lang=uk&amp;view=practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=uk&amp;view=cards"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Картки</span></a>
     <a class="app-nav-item" href="./profile.html?lang=uk&amp;view=profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профіль</span></a>
     <a class="app-nav-item" href="./profile.html?lang=uk&amp;view=settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Налаштування</span></a>
     <a class="app-nav-item" href="./profile.html?lang=uk&amp;view=help" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Допомога</span></a>

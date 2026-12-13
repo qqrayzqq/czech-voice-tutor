@@ -1,0 +1,38 @@
+.consents .privacy-page { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+.consents .privacy-page [hidden] { display: none; }
+.consents .privacy-page header { gap: 8px; padding-bottom: 12px; }
+.consents .privacy-page header nav { width: 138px; gap: 0; padding: 2px; }
+.consents .profile-back { padding-inline: 8px; }
+.consents .privacy-page h1 { font-size: 1.75rem; margin: 22px 0 18px; }
+.consents .privacy-page p { margin: 10px 0; font-size: .9375rem; line-height: 1.55; white-space: pre-line; }
+.consents .privacy-page button {
+  width: 100%; min-height: 48px; margin: 6px 0; padding: 10px 14px; cursor: pointer;
+  border: 0; border-radius: 12px; background: var(--green-soft); color: var(--green);
+  font: inherit; font-weight: 600; line-height: 1.35;
+}
+.consents #permissions-begin { background: var(--green); color: var(--on-green); }
+.consents .privacy-page :is(a,button):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+#permission-list { background: var(--surface); border-radius: 16px; border: 1px solid var(--line); padding: 0 14px; }
+.permission-choice { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 15px 0; cursor: pointer; }
+.permission-choice + .permission-choice { border-top: 1px solid var(--line); }
+.permission-choice strong { font-weight: 600; font-size: 1rem; line-height: 1.35; }
+.permission-choice small { display: block; font-size: .875rem; line-height: 1.4; margin-top: 4px; color: var(--muted); }
+.permission-choice :disabled + .response-switch-track { opacity: .55; }
+.permission-choice:has(:disabled), .permission-choice input:disabled { cursor: default; }
+.consents #permissions-actions[aria-busy=true] :is(button,input,label) { cursor: progress; }
+.consents .privacy-questions { margin-top: 16px; }
+.consents #permission-info .disclosure-content { padding-inline: 16px; }
+.consents #permission-info summary { font-size: 1rem; }
+.document-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 12px; }
+.consents .privacy-page :is(.document-links a, .data-contact) {
+  display: inline-flex; align-items: center; min-height: 44px;
+  font-size: .9375rem; color: var(--green); font-weight: 550; text-underline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .consents .response-switch-track, .consents .response-switch-track::after { transition: none; }
+}
+
+/* Reserve only the height of the longest translated state, even with larger system text. */
+.voice-descriptions { display: grid; }
+.voice-descriptions small { grid-area: 1 / 1; }
+.voice-descriptions [aria-hidden] { visibility: hidden; }

@@ -18,7 +18,6 @@
   <link rel="stylesheet" href="./profile.css">
   <link rel="stylesheet" href="./privacy.css">
   <script type="module" src="./privacy.mjs"></script>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body class="account-app privacy-view">
   <main class="privacy-page">
@@ -27,13 +26,16 @@
       <nav aria-label="Язык страницы"><a lang="ru" hreflang="ru" href="./privacy.html" aria-current="page">Русский</a> <a lang="uk" hreflang="uk" href="./privacy.uk.html">Українська</a> <a lang="en" hreflang="en" href="./privacy.en.html">English</a></nav>
     </header>
     <h1>Данные и контакт</h1>
-    <p class="privacy-intro">Бот сохраняет диалоги. Так можно продолжить вчерашний разговор и вернуться к своим ошибкам.</p>
-    <section class="owner-contact" aria-labelledby="owner-title">
-      <h2 id="owner-title">Связаться с автором</h2>
+    <p class="privacy-intro">Ты общаешься с AI для практики чешского. Ответы и распознавание речи могут содержать ошибки; озвучка синтетическая. Бот сохраняет диалоги, чтобы продолжать разговор и возвращаться к разбору.</p>
+    <div class="privacy-questions">
+      <details>
+        <summary>Кто отвечает за данные</summary>
+        <div class="owner-contact">
+      <p>Бота предоставляет Vladyslav Asyrbabayan, podnikající fyzická osoba (OSVČ), IČO 30349575.</p>
       <p>Напиши мне, если хочешь задать вопрос о своих данных, запросить их копию или перестать пользоваться ботом.</p>
       <a href="https://t.me/qqrayzqq">Написать в Telegram <span>@qqrayzqq</span></a>
-    </section>
-    <div class="privacy-questions">
+        </div>
+      </details>
       <details>
         <summary>Что сохраняется после занятия?</summary>
         <p>В истории остаются твои сообщения, расшифровки голосовых, ответы бота и их озвучка, исправления и краткое содержание диалога. Бот хранит учебную историю, пока ты её не удалишь.</p>
@@ -51,10 +53,15 @@
         <p>Отправь в чате <code>/delete_history</code> и подтверди удаление. Бот удалит учебную историю, исправления, расшифровки, краткое содержание, итоги занятий, обращения о связанных ответах и сохранённую озвучку ответов. Заметка владельца об этом участнике тоже удаляется; статусы связанных обращений удаляются вместе с обращениями.</p>
         <p>Настройки, доступ и журнал решений о допуске, учёт квот, общие отзывы о боте и технические идентификаторы для очистки сохранятся. Технические события без содержания переписки сохраняются до плановой очистки. Сообщения в Telegram останутся в чате. У внешних сервисов могут сохраняться данные обработки.</p>
       </details>
+      <details>
+        <summary>Что остаётся на устройстве?</summary>
+        <p>Тема интерфейса и технический признак навигации внутри Telegram хранятся в sessionStorage до завершения сессии. Этот признак не содержит Telegram ID и не даёт доступ к данным. Декоративная анимация серии использует только память открытой страницы. Шрифты и иконки загружаются с этого сайта; Telegram SDK подключается на странице данных только при наличии Telegram-контекста.</p>
+      </details>
     </div>
   </main>
   <nav class="app-nav" aria-label="Разделы приложения">
     <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=practice"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#message-circle"/></svg><span>Практика</span></a>
+    <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=cards"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#layers"/></svg><span>Карточки</span></a>
     <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=profile"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#user-round"/></svg><span>Профиль</span></a>
     <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=settings"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#sliders-horizontal"/></svg><span>Настройки</span></a>
     <a class="app-nav-item" href="./profile.html?lang=ru&amp;view=help" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./assets/icons.svg#life-buoy"/></svg><span>Помощь</span></a>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Разрешения · Česky spolu</title>
+  <link rel="icon" href="data:,">
+  <script data-theme-bootstrap>
+    // Restore the explicit choice before CSS paints, even while the SDK loads.
+    try {
+      const theme = sessionStorage.getItem('czech-tutor-theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch { /* System theme remains available when storage is blocked. */ }
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./profile.css">
+  <link rel="stylesheet" href="./privacy.css">
+  <link rel="stylesheet" href="./privacy-permissions.css">
+  <script type="module" src="./privacy-permissions.mjs"></script>
+</head>
+<body class="account-app privacy-view consents">
+  <main class="privacy-page">
+    <header>
+      <a id="permissions-back" class="profile-back" href="./profile.html#settings"><span aria-hidden="true">←</span> Настройки</a>
+
+    </header>
+    <h1 id="permissions-title">Конфиденциальность и данные</h1>
+    <p id="permissions-status" role="status" aria-live="polite">Загрузка…</p>
+    <section id="permissions-actions" aria-label="Разрешения на практику" hidden>
+      <div id="permissions-start" hidden>
+        <p id="start-notice"></p>
+        <div class="document-links">
+          <a data-document="privacy" href="/privacy?lang=ru">Конфиденциальность</a>
+          <a data-document="terms" href="/terms?lang=ru">Условия</a>
+        </div>
+        <button id="permissions-begin" type="button" class="primary-button">Начать с голосом</button>
+        <button id="permissions-text-only" type="button">Только текст</button>
+        <button id="permissions-refuse" type="button">Пока нет</button>
+      </div>
+      <div id="permission-list" hidden>
+        <p id="practice-state"></p>
+        <button id="permission-voice" type="button" data-purpose="voice_processing"></button>
+        <button id="permission-chat" type="button" data-purpose="text_practice"></button>
+      </div>
+    </section>
+    <button id="permissions-refresh" type="button" hidden>Проверить статус разрешений</button>
+    <div id="permissions-details" hidden>
+      <div class="privacy-questions">
+        <details id="permission-info" hidden>
+          <summary>Как используются данные?</summary>
+          <p id="permissions-notice" class="permissions-notice"></p>
+        </details>
+      </div>
+      <div class="document-links">
+        <a id="permissions-policy" data-document="privacy" href="/privacy?lang=ru">Конфиденциальность</a>
+        <a data-document="terms" href="/terms?lang=ru">Условия</a>
+      </div>
+    </div>
+    <a class="data-contact" href="mailto:asirbabayanvlad@gmail.com">Копия или удаление данных</a>
+  </main>
+</body>
+</html>

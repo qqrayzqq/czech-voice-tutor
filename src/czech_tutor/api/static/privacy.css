@@ -30,3 +30,13 @@
 .privacy-view .privacy-page { padding-top: max(18px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px)); }
 .privacy-view .privacy-page :is(header, h1, h2, p, a, summary) { min-width: 0; overflow-wrap: anywhere; }
 .privacy-view .privacy-page header nav { flex-wrap: wrap; }
+
+.privacy-page .profile-back,.privacy-page header nav a,.privacy-page summary{cursor:pointer}
+.privacy-page header nav{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.privacy-page header nav a{padding:8px 3px}
+
+@media (hover: hover) {
+ .privacy-page .profile-back:hover,.privacy-page header nav a:hover { background:var(--green-soft); color:var(--green); border-color:var(--green) }
+ .privacy-page summary:hover{color:var(--green);background:var(--green-soft);border-radius:10px}
+}
+.privacy-page header a:active{background:var(--green-soft)}

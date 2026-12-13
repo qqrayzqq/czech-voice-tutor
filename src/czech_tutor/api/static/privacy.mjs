@@ -3,11 +3,12 @@ import { initializeDisclosures } from './disclosure-motion.mjs';
 import { reserveBottomNavigation } from './native-layout.mjs';
 import { readTheme } from './theme.mjs';
 import { buildMiniAppLink } from './mini-app-ui.mjs';
+import { loadPrivacyTelegram } from './privacy-telegram.mjs';
 
 reserveBottomNavigation();
 initializeNavIndicator();
 initializeDisclosures();
-const telegram = window.Telegram?.WebApp;
+const telegram = await loadPrivacyTelegram();
 function applyTheme() {
   const theme = readTheme() || telegram?.colorScheme;
   if (theme) document.documentElement.dataset.theme = theme;
@@ -25,7 +26,7 @@ document.querySelectorAll('a[href^="./"]').forEach(link => {
     : page === 'privacy.html' ? 'ru' : document.documentElement.lang;
   context.set('lang', language);
   const section = target.searchParams.get('view');
-  const hash = ['practice', 'profile', 'settings', 'help'].includes(section) ? `#${section}` : '';
+  const hash = ['practice', 'cards', 'profile', 'settings', 'help'].includes(section) ? `#${section}` : '';
   link.href = buildMiniAppLink(page, context) + hash;
 });
 
