@@ -40,6 +40,10 @@ function render() {
   byId('permissions-refresh').hidden = busy || !needsRefresh && Boolean(state);
   for (const control of actions.querySelectorAll('button, input')) control.disabled = needsRefresh;
   status.hidden = !status.textContent;
+  byId('data-contact-title').textContent = l('Копия или удаление данных', 'Копія або видалення даних', 'Copy or delete your data');
+  byId('data-contact-explanation').textContent = l('Здесь можно запросить копию или удаление данных. Выбери удобный контакт и опиши запрос.', 'Тут можна запросити копію або видалення даних. Обери зручний контакт і опиши запит.', 'Request a copy or deletion of your data. Choose a contact and describe your request.');
+  byId('data-contact-telegram').textContent = l('Написать в Telegram', 'Написати в Telegram', 'Contact on Telegram');
+  byId('data-contact-copy').textContent = l('Скопировать адрес', 'Скопіювати адресу', 'Copy email address');
   links();
   if (!enabled) return;
   const notice = state.mini_app_notice ?? state.notice;
@@ -117,3 +121,16 @@ window.addEventListener('pagehide', event => {
   telegram?.BackButton?.offClick(back); telegram?.offEvent?.('themeChanged', theme);
 });
 links(); telegram?.ready?.(); void update();
+
+byId('data-contact-copy').addEventListener('click', async () => {
+  const email = byId('data-contact-email');
+  try {
+    await navigator.clipboard.writeText(email.textContent);
+    byId('data-contact-status').textContent = l('Адрес скопирован.', 'Адресу скопійовано.', 'Email address copied.');
+  } catch {
+    const selection = window.getSelection();
+    const range = document.createRange(); range.selectNodeContents(email);
+    selection.removeAllRanges(); selection.addRange(range); email.focus();
+    byId('data-contact-status').textContent = l('Выделен адрес. Скопируй его через меню устройства.', 'Адресу виділено. Скопіюй її через меню пристрою.', 'Email selected. Copy it using your device menu.');
+  }
+});

@@ -127,6 +127,8 @@ function errorText(code) {
         'Переклад недоступний. Введи значення вручну.',
         'Translation unavailable. Enter the meaning yourself.'
       );
+    case 'audio_pending':
+      return l('Озвучка готовится. Попробуй ещё раз.', 'Озвучення готується. Спробуй ще раз.', 'Audio is being prepared. Try again.');
     case 'audio_unavailable':
       return l(
         'Звук сейчас недоступен.',
@@ -143,7 +145,7 @@ function errorText(code) {
 }
 
 // A view in the existing page. History contains no text, server ids or credentials.
-export function initializeLearning(telegram, profile = false, getLevel = () => 'A1') {
+export function initializeLearning(telegram, profile = false, getLevel = () => null) {
   const request = learningClient(telegram?.initData);
   async function api(...args) {
     const active = epoch;
@@ -231,6 +233,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       telegram?.BackButton?.hide();
       window.scrollTo(0, position);
       previousFocus?.focus({ preventScroll: true });
+      root.dispatchEvent(new Event('learning-closed', { bubbles: true }));
     }
   }
   function open() {
@@ -342,7 +345,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
           });
       }
       groups = collectSets((await api('catalog')).topics, getLanguage());
-      const level = getLevel()?.toUpperCase();
+      const level = (getLevel() || state.level || 'A1').toUpperCase();
       if (profileLevel !== level || !selectedLevel) {
         profileLevel = level;
         selectedLevel = groups.some((group) => group.level === level) ? level : level === 'C2' ? 'C1' : 'A1';
@@ -364,6 +367,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
   function personalAudio(item) {
     const key = JSON.stringify([item.id, item.target_cs]);
     if (!recordings.has(key)) {
+      // The server owns the audio cache and rechecks ownership/permissions on each play.
       const job = request('pronunciation', { card_id: item.id }).finally(() => recordings.delete(key));
       recordings.set(key, job);
     }
@@ -528,11 +532,11 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
   }
   function deck() {
     if (!profile && !groups.length) {
-      history.back();
+      launch('cards');
       return;
     }
     page(cardsTitle());
-    back.hidden = true;
+    back.hidden = profile;
     root.dataset.cardsHome = '';
     add.hidden = false;
     const cards = active();
@@ -541,7 +545,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       .sort(
         (a, b) => Number(a.phase === 'new') - Number(b.phase === 'new') || a.due_at.localeCompare(b.due_at)
       );
-    const top = tag('div', 'lc-hero');
+    const top = tag('div', 'lc-hero' + (due.length ? '' : ' lc-hero-upcoming'));
     const copy = tag('div');
     copy.append(
       tag(
@@ -550,11 +554,14 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         due.length
           ? dueTitle()
           : cards.length
-            ? l('На сегодня всё', 'На сьогодні все', 'All caught up')
+            ? l('Сейчас повторений нет', 'Зараз повторень немає', 'No cards due right now')
             : l('Начни с набора', 'Почни з набору', 'Start with a set')
       )
     );
     if (due.length) copy.prepend(tag('strong', null, due.length));
+    if (!due.length && state.next_due_at && Number.isFinite(Date.parse(state.next_due_at))) {
+      copy.append(note(l('Следующий повтор карточек: ', 'Наступне повторення карток: ', 'Next card review: ') + new Date(state.next_due_at).toLocaleString(getLanguage(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' }) + l(' · Прага', ' · Прага', ' · Prague')));
+    }
     const cta = button(
       due.length
         ? l('Повторить сейчас', 'Повторити зараз', 'Review now')
@@ -562,14 +569,14 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
           ? l('Повторить ещё', 'Повторити ще', 'Practise again')
           : l('Выбрать набор', 'Обрати набір', 'Choose a set'),
       () => {
-        if (cards.length) start(due.length ? due : cards, deck);
+        if (cards.length) start(due.length ? due : cards, deck, due.length ? 'scheduled' : 'free');
         else allSets();
       }
     );
     top.append(copy, art('cards'), cta);
     content.append(top);
     if (cards.length) content.append(button(
-      l('Проверить себя', 'Перевірити себе', 'Test yourself'),
+      l('Написать по-чешски', 'Написати чеською', 'Write in Czech'),
       () => quiz(false),
       'lc-alt lc-quiz-start'
     ));
@@ -765,12 +772,32 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
   }
   function setView(group, parent) {
     page(setsTitle(), parent);
-    const here = () => setView(group, parent);
+    const here = () => {
+      const retained = content.querySelector('.lc-cover');
+      const artwork = retained?.firstElementChild;
+      setView(group, parent);
+      const replacement = content.querySelector('.lc-cover');
+      if (artwork && replacement) replacement.firstElementChild.replaceWith(artwork);
+    };
     const find = lookup(active());
     const saved = group.entries.map(find).filter(Boolean);
     const missing = group.entries.filter((e) => !find(e));
-    function save(entries, stay = false) {
-      const y = scrollY;
+    function save(entries) {
+      function refreshSaved() {
+        // Read the viewport after the request: the learner may have scrolled while waiting.
+        const y = scrollY;
+        const anchor = [...content.querySelectorAll('.lc-word')].find(line => line.getBoundingClientRect().bottom > 0);
+        const anchorId = anchor?.dataset.entryId;
+        const anchorTop = anchor?.getBoundingClientRect().top;
+        here();
+        const lines = [...content.querySelectorAll('.lc-word')];
+        const updatedAnchor = lines.find(line => line.dataset.entryId === anchorId);
+        // The first import inserts Review saved words above the list. Keep the same word
+        // at the same viewport offset rather than restoring a stale absolute scrollY.
+        window.scrollTo(0, updatedAnchor ? scrollY + updatedAnchor.getBoundingClientRect().top - anchorTop : y);
+        const updatedFocus = lines.find(line => line.dataset.entryId === String(entries[0]?.id));
+        focusAfterLoad = updatedFocus?.querySelector('button') || updatedAnchor?.querySelector('button');
+      }
       run(async () => {
         try {
           const find = lookup(active());
@@ -779,13 +806,12 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         } catch (error) {
           if (error.message !== 'cancelled') {
             await load();
-            here();
+            refreshSaved();
           }
           throw error;
         }
         await load();
-        here();
-        if (stay) window.scrollTo(0, y);
+        refreshSaved();
       });
     }
     content.append(cover(group));
@@ -810,6 +836,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         { ...entry, entry_id: entry.id, id: null },
         card ? () => detail(card, false, returnToList(here, group.entries.indexOf(entry))) : null
       );
+      line.dataset.entryId = String(entry.id);
       if (!card) {
         const copy = line.querySelector('.lc-word-copy');
         const preview = example({ ...entry, entry_id: entry.id });
@@ -832,7 +859,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         check.setAttribute('aria-label', l('Добавлено', 'Додано', 'Saved'));
         line.append(check);
       } else {
-        const plus = button('+', () => save([entry], true), 'lc-plus');
+        const plus = button('+', () => save([entry]), 'lc-plus');
         plus.setAttribute('aria-label', addTitle() + ' · ' + entry.target_cs);
         line.append(plus);
       }
@@ -1188,14 +1215,6 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
           result = await api('cards', { ...data, ...source, language: c.language || getLanguage() });
         }
         if (manual) manualDraft = undefined;
-        if (
-          state.card_speech &&
-          (!c.id || result.target_cs !== c.target_cs) &&
-          !pronunciation.has(audioKey(result.target_cs))
-        ) {
-          // Saving never waits for the voice service. The speaker can retry a failed request.
-          void personalAudio(result).catch(() => {});
-        }
         await load();
         detail(result, true, profile ? parentView : () => history.back());
       });
@@ -1215,7 +1234,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     })));
 
     function outcomeTitle(outcome) {
-      return outcome === 'correct' ? l('Верно', 'Правильно', 'Correct')
+      return outcome === 'correct' ? l('✓ Верно!', '✓ Правильно!', '✓ Correct!')
         : outcome === 'diacritics' ? l('Проверь диакритику', 'Перевір діакритику', 'Check the diacritics')
           : l('Ещё потренируем', 'Ще потренуємо', 'Keep practising');
     }
@@ -1231,7 +1250,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       own.append(tag('span', 'lc-quiz-label', l('Твой ответ', 'Твоя відповідь', 'Your answer')));
       own.append(cs(item.answer, 'lc-quiz-written'));
       const expected = tag('div', 'lc-quiz-comparison');
-      if (!compact || item.outcome !== 'correct') expected.append(tag('span', 'lc-quiz-label', l('Верный ответ', 'Правильна відповідь', 'Correct answer')));
+      if (item.outcome !== 'correct') expected.append(tag('span', 'lc-quiz-label', l('Верный ответ', 'Правильна відповідь', 'Correct answer')));
       expected.append(cs(item.expected, 'lc-quiz-expected'));
       if (item.outcome !== 'correct') row.append(own);
       row.append(expected);
@@ -1239,10 +1258,10 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     }
 
     function showQuestion(question) {
-      page(l('Проверить себя', 'Перевірити себе', 'Test yourself'), deck);
+      page(l('Написать по-чешски', 'Написати чеською', 'Write in Czech'), deck);
       root.dataset.view = 'quiz';
       const box = panel(meter(question.index, question.total));
-      box.append(note(l('Как сказать по-чешски?', 'Як сказати чеською?', 'How would you say this in Czech?')));
+      box.append(note(l('Как написать по-чешски?', 'Як написати чеською?', 'How would you write this in Czech?')));
       const cue = tag('p', 'lc-question', question.prompt);
       cue.lang = question.language;
       box.append(cue);
@@ -1296,6 +1315,11 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         const box = panel(tag('h2', null,
           l('Верно', 'Правильно', 'Correct') + ' · ' + result.score + ' / ' + result.total));
         box.classList.add('lc-quiz-summary');
+        if (result.score === result.total) {
+          box.classList.add('lc-quiz-all-correct');
+          box.prepend(tag('p', 'lc-quiz-celebration', errorsOnly ? l('✓ Теперь всё верно!', '✓ Тепер усе правильно!', '✓ All correct now!') : l('✓ Всё верно!', '✓ Усе правильно!', '✓ All correct!')));
+        }
+        box.querySelector('h2').classList.add('lc-quiz-score');
         const diacritics = answers.filter(item => item.outcome === 'diacritics').length;
         if (diacritics) box.append(note(l('Диакритика', 'Діакритика', 'Diacritics') + ' · ' + diacritics));
         content.append(box);
@@ -1311,8 +1335,9 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       });
     }
   }
-  function start(cards, parent) {
-    const ids = cards.map((c) => c.id);
+  function start(cards, parent, requestedMode = null) {
+    let ids = cards.map((c) => c.id);
+    // A due queue is scheduled; sets may mix modes; a retry round is always free.
     let cursor = 0;
     const missed = [];
     async function next() {
@@ -1330,17 +1355,33 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
             button(l('Ещё раз', 'Ще раз', 'Try again') + ' · ' + missed.length, () =>
               start(
                 active().filter((c) => missed.includes(c.id)),
-                parent
+                parent, 'free'
               )
             )
           );
         content.append(button(cardsTitle(), deck, missed.length ? 'lc-alt' : 'lc-action'));
         return;
       }
-      const c = active().find((c) => c.id === ids[cursor]);
-      if (!c) throw Error('409');
-      const attempt = await api('reviews/next', { mode: c.due ? 'scheduled' : 'free', card_id: c.id });
-      if (!attempt.attempt_id || attempt.card_id !== c.id) throw Error('409');
+      await load();
+      let c = active().find((c) => c.id === ids[cursor]);
+      if (!c || (requestedMode === 'scheduled' && !c.due)) {
+        deck();
+        notice.textContent = l('Расписание обновилось. Прогресс сохранён. Показаны актуальные сроки.', 'Розклад оновився. Прогрес збережено. Показано актуальні строки.', 'The schedule changed. Your progress is saved. Current dates are shown.');
+        return;
+      }
+      const mode = requestedMode || (c.due ? 'scheduled' : 'free');
+      const attempt = await api('reviews/next', { mode, card_id: c.id });
+      if (!attempt.attempt_id || !attempt.card_id) {
+        await load(); deck();
+        notice.textContent = l('Сейчас повторений нет. Прогресс сохранён.', 'Зараз повторень немає. Прогрес збережено.', 'No cards due right now. Your progress is saved.');
+        return;
+      }
+      if (attempt.card_id !== c.id) {
+        // Resume the actual active card returned by the server, preserving its reveal state.
+        c = active().find(card => card.id === attempt.card_id);
+        if (!c) throw Error('409');
+        ids = [...ids.slice(0, cursor), c.id, ...ids.slice(cursor).filter(id => id !== c.id)];
+      }
       const path = 'reviews/' + attempt.attempt_id;
       page(l('Повторение', 'Повторення', 'Review'), parent);
       root.dataset.view = 'review';
@@ -1358,11 +1399,12 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         face.classList.add('lc-revealed');
         face.append(translation);
         let graded = false;
+        actions.replaceChildren(note(l('Как вспомнилось слово?', 'Як згадалося слово?', 'How did you recall the word?')));
         const grades = tag('div', 'lc-grades');
         for (const [grade, label] of [
-          ['again', l('Не знаю', 'Не знаю', 'Again')],
-          ['hard', l('Сложно', 'Складно', 'Hard')],
-          ['good', l('Знаю', 'Знаю', 'Good')],
+          ['again', l('Не помню', 'Не пам’ятаю', 'Forgot')],
+          ['hard', l('С трудом', 'Насилу', 'With effort')],
+          ['good', l('Помню', 'Пам’ятаю', 'Remembered')],
         ]) {
           const submit = button(
             label,
@@ -1381,9 +1423,18 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
               }),
             'lc-grade lc-' + grade
           );
+          const dueAt = answer.intervals?.[grade];
+          if (mode === 'scheduled' && dueAt && Number.isFinite(Date.parse(dueAt))) {
+            submit.setAttribute('aria-label', label);
+            const date = new Date(dueAt).toLocaleString(getLanguage(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' });
+            submit.append(tag('small', 'lc-grade-date', date));
+            submit.setAttribute('aria-description', date + l(' · Прага', ' · Прага', ' · Prague'));
+          }
           grades.append(submit);
         }
-        actions.replaceChildren(grades);
+        actions.append(grades, note(mode === 'free'
+          ? l('Свободное повторение не меняет сроки. «Не помню» вернёт слово в конце.', 'Вільне повторення не змінює строків. «Не пам’ятаю» поверне слово наприкінці.', 'Free practice keeps review dates. Forgot brings the word back at the end.')
+          : l('Сроки карточек — по Праге. «Не помню» вернёт слово в конце занятия.', 'Строки карток — за Прагою. «Не пам’ятаю» поверне слово наприкінці заняття.', 'Card review dates use Prague time. Forgot brings the word back at the end.')));
         if (pending) focusAfterLoad = grades.firstElementChild;
       }
       if (attempt.revealed) reveal(attempt);

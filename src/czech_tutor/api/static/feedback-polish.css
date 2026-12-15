@@ -17,3 +17,5 @@ body.feedback-app .source-transcript__uncertainty-summary .disclosure-icon {
   body.feedback-app .source-transcript { padding: 18px; }
   body.feedback-app .source-transcript__text { line-height: 1.8; margin-top: 18px; }
 }
+/* Empty correction lists have no following heading; match the last correction’s gap. */
+body.feedback-app #corrections-panel:has(#correction-list:empty):has(#empty-state[hidden]) .source-transcript { margin-bottom: 0; }

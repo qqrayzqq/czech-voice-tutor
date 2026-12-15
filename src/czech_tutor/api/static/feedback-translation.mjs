@@ -1,3 +1,4 @@
+const learningCloseListeners = new WeakMap();
 import { failureCode, learningClient } from './learning-client.mjs';
 import { getLanguage, t } from './localization.mjs';
 import { bindTranslationSelection } from './translation-selection.mjs';
@@ -103,10 +104,14 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     if (sheet.hidden || !word?.getBoundingClientRect) return;
     const bounds = word.getBoundingClientRect();
     const overlay = sheet.getBoundingClientRect();
-    if (bounds.bottom <= overlay.top - 12 || bounds.top >= overlay.bottom + 12) return;
     const view = doc.defaultView;
-    const above = overlay.top;
-    const below = view.innerHeight - overlay.bottom;
+    const navTop = doc.querySelector?.('.feedback-nav')?.getBoundingClientRect().top;
+    const bottom = Number.isFinite(navTop) ? Math.min(view.innerHeight, navTop) : view.innerHeight;
+    const visibleAbove = bounds.top >= 12 && bounds.bottom <= overlay.top - 12;
+    const visibleBelow = bounds.top >= overlay.bottom + 12 && bounds.bottom <= bottom - 12;
+    if (visibleAbove || visibleBelow) return;
+    const above = overlay.top - 12;
+    const below = bottom - overlay.bottom - 12;
     view.scrollBy({ top: above >= below ? bounds.bottom - overlay.top + 12
       : bounds.top - overlay.bottom - 12, behavior: 'instant' });
   }
@@ -233,6 +238,10 @@ export function initializeReplyTranslation({ feedback, initData, demo, elements 
     const observer = new doc.defaultView.ResizeObserver(updateSheetSpace);
     observer.observe(sheet);
   }
+  const previousListener = learningCloseListeners.get(doc);
+  if (previousListener) doc.removeEventListener?.('learning-closed', previousListener);
+  learningCloseListeners.set(doc, updateSheetSpace);
+  doc.addEventListener('learning-closed', updateSheetSpace);
   byId('translation-help').hidden = false;
   byId('reply-translation').hidden = !feedback.reply_cs.trim() || (!demo && !feedback.translation_available);
   return close;

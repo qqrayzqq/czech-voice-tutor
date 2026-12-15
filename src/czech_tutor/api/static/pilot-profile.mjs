@@ -100,7 +100,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const views = new URLSearchParams(window.location.search).getAll('view');
   const recapEntry = recapDisclosure && views.length === 1 && views[0] === 'practice';
   let stopRecapFocus = () => {};
+  let recapInteracted = false;
   if (recapEntry) {
+    recapDisclosure.classList.add('recap-entry');
+    byId('panel-practice').classList.add('recap-direct-entry');
+    // A recap deep link shows its target first, so later practice refreshes cannot move it.
+    recapDisclosure.parentElement.prepend(recapDisclosure);
     recapDisclosure.open = true;
     byId('conversation-disclosure').open = false;
     const state = byId('pilot-summary-state');
@@ -124,7 +129,8 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     observer?.observe(byId('panel-practice'));
     observer?.observe(recapDisclosure);
     const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
-    const stop = () => {
+    const stop = (event) => {
+      if (event) recapInteracted = true;
       active = false;
       observer?.disconnect();
       window.cancelAnimationFrame?.(frame);
@@ -144,13 +150,36 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   let pollTimer;
   let resolvePoll;
   const choices = () => [hourChoice, minuteChoice, zoneChoice].filter(Boolean);
+  function reserveRecapLayout() {
+    if (!recapEntry || !recapDisclosure.open) return;
+    const panel = byId('panel-practice');
+    const height = panel.getBoundingClientRect?.().height;
+    if (!Number.isFinite(height) || height <= 0) return;
+    const neighbor = recapInteracted ? [...panel.children].find(node => node !== recapDisclosure && node.getBoundingClientRect().bottom > 12 && node.getBoundingClientRect().top < innerHeight - 80) : null;
+    const layout = { y: window.scrollY, documentHeight: document.documentElement.scrollHeight, height, neighbor, neighborTop: neighbor?.getBoundingClientRect().top };
+    panel.style.minHeight = height + 'px';
+    return layout;
+  }
+  function restoreRecapLayout(layout) {
+    if (!layout) return;
+    const lostHeight = layout.documentHeight - document.documentElement.scrollHeight;
+    if (lostHeight > 0) {
+      byId('panel-practice').style.minHeight = layout.height + lostHeight + 'px';
+      // A synchronous height decrease may clamp scrollY before scroll anchoring runs.
+      window.scrollTo(0, layout.y);
+    }
+    if (layout.neighbor?.isConnected) window.scrollBy(0, layout.neighbor.getBoundingClientRect().top - layout.neighborTop);
+  }
   const setStatus = (section, message, error = false) => {
+    const layout = section === 'summary' ? reserveRecapLayout() : null;
     const element = byId(`pilot-${section}-status`);
     element.textContent = t(message);
     element.classList.toggle('is-error', error);
+    restoreRecapLayout(layout);
   };
   function stopPolling() { pollVersion++; clearTimeout(pollTimer); resolvePoll?.(); resolvePoll = null; }
   function failure(section, error) {
+    const layout = section === 'summary' ? reserveRecapLayout() : null;
     if (section === 'summary') {
       if (!summary) {
         byId('pilot-summary-state').textContent = '';
@@ -164,6 +193,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       setStatus(section, error.code === 'trial_limit' ? l('Тестовый бюджет закончился. Сохранённые итоги доступны.', 'Тестовий бюджет закінчився. Збережені підсумки доступні.', 'The test budget is used up. Saved recaps are still available.') : error.code === 'unauthorized' ? 'Открой мини-приложение заново из Telegram.'
         : error.code === 'conflict' ? l('Разговор изменился. Закрой этот итог и открой свежий из чата.', 'Розмова змінилася. Закрий цей підсумок і відкрий новий із чату.', 'The conversation has changed. Close this recap and open the latest one from chat.')
         : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
+      restoreRecapLayout(layout);
       return;
     }
     // A failed save retries the mutation; GET would discard the visible draft.
@@ -185,7 +215,9 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const previous = controls.map(control => control.disabled);
     controls.forEach(control => { control.disabled = true; });
     byId(`pilot-${section}`).setAttribute('aria-busy', 'true');
-    setStatus(section, message);
+    const initialRecap = section === 'summary' && recapEntry && !summary;
+    if (initialRecap) { byId('pilot-summary-retry').hidden = true; byId('pilot-summary-instructions').hidden = true; }
+    setStatus(section, initialRecap ? '' : message);
     try { await action(); }
     catch (error) { failure(section, error); }
     finally {
@@ -452,6 +484,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   }
   function renderSummary() {
     if (!summary) return;
+    const layout = reserveRecapLayout();
     const state = recapState(summary);
     byId('pilot-summary-title').textContent = t(summary.recap_partial
       ? 'Итог последней части разговора' : 'Итоги разговора');
@@ -499,6 +532,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     byId('pilot-summary-retry').textContent = t('Обновить данные');
     quotes.refresh();
     recordVisibleSummary();
+    restoreRecapLayout(layout);
   }
   function recordVisibleSummary() {
     if (!summary?.session_id || byId('panel-practice').hidden || (recapDisclosure && !recapDisclosure.open)) return;

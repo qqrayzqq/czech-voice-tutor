@@ -289,8 +289,15 @@ async function showProfile({ showError = false, keepLoading = false } = {}) {
       byId('main-content').setAttribute('aria-busy', 'false');
     }
     loading = false;
-    revealMiniApp();
     navigation.restoreScroll();
+    const recapTarget = byId('recap-disclosure');
+    if (recapTarget?.classList?.contains?.('recap-entry') && navigation.current() === 'practice') {
+      await document.fonts?.ready;
+      const statusHeight = byId('pilot-summary-state').getBoundingClientRect().height;
+      recapTarget.style.setProperty('--recap-entry-status-height', statusHeight + 'px');
+      window.scrollBy({top: recapTarget.getBoundingClientRect().top - 16, behavior: 'instant'});
+    }
+    revealMiniApp();
   }
 }
 

@@ -204,3 +204,18 @@
 .account-app #pilot-reminders .reminder-save-fallback[hidden] {
   display: none;
 }
+
+/* Allow initial positioning before asynchronous recap and practice content arrive. */
+.account-app #panel-practice.recap-direct-entry { min-height: calc(100dvh - var(--bottom-nav-height, 76px) - 32px); overflow-anchor: none; }
+
+.account-app #panel-practice.recap-direct-entry { animation: none; }
+
+/* Async recap sections must not override a learner’s wheel/touch scroll position. */
+#recap-disclosure.recap-entry { overflow-anchor: none; }
+
+#recap-disclosure.recap-entry #pilot-summary-state:not(:empty) { min-height: var(--recap-entry-status-height, 0px); }
+#recap-disclosure .pilot-actions:not(:has(button:not([hidden]), a:not([hidden]))) { display: none; }
+
+@media (max-width: 374px) {
+  #recap-disclosure.recap-entry #pilot-summary-state:not(:empty) { min-height: 2lh; }
+}

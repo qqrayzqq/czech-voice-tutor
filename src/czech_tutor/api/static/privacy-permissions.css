@@ -43,3 +43,7 @@
 .voice-descriptions { display: grid; }
 .voice-descriptions small { grid-area: 1 / 1; }
 .voice-descriptions [aria-hidden] { visibility: hidden; }
+
+#data-contact summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--green); font-weight: 600; }
+.data-contact-body { padding: 0 16px 12px; }
+#data-contact-email { user-select: text; overflow-wrap: anywhere; }

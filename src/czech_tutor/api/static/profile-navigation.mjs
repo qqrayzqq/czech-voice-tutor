@@ -94,7 +94,9 @@ export function initializeProfileNavigation(telegram, { returnLink = null, hasLe
     navigate('profile');
   });
 
-  function restore() {
+  function restore(event) {
+    // Initial pageshow arrives after profile data and must not undo the deep-link position.
+    if (event?.type === 'pageshow' && !event.persisted && params.get('view') === 'practice' && current === 'practice') return;
     const next = route();
     if (next !== current) positions.set(current, Math.max(0, window.scrollY || 0));
     current = next;
