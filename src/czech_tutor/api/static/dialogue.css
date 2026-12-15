@@ -26,19 +26,20 @@
 .talk h3 {
   font-size: 1rem;
 }
-.talk-title,
 .talk-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+.talk-title {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-.talk-title {
   justify-content: space-between;
 }
-.talk-buttons > * {
-  flex: 1 0 auto;
-}
+
 .talk-badge {
   font-size: 0.82rem;
   font-weight: 600;
@@ -221,9 +222,6 @@
   .talk-buttons {
     gap: 8px;
   }
-  .talk-buttons > * {
-    flex: 1 1 calc(50% - 8px);
-  }
   .talk-message {
     max-width: 100%;
     padding: 12px;
@@ -243,14 +241,11 @@
 .talk-input { scroll-margin-block: 20px 104px; }
 .talk-complete { scroll-margin-top: 20px; }
 
-.talk [data-waiting] { position: relative; overflow: hidden; }
-.talk-button-caption { visibility: hidden; }
-.talk-button-spinner { position: absolute; width: 18px; height: 18px; top: calc(50% - 9px); left: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: talk-wait .8s linear infinite; }
-.talk-buttons.is-recording { position: sticky; bottom: calc(var(--bottom-nav-height, 76px) + 10px); z-index: 2; background: var(--surface); padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
-@keyframes talk-wait { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .talk-button-spinner { animation: none; border-right-color: currentColor; } }
+.talk-buttons.is-recording { position: sticky; top: 8px; bottom: calc(var(--bottom-nav-height, 76px) + 10px); z-index: 3; background: var(--surface); padding: 8px; border: 1px solid var(--line); border-radius: 12px; gap: 8px; }
 
-.talk-button-waiting { position: absolute; inset: 0 8px 0 30px; display: flex; align-items: center; justify-content: center; font-size: .75rem; overflow-wrap: anywhere; line-height: 1.15; }
+.talk .talk-buttons > button { min-height: 48px; }
+
+
 .talk-body.is-refreshing > :is(button,a,.talk-sub) { visibility: hidden; }
 
 .talk .talk-status.is-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
@@ -258,4 +253,22 @@
 .talk-body.is-refreshing { position: relative; }
 .talk-body.is-refreshing > .talk-status { position: absolute; top: 2.75rem; inset-inline: 0; margin: 0; }
 
-.talk-buttons.is-recording > button { padding-inline: 8px; flex: 1 0 auto; white-space: nowrap; overflow-wrap: normal; }
+
+/* Reserve two equal action columns before requests, including hint states. */
+.talk-buttons > button { min-width: 0; }
+
+.talk-body { container-type: inline-size; }
+.talk-buttons > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@container (max-width: 18.5rem) { .talk-buttons { grid-template-columns: minmax(0, 1fr); } }
+.talk [data-waiting]:disabled { opacity: 1; background: var(--green); color: var(--page); }
+.talk-recording { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.talk-recording-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); animation: talk-record-pulse 1s ease-in-out infinite alternate; }
+.talk-recording-time { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; flex-shrink: 0; }
+.talk-recording-note { min-height: 3em; line-height: 1.5; grid-column: 1 / -1; margin: 0; font-size: .8125rem; }
+@keyframes talk-record-pulse { to { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .talk-recording-dot { animation: none; } }
+
+.talk-body:has(.is-recording) > button:last-child { display: none; }
+@media (max-height: 620px) { .talk-body:has(.is-recording) > button:last-child { display: block; visibility: hidden; } }
+
+.talk .talk-buttons .primary-button { min-height: max(48px, calc(1lh + 26px)); }

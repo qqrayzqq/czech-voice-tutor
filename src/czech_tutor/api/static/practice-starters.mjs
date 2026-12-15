@@ -1,3 +1,4 @@
+import { setButtonWaiting } from './button-waiting.mjs';
 import { t, onLanguageChange } from './localization.mjs';
 import { newPracticeRequestId, practiceErrorMessage } from './practice-client.mjs';
 
@@ -70,6 +71,7 @@ export function initializePracticeStarters({
   const blockedTopics = new Map();
   let startMessage = '';
   let startFailed = false;
+  let restoreWaiting;
 
   function render() {
     for (const key of Object.keys(practiceStarters)) {
@@ -79,9 +81,12 @@ export function initializePracticeStarters({
     phrase.value = practiceStarters[selected];
     copy.disabled = copying || starting;
     start.disabled = starting || sent || blockedTopics.has(selected) || (!startPractice && !demo);
-    byId('starter-start-label').textContent = t(starting ? 'Начинаем…' : sent ? 'Разговор начат'
+    restoreWaiting?.(); restoreWaiting = null;
+    byId('starter-start-label').textContent = t(sent ? 'Разговор начат'
       : startFailed ? 'Попробовать ещё раз' : 'Начать разговор');
+    if (starting) restoreWaiting = setButtonWaiting(start, t('Начинаем…'));
     startStatus.textContent = t(startMessage);
+    startStatus.classList?.toggle('is-announcement', starting);
     const messages = {
       copying: 'Копируем…',
       copied: 'Скопировано. Вставь реплику в чат с ботом.',
@@ -122,7 +127,12 @@ export function initializePracticeStarters({
   });
   start.addEventListener('click', async () => {
     if (starting || sent || blockedTopics.has(selected)) return;
-    if (localStart) return localStart(selected);
+    if (localStart) {
+      starting = true; render();
+      try { await localStart(selected); }
+      finally { starting = false; render(); }
+      return;
+    }
     if (demo || !startPractice) {
       startMessage = 'Открой профиль в Telegram, чтобы начать разговор.';
       render();

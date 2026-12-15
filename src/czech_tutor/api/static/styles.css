@@ -402,7 +402,7 @@ h1 { font-size: clamp(30px, 5vw, 43px); line-height: 1.2; font-weight: 600; lett
 .disclosure-content { display: flow-root; min-width: 0; }
 .ui-disclosure .disclosure-content { animation: none !important; }
 :is(.help-guide, .privacy-questions) .disclosure-content > p { margin: 16px; color: var(--ink); font-size: .9375rem; line-height: 1.75; }
-.starter-preview .disclosure-content { padding: 0 14px 14px; }
+.starter-preview .disclosure-content { padding: 14px; }
 .recap-points .disclosure-content { padding: 0 16px 12px; }
 @media (hover: hover) {
   :where(.account-app, .feedback-app, .voice-app) .ui-disclosure:not([open]) > summary:hover { background: var(--page); }
@@ -495,3 +495,18 @@ html:has(.app-nav, .feedback-nav) {
 @media (hover: hover) {
   :is(.app-nav-item, .feedback-nav-item):hover { color: var(--green); background: var(--green-soft); }
 }
+
+body.account-app button[data-waiting] { display: grid; place-items: center; opacity: 1; }
+.talk-button-caption, .talk-button-waiting { grid-area: 1 / 1; }
+.talk-button-caption { visibility: hidden; }
+.talk-button-waiting { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; line-height: inherit; white-space: nowrap; }
+.talk-button-spinner { flex: 0 0 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: talk-wait .8s linear infinite; }
+
+@keyframes talk-wait { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) { .talk-button-spinner { animation: none; } }
+
+body.account-app button[data-waiting]:disabled { opacity: 1; }
+.is-announcement { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#pilot-summary-actions > button { width: 100%; }

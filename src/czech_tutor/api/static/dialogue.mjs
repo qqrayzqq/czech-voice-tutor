@@ -1,3 +1,4 @@
+import { setButtonWaiting } from './button-waiting.mjs';
 import { learningClient } from './learning-client.mjs';
 import { getLanguage, onLanguageChange } from './localization.mjs';
 
@@ -75,6 +76,8 @@ export function mountDialogue(telegram) {
     busy = false,
     draft = '',
     cancelAudio,
+    permissionVersion = 0,
+    clearRecordingPosition = () => {},
     clock,
     ask = false,
     generation = 0,
@@ -199,14 +202,9 @@ export function mountDialogue(telegram) {
     busy = true;
     let restoreTrigger = () => {};
     if (trigger) {
-      const original = trigger.textContent;
-      trigger.dataset.waiting = ''; trigger.setAttribute('aria-busy', 'true');
-      const caption = el('span', 'talk-button-caption', original);
-      const waiting = el('span', 'talk-button-waiting', label || l('Сохраняю…', 'Зберігаю…', 'Saving…'));
-      const spinner = el('span', 'talk-button-spinner'); spinner.setAttribute('aria-hidden', 'true');
-      trigger.replaceChildren(caption, waiting, spinner);
-      restoreTrigger = () => { trigger.textContent = original; trigger.removeAttribute('aria-busy'); delete trigger.dataset.waiting; };
+      restoreTrigger = setButtonWaiting(trigger, label || l('Сохраняю…', 'Зберігаю…', 'Saving…'));
     }
+    root.append(status);
     body.inert = true;
     topics.inert = true;
     msg(label);
@@ -321,28 +319,51 @@ export function mountDialogue(telegram) {
     }
     busy = true;
     let stream;
+    const permissionToken = ++permissionVersion;
+    cancelAudio = () => { permissionVersion++; msg(''); };
+    const voiceButton = activeButton;
+    const restorePermission = voiceButton ? setButtonWaiting(voiceButton, l('Микрофон…', 'Мікрофон…', 'Microphone…')) : () => {};
+    msg(l('Разреши доступ к микрофону.', 'Дозволь доступ до мікрофона.', 'Allow microphone access.'));
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (panel.hidden || document.hidden) {
+      cancelAudio = null;
+      if (permissionToken !== permissionVersion || panel.hidden || document.hidden) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       const rec = new MediaRecorder(stream);
       const chunks = [];
+      let stopped = false, failed = false;
       let sending = false,
-        timer;
-      const stop = (send) => {
+        timer, ticker, startedAt;
+      const stop = (send, automatic = false) => {
+        if (stopped) return;
+        stopped = true;
+        controls.querySelector('.talk-recording-dot')?.remove();
+        const phase = controls.querySelector('.talk-recording > span');
+        // Preserve text nodes: replacing them can move WebKit's scroll anchor.
+        if (phase) phase.firstChild.data = l('Остановлено', 'Зупинено', 'Stopped');
+        const elapsed = controls.querySelector('.talk-recording-time');
+        if (elapsed) elapsed.firstChild.data = '0:' + String(automatic ? 15 : Math.min(15, Math.floor((performance.now() - startedAt) / 1000))).padStart(2, '0') + ' / 0:15';
+        const note = controls.querySelector('.talk-recording-note');
+        if (note) note.firstChild.data = send ? l('Проверь текст перед отправкой ответа.', 'Перевір текст перед надсиланням відповіді.', 'Check the text before sending your answer.') : '';
+        controls.querySelectorAll('button').forEach(node => { node.disabled = true; });
         clearTimeout(timer);
+        clearInterval(ticker);
         sending = send;
+        msg(l('Запись остановлена.', 'Запис зупинено.', 'Recording stopped.'));
+        status.classList.add('is-announcement');
         if (rec.state === 'recording') rec.stop();
         stream.getTracks().forEach((t) => t.stop());
       };
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = () => {
+        if (!stopped) stop(false);
+        clearInterval(ticker);
         cancelAudio = null;
         body.inert = false;
         if (!sending) {
-          msg('');
+          msg(failed ? l('Не удалось записать голос. Попробуй ещё раз.', 'Не вдалося записати голос. Спробуй ще раз.', 'Recording failed. Try again.') : l('Запись отменена.', 'Запис скасовано.', 'Recording cancelled.'));
           if (pageActive && !panel.hidden && !document.hidden) {
             renderAtComposer(); showComposer();
           } else render();
@@ -371,23 +392,69 @@ export function mountDialogue(telegram) {
               throw new Error('voice');
             }
           },
-          l('Распознаю речь…', 'Розпізнаю мовлення…', 'Transcribing…'),
+          l('Распознаю…', 'Розпізнаю…', 'Transcribing…'),
           send,
           true,
         );
       };
+      rec.onstart = () => {
+        if (stopped || rec.state !== 'recording') return;
+        startedAt = performance.now();
+        const indicator = el('div', 'talk-recording');
+        indicator.append(el('span', 'talk-recording-dot'), el('span', '', l('Запись', 'Запис', 'Recording')));
+        const elapsed = el('span', 'talk-recording-time', '0:00 / 0:15');
+        indicator.append(elapsed);
+        controls.prepend(indicator);
+        controls.append(el('p', 'talk-recording-note', l('Через 15 секунд автоматически распознаем речь.', 'Через 15 секунд автоматично розпізнаємо мовлення.', 'Auto-stop and transcription after 15 seconds.')));
+        ticker = setInterval(() => { elapsed.firstChild.data = '0:' + String(Math.min(15, Math.floor((performance.now() - startedAt) / 1000))).padStart(2, '0') + ' / 0:15'; }, 200);
+        timer = setTimeout(() => stop(true, true), 15000);
+        msg(l('Запись началась.', 'Запис почався.', 'Recording started.'));
+        status.classList.add('is-announcement');
+        (stream.getAudioTracks?.() || stream.getTracks()).forEach(track => {
+          const interrupted = () => { if (!stopped) { failed = true; stop(false); } };
+          track.addEventListener?.('ended', interrupted, { once: true });
+          track.addEventListener?.('mute', interrupted, { once: true });
+          if (track.muted || track.readyState === 'ended') interrupted();
+        });
+      };
+      rec.onerror = () => { failed = true; stop(false); };
       rec.start();
       cancelAudio = () => stop(false);
       input.disabled = true;
-      const send = button(l('Распознать', 'Розпізнати', 'Transcribe'), () => stop(true), true);
+      const send = button(l('Остановить', 'Зупинити', 'Stop'), () => stop(true), true);
       controls.classList.add('is-recording');
       controls.replaceChildren(send, button(l('Отменить', 'Скасувати', 'Cancel'), cancelAudio));
-      msg(l('Идёт запись · до 15 секунд', 'Триває запис · до 15 секунд', 'Recording · up to 15 seconds'));
-      timer = setTimeout(() => stop(true), 15000);
-    } catch {
+      let offset = 0;
+      let positionFrame;
+      const position = () => {
+        positionFrame = null;
+        if (!controls.isConnected) return;
+        const box = controls.getBoundingClientRect();
+        const naturalTop = box.top - offset;
+        const nav = Number.parseFloat(getComputedStyle(root).getPropertyValue('--bottom-nav-height')) || 76;
+        const lower = Math.max(8, innerHeight - nav - 10 - box.height);
+        offset = Math.min(lower, Math.max(8, naturalTop)) - naturalTop;
+        controls.style.translate = '0 ' + offset + 'px';
+      };
+      const schedulePosition = () => { if (!positionFrame) positionFrame = requestAnimationFrame(position); };
+      window.addEventListener('scroll', schedulePosition, { passive: true });
+      window.addEventListener('resize', schedulePosition);
+      clearRecordingPosition = () => {
+        cancelAnimationFrame(positionFrame);
+        window.removeEventListener('scroll', schedulePosition);
+        window.removeEventListener('resize', schedulePosition);
+        controls.style.translate = '';
+      };
+      schedulePosition();
+
+    } catch (error) {
+      if (permissionToken !== permissionVersion || panel.hidden || document.hidden) { msg(''); return; }
       stream?.getTracks().forEach((t) => t.stop());
-      displayError(new Error('voice'));
+      if (error.name === 'NotAllowedError') msg(l('Нет доступа к микрофону. Разреши его в настройках и попробуй снова.', 'Немає доступу до мікрофона. Дозволь його в налаштуваннях і спробуй знову.', 'Microphone access denied. Allow it in settings and try again.'));
+      else displayError(new Error('voice'));
     } finally {
+      restorePermission();
+      if (!stream) cancelAudio = null;
       busy = false;
     }
   }
@@ -485,6 +552,8 @@ export function mountDialogue(telegram) {
     return result;
   }
   function render() {
+    clearRecordingPosition();
+    clearRecordingPosition = () => {};
     clearInterval(clock);
     if (!state || cancelAudio) return;
     const live = state.phase !== 'idle';
@@ -634,12 +703,7 @@ export function mountDialogue(telegram) {
         const startTimer = button(l('Начать отсчёт', 'Почати відлік', 'Start timer'), () => turn('ready'), true);
         if (preparingTimer) {
           startTimer.disabled = true;
-          startTimer.dataset.waiting = '';
-          startTimer.setAttribute('aria-busy', 'true');
-          const caption = el('span', 'talk-button-caption', startTimer.textContent);
-          const waiting = el('span', 'talk-button-waiting', l('Готовлю…', 'Готую…', 'Preparing…'));
-          const spinner = el('span', 'talk-button-spinner'); spinner.setAttribute('aria-hidden', 'true');
-          startTimer.replaceChildren(caption, waiting, spinner);
+          setButtonWaiting(startTimer, l('Готовлю…', 'Готую…', 'Preparing…'));
         }
         body.append(startTimer);
       }
