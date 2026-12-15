@@ -15,13 +15,13 @@
           "uk": "сусід",
           "en": "neighbour"
         },
-        "grammar": "bydlím, bydlíte, сменить лицо",
+        "grammar": "soused → sousedka, sousedé",
         "full": false,
-        "example_cs": "Bydlím hned vedle.",
+        "example_cs": "Náš nový soused je z Brna.",
         "example_translation": {
-          "ru": "Я живу совсем рядом.",
-          "uk": "Я живу зовсім поруч.",
-          "en": "I live right next door."
+          "ru": "Наш новый сосед из Брно.",
+          "uk": "Наш новий сусід із Брно.",
+          "en": "Our new neighbour is from Brno."
         }
       },
       {
@@ -137,13 +137,13 @@
           "uk": "рогалик",
           "en": "bread roll"
         },
-        "grammar": "jeden, dva, pět rohlíků",
+        "grammar": "jeden rohlík, dva rohlíky",
         "full": false,
-        "example_cs": "Ještě jeden, prosím.",
+        "example_cs": "Chcete k polévce i rohlík?",
         "example_translation": {
-          "ru": "Ещё один, пожалуйста.",
-          "uk": "Ще один, будь ласка.",
-          "en": "One more, please."
+          "ru": "Хотите к супу ещё и рогалик?",
+          "uk": "Хочете до супу ще й рогалик?",
+          "en": "Would you like a bread roll with your soup as well?"
         }
       },
       {
@@ -154,13 +154,13 @@
           "uk": "два рогалики",
           "en": "two bread rolls"
         },
-        "grammar": "jeden, dva, pět rohlíků",
+        "grammar": "dva rohlíky × pět rohlíků",
         "full": false,
-        "example_cs": "Ještě jeden, prosím.",
+        "example_cs": "Vezmu si ještě dva rohlíky.",
         "example_translation": {
-          "ru": "Ещё один, пожалуйста.",
-          "uk": "Ще один, будь ласка.",
-          "en": "One more, please."
+          "ru": "Возьму ещё два рогалика.",
+          "uk": "Візьму ще два рогалики.",
+          "en": "I'll have two more bread rolls."
         }
       },
       {
@@ -198,13 +198,13 @@
           "uk": "сумка",
           "en": "bag"
         },
-        "grammar": "kartou, hotově",
+        "grammar": "jedna taška → jednu tašku",
         "full": false,
-        "example_cs": "Můžu platit kartou?",
+        "example_cs": "Stačí vám jedna taška?",
         "example_translation": {
-          "ru": "Можно картой?",
-          "uk": "Можна розрахуватися карткою?",
-          "en": "Can I pay by card?"
+          "ru": "Вам хватит одного пакета?",
+          "uk": "Вам вистачить одного пакета?",
+          "en": "Is one bag enough for you?"
         }
       },
       {
@@ -259,13 +259,13 @@
           "uk": "зупинка",
           "en": "stop"
         },
-        "grammar": "mám + инфинитив, nastoupit",
+        "grammar": "zastávka → na zastávce",
         "full": false,
-        "example_cs": "Kde mám vystoupit?",
+        "example_cs": "Kde je nejbližší zastávka?",
         "example_translation": {
-          "ru": "Где мне выходить?",
-          "uk": "Де мені виходити?",
-          "en": "Where should I get off?"
+          "ru": "Где ближайшая остановка?",
+          "uk": "Де найближча зупинка?",
+          "en": "Where is the nearest stop?"
         }
       },
       {
@@ -276,13 +276,13 @@
           "uk": "вийти тут",
           "en": "get off here"
         },
-        "grammar": "mám + инфинитив, nastoupit",
+        "grammar": "vystoupit → vystoupím, vystoupíme",
         "full": false,
-        "example_cs": "Kde mám vystoupit?",
+        "example_cs": "Máme vystoupit tady, nebo až u nádraží?",
         "example_translation": {
-          "ru": "Где мне выходить?",
-          "uk": "Де мені виходити?",
-          "en": "Where should I get off?"
+          "ru": "Нам выйти здесь или только у вокзала?",
+          "uk": "Нам вийти тут чи вже біля вокзалу?",
+          "en": "Should we get off here or wait until we reach the station?"
         }
       },
       {
@@ -381,13 +381,13 @@
           "uk": "вхід",
           "en": "entrance"
         },
-        "grammar": "do pěti, od osmi",
+        "grammar": "vchod do domu, u vchodu",
         "full": false,
-        "example_cs": "Do kolika máte otevřeno?",
+        "example_cs": "Hlavní vchod je z druhé strany.",
         "example_translation": {
-          "ru": "До скольких вы открыты?",
-          "uk": "До котрої ви відчинені?",
-          "en": "What time do you close?"
+          "ru": "Главный вход с другой стороны.",
+          "uk": "Головний вхід з іншого боку.",
+          "en": "The main entrance is on the other side."
         }
       },
       {
@@ -553,11 +553,11 @@
         },
         "grammar": "čekárna → v čekárně",
         "full": false,
-        "example_cs": "Kde je čekárna?",
+        "example_cs": "Počkám na tebe v čekárně.",
         "example_translation": {
-          "ru": "Где зал ожидания?",
-          "uk": "Де зала очікування?",
-          "en": "Where is the waiting room?"
+          "ru": "Я подожду тебя в зале ожидания.",
+          "uk": "Я зачекаю на тебе в залі очікування.",
+          "en": "I'll wait for you in the waiting room."
         }
       },
       {
@@ -595,13 +595,13 @@
           "uk": "пластир",
           "en": "adhesive bandage"
         },
-        "grammar": "malé → menší",
+        "grammar": "jedna náplast, dvě náplasti",
         "full": false,
-        "example_cs": "Máte menší balení?",
+        "example_cs": "Nemáš prosím náplast?",
         "example_translation": {
-          "ru": "Есть упаковка поменьше?",
-          "uk": "У вас є менша упаковка?",
-          "en": "Do you have a smaller pack?"
+          "ru": "У тебя случайно нет пластыря?",
+          "uk": "У тебе, бува, немає пластиру?",
+          "en": "Do you happen to have a plaster?"
         }
       },
       {
@@ -612,13 +612,13 @@
           "uk": "упаковка пластирів",
           "en": "pack of bandages"
         },
-        "grammar": "malé → menší",
+        "grammar": "balení čeho? → náplastí",
         "full": false,
-        "example_cs": "Máte menší balení?",
+        "example_cs": "Prosím jedno balení náplastí.",
         "example_translation": {
-          "ru": "Есть упаковка поменьше?",
-          "uk": "У вас є менша упаковка?",
-          "en": "Do you have a smaller pack?"
+          "ru": "Одну упаковку пластырей, пожалуйста.",
+          "uk": "Одну упаковку пластирів, будь ласка.",
+          "en": "One pack of plasters, please."
         }
       },
       {
@@ -717,13 +717,13 @@
           "uk": "номер",
           "en": "number"
         },
-        "grammar": "jednou, dvakrát, медленнее pomaleji",
+        "grammar": "telefonní číslo, bez čísla",
         "full": false,
-        "example_cs": "Ještě jednou, prosím.",
+        "example_cs": "Můžete mi dát své telefonní číslo?",
         "example_translation": {
-          "ru": "Ещё раз, пожалуйста.",
-          "uk": "Ще раз, будь ласка.",
-          "en": "One more time, please."
+          "ru": "Можете дать мне свой номер телефона?",
+          "uk": "Можете дати мені свій номер телефону?",
+          "en": "Could you give me your phone number?"
         }
       },
       {
@@ -734,13 +734,13 @@
           "uk": "сказати повільно",
           "en": "say slowly"
         },
-        "grammar": "jednou, dvakrát, медленнее pomaleji",
+        "grammar": "říct → řeknu, řekněte",
         "full": false,
-        "example_cs": "Ještě jednou, prosím.",
+        "example_cs": "Můžete mi to říct pomalu?",
         "example_translation": {
-          "ru": "Ещё раз, пожалуйста.",
-          "uk": "Ще раз, будь ласка.",
-          "en": "One more time, please."
+          "ru": "Можете сказать мне это медленно?",
+          "uk": "Можете сказати мені це повільно?",
+          "en": "Could you say that slowly for me?"
         }
       },
       {
@@ -931,13 +931,13 @@
           "uk": "час прийому",
           "en": "appointment time"
         },
-        "grammar": "k + дат., k lékařce, na kontrolu",
+        "grammar": "volný termín → v domluveném termínu",
         "full": false,
-        "example_cs": "Potřebuji se objednat k lékaři.",
+        "example_cs": "Máte volný termín ještě tento týden?",
         "example_translation": {
-          "ru": "Мне нужно записаться к врачу.",
-          "uk": "Мені потрібно записатися до лікаря.",
-          "en": "I need to make a doctor’s appointment."
+          "ru": "У вас есть свободное время для записи ещё на этой неделе?",
+          "uk": "У вас є вільний час для запису ще цього тижня?",
+          "en": "Do you still have an appointment available this week?"
         }
       },
       {
@@ -992,13 +992,13 @@
           "uk": "відділення",
           "en": "ward"
         },
-        "grammar": "na oddělení, z oddělení",
+        "grammar": "dětské oddělení, na oddělení",
         "full": false,
-        "example_cs": "Kdy můžu přijít na návštěvu?",
+        "example_cs": "Kde najdu dětské oddělení?",
         "example_translation": {
-          "ru": "Когда можно навестить пациента?",
-          "uk": "Коли можна прийти провідати пацієнта?",
-          "en": "When can I come for a visit?"
+          "ru": "Где я могу найти детское отделение?",
+          "uk": "Де я можу знайти дитяче відділення?",
+          "en": "Where can I find the children's ward?"
         }
       },
       {
@@ -1009,13 +1009,13 @@
           "uk": "години відвідування",
           "en": "visiting hours"
         },
-        "grammar": "na oddělení, z oddělení",
+        "grammar": "návštěvní hodiny → během návštěvních hodin",
         "full": false,
-        "example_cs": "Kdy můžu přijít na návštěvu?",
+        "example_cs": "V kolik začínají návštěvní hodiny?",
         "example_translation": {
-          "ru": "Когда можно навестить пациента?",
-          "uk": "Коли можна прийти провідати пацієнта?",
-          "en": "When can I come for a visit?"
+          "ru": "Во сколько начинаются часы посещения?",
+          "uk": "О котрій починаються години відвідування?",
+          "en": "What time do visiting hours start?"
         }
       },
       {
@@ -1070,13 +1070,13 @@
           "uk": "взяти талон",
           "en": "take a ticket"
         },
-        "grammar": "ke + дат., k okénku",
+        "grammar": "vzít si → vezmu si, vezměte si",
         "full": false,
-        "example_cs": "Ke které přepážce mám jít?",
+        "example_cs": "Nejdřív si musíte vzít lístek s číslem.",
         "example_translation": {
-          "ru": "К какому окну мне идти?",
-          "uk": "До якого віконця мені підійти?",
-          "en": "Which counter should I go to?"
+          "ru": "Сначала вам нужно взять талон с номером.",
+          "uk": "Спочатку вам потрібно взяти талон із номером.",
+          "en": "First you need to take a numbered ticket."
         }
       },
       {
@@ -1110,17 +1110,17 @@
         "id": "A2.04.w",
         "target_cs": "zásilka",
         "translation": {
-          "ru": "отправление",
-          "uk": "відправлення",
+          "ru": "почтовое отправление",
+          "uk": "поштове відправлення",
           "en": "shipment"
         },
-        "grammar": "pro + вин., pro dopis",
+        "grammar": "zásilka → pro zásilku",
         "full": false,
-        "example_cs": "Jdu si pro balík.",
+        "example_cs": "Čeká tu na mě zásilka.",
         "example_translation": {
-          "ru": "Я за посылкой.",
-          "uk": "Я по посилку.",
-          "en": "I’m here to collect a parcel."
+          "ru": "Здесь меня ждёт почтовое отправление.",
+          "uk": "Тут на мене чекає поштове відправлення.",
+          "en": "There is a shipment waiting for me here."
         }
       },
       {
@@ -1131,13 +1131,13 @@
           "uk": "забрати відправлення",
           "en": "collect a shipment"
         },
-        "grammar": "pro + вин., pro dopis",
+        "grammar": "zásilka → vyzvednout zásilku",
         "full": false,
-        "example_cs": "Jdu si pro balík.",
+        "example_cs": "Jdu si vyzvednout zásilku na jméno Novák.",
         "example_translation": {
-          "ru": "Я за посылкой.",
-          "uk": "Я по посилку.",
-          "en": "I’m here to collect a parcel."
+          "ru": "Я за отправлением на имя Новак.",
+          "uk": "Я по відправлення на ім'я Новак.",
+          "en": "I'm here to collect a shipment in the name of Novák."
         }
       },
       {
@@ -1192,13 +1192,13 @@
           "uk": "пересісти в Брно",
           "en": "change in Brno"
         },
-        "grammar": "stihnu, stihneme",
+        "grammar": "Brno → v Brně, přestoupit na vlak",
         "full": false,
-        "example_cs": "Stihnu ten spoj?",
+        "example_cs": "Musíme přestoupit v Brně na rychlík.",
         "example_translation": {
-          "ru": "Я успею на этот рейс?",
-          "uk": "Я встигну на цей рейс?",
-          "en": "Will I catch that connection?"
+          "ru": "Нам нужно пересесть в Брно на скорый поезд.",
+          "uk": "Нам потрібно пересісти в Брно на швидкий поїзд.",
+          "en": "We need to change to an express train in Brno."
         }
       },
       {
@@ -1253,13 +1253,13 @@
           "uk": "кран, що протікає",
           "en": "dripping tap"
         },
-        "grammar": "v kuchyni, v koupelně",
+        "grammar": "kapající kohoutek → z kapajícího kohoutku",
         "full": false,
-        "example_cs": "V kuchyni kape kohoutek.",
+        "example_cs": "Můžete opravit ten kapající kohoutek?",
         "example_translation": {
-          "ru": "На кухне капает кран.",
-          "uk": "На кухні капає з крана.",
-          "en": "The kitchen tap is dripping."
+          "ru": "Можете починить этот капающий кран?",
+          "uk": "Можете полагодити цей кран, що капає?",
+          "en": "Could you fix that dripping tap?"
         }
       },
       {
@@ -1297,13 +1297,13 @@
           "uk": "розмір",
           "en": "size"
         },
-        "grammar": "vyzkoušet si, vyměnit něco za něco",
+        "grammar": "velikost → ve vaší velikosti",
         "full": false,
-        "example_cs": "Můžu si to vyzkoušet?",
+        "example_cs": "Máte velikost M i v modré?",
         "example_translation": {
-          "ru": "Можно примерить?",
-          "uk": "Можна приміряти?",
-          "en": "Can I try it on?"
+          "ru": "У вас есть размер M ещё и в синем цвете?",
+          "uk": "У вас є розмір M ще й у синьому кольорі?",
+          "en": "Do you also have size M in blue?"
         }
       },
       {
@@ -1314,13 +1314,13 @@
           "uk": "обміняти на більший розмір",
           "en": "exchange for a larger size"
         },
-        "grammar": "vyzkoušet si, vyměnit něco za něco",
+        "grammar": "vyměnit co za co? → tričko za větší",
         "full": false,
-        "example_cs": "Můžu si to vyzkoušet?",
+        "example_cs": "Šlo by to vyměnit za větší?",
         "example_translation": {
-          "ru": "Можно примерить?",
-          "uk": "Можна приміряти?",
-          "en": "Can I try it on?"
+          "ru": "Можно было бы обменять это на размер побольше?",
+          "uk": "Чи можна було б обміняти це на більший розмір?",
+          "en": "Could I exchange this for a larger size?"
         }
       },
       {
@@ -1358,13 +1358,13 @@
           "uk": "дзвінок",
           "en": "doorbell"
         },
-        "grammar": "mi, až + будущее",
+        "grammar": "zvonek → u zvonku",
         "full": false,
-        "example_cs": "Zavolejte mi, až tu budete.",
+        "example_cs": "Nefunguje nám zvonek, prosím zavolejte.",
         "example_translation": {
-          "ru": "Позвоните мне, когда будете здесь.",
-          "uk": "Зателефонуйте мені, коли будете на місці.",
-          "en": "Call me when you get here."
+          "ru": "У нас не работает дверной звонок, пожалуйста, позвоните по телефону.",
+          "uk": "У нас не працює дверний дзвінок, будь ласка, зателефонуйте.",
+          "en": "Our doorbell isn't working. Please call us."
         }
       },
       {
@@ -1375,13 +1375,13 @@
           "uk": "подзвонити у двері сусіда",
           "en": "ring the neighbour’s bell"
         },
-        "grammar": "mi, až + будущее",
+        "grammar": "zazvonit na koho? → na souseda",
         "full": false,
-        "example_cs": "Zavolejte mi, až tu budete.",
+        "example_cs": "Zkuste zazvonit na souseda v přízemí.",
         "example_translation": {
-          "ru": "Позвоните мне, когда будете здесь.",
-          "uk": "Зателефонуйте мені, коли будете на місці.",
-          "en": "Call me when you get here."
+          "ru": "Попробуйте позвонить в дверь соседу на первом этаже.",
+          "uk": "Спробуйте подзвонити у двері сусідові на першому поверсі.",
+          "en": "Try ringing the ground-floor neighbour's doorbell."
         }
       },
       {
@@ -1419,30 +1419,30 @@
           "uk": "дитячий садок",
           "en": "preschool"
         },
-        "grammar": "pro syna, po + мест.",
+        "grammar": "školka → do školky, ve školce",
         "full": false,
-        "example_cs": "Dnes přijdu pro dceru dřív.",
+        "example_cs": "V pátek bude školka zavřená.",
         "example_translation": {
-          "ru": "Сегодня заберу дочь пораньше.",
-          "uk": "Сьогодні заберу доньку раніше.",
-          "en": "I’ll pick up my daughter earlier today."
+          "ru": "В пятницу детский сад будет закрыт.",
+          "uk": "У п'ятницю дитячий садок буде зачинений.",
+          "en": "The nursery school will be closed on Friday."
         }
       },
       {
         "id": "A2.09.p",
         "target_cs": "po obědě",
         "translation": {
-          "ru": "после обеда",
-          "uk": "після обіду",
+          "ru": "после обеда (после еды)",
+          "uk": "після обіду (після їжі)",
           "en": "after lunch"
         },
-        "grammar": "pro syna, po + мест.",
+        "grammar": "po + мест.: po obědě",
         "full": false,
-        "example_cs": "Dnes přijdu pro dceru dřív.",
+        "example_cs": "Vyzvednu dceru hned po obědě.",
         "example_translation": {
-          "ru": "Сегодня заберу дочь пораньше.",
-          "uk": "Сьогодні заберу доньку раніше.",
-          "en": "I’ll pick up my daughter earlier today."
+          "ru": "Заберу дочь сразу после обеда.",
+          "uk": "Заберу доньку відразу після обіду.",
+          "en": "I will pick up my daughter right after lunch."
         }
       },
       {
@@ -1480,13 +1480,13 @@
           "uk": "волосся",
           "en": "hair"
         },
-        "grammar": "po + мест. мн., nahoře",
+        "grammar": "jeden vlas × dlouhé vlasy",
         "full": false,
-        "example_cs": "Jen trochu po stranách.",
+        "example_cs": "Máte krásné vlasy.",
         "example_translation": {
-          "ru": "Только немного по бокам.",
-          "uk": "Лише трохи з боків.",
-          "en": "Just a little off the sides."
+          "ru": "У вас красивые волосы.",
+          "uk": "У вас гарне волосся.",
+          "en": "You have beautiful hair."
         }
       },
       {
@@ -1497,13 +1497,13 @@
           "uk": "підрівняти кінчики",
           "en": "trim the ends"
         },
-        "grammar": "po + мест. мн., nahoře",
+        "grammar": "zkrátit co? → konečky vlasů",
         "full": false,
-        "example_cs": "Jen trochu po stranách.",
+        "example_cs": "Chtěla bych zkrátit konečky.",
         "example_translation": {
-          "ru": "Только немного по бокам.",
-          "uk": "Лише трохи з боків.",
-          "en": "Just a little off the sides."
+          "ru": "Я хотела бы подровнять кончики волос.",
+          "uk": "Я хотіла б підрівняти кінчики волосся.",
+          "en": "I'd like to have the ends of my hair trimmed."
         }
       },
       {
@@ -1541,13 +1541,13 @@
           "uk": "зміна",
           "en": "shift"
         },
-        "grammar": "za mě, za něj",
+        "grammar": "ranní směna → na ranní směně",
         "full": false,
-        "example_cs": "Vezmeš za mě pátek?",
+        "example_cs": "Kdy ti začíná ranní směna?",
         "example_translation": {
-          "ru": "Подменишь меня в пятницу?",
-          "uk": "Підміниш мене в п’ятницю?",
-          "en": "Will you cover Friday for me?"
+          "ru": "Когда у тебя начинается утренняя смена?",
+          "uk": "Коли в тебе починається ранкова зміна?",
+          "en": "When does your morning shift start?"
         }
       },
       {
@@ -1558,13 +1558,13 @@
           "uk": "помінятися змінами",
           "en": "swap shifts"
         },
-        "grammar": "za mě, za něj",
+        "grammar": "vyměnit si směnu s kým? → s kolegou",
         "full": false,
-        "example_cs": "Vezmeš za mě pátek?",
+        "example_cs": "Mohli bychom si vyměnit směnu?",
         "example_translation": {
-          "ru": "Подменишь меня в пятницу?",
-          "uk": "Підміниш мене в п’ятницю?",
-          "en": "Will you cover Friday for me?"
+          "ru": "Мы могли бы поменяться сменами?",
+          "uk": "Ми могли б помінятися змінами?",
+          "en": "Could we swap shifts?"
         }
       },
       {
@@ -1602,13 +1602,13 @@
           "uk": "візит",
           "en": "visit"
         },
-        "grammar": "něco + род. прилагательного",
+        "grammar": "přijít na návštěvu, být na návštěvě",
         "full": false,
-        "example_cs": "Mám něco přinést?",
+        "example_cs": "Večer k nám přijde návštěva.",
         "example_translation": {
-          "ru": "Мне что-нибудь принести?",
-          "uk": "Мені щось принести?",
-          "en": "Should I bring anything?"
+          "ru": "Вечером к нам придут гости.",
+          "uk": "Увечері до нас прийдуть гості.",
+          "en": "We're having visitors this evening."
         }
       },
       {
@@ -1619,13 +1619,13 @@
           "uk": "принести щось солодке",
           "en": "bring something sweet"
         },
-        "grammar": "něco + род. прилагательного",
+        "grammar": "něco sladkého × něco slaného",
         "full": false,
-        "example_cs": "Mám něco přinést?",
+        "example_cs": "Můžu přinést něco sladkého ke kávě?",
         "example_translation": {
-          "ru": "Мне что-нибудь принести?",
-          "uk": "Мені щось принести?",
-          "en": "Should I bring anything?"
+          "ru": "Можно я принесу что-нибудь сладкое к кофе?",
+          "uk": "Можна я принесу щось солодке до кави?",
+          "en": "Can I bring something sweet to have with the coffee?"
         }
       },
       {
@@ -1755,13 +1755,13 @@
           "uk": "виписка з лікарні",
           "en": "discharge"
         },
-        "grammar": "zprávu, ve zprávě",
+        "grammar": "po propuštění z nemocnice",
         "full": false,
-        "example_cs": "Kdy dostanu propouštěcí zprávu?",
+        "example_cs": "Po propuštění z nemocnice zůstanu týden doma.",
         "example_translation": {
-          "ru": "Когда я получу выписку?",
-          "uk": "Коли я отримаю виписку?",
-          "en": "When will I get my discharge summary?"
+          "ru": "После выписки из больницы я неделю побуду дома.",
+          "uk": "Після виписки з лікарні я тиждень побуду вдома.",
+          "en": "I'll stay at home for a week after being discharged from hospital."
         }
       },
       {
@@ -1833,13 +1833,13 @@
           "uk": "направлення на обстеження",
           "en": "referral for an examination"
         },
-        "grammar": "kam × kde, na + вин.",
+        "grammar": "žádanka na co? → na vyšetření",
         "full": false,
-        "example_cs": "Kam mám tu žádanku donést?",
+        "example_cs": "Stačí mi elektronická žádanka na vyšetření?",
         "example_translation": {
-          "ru": "Куда принести это направление?",
-          "uk": "Куди віднести це направлення?",
-          "en": "Where should I take this referral?"
+          "ru": "Мне достаточно электронного направления на обследование?",
+          "uk": "Мені достатньо електронного направлення на обстеження?",
+          "en": "Is an electronic referral for the examination enough for me?"
         }
       },
       {
@@ -1877,13 +1877,13 @@
           "uk": "додаток",
           "en": "attachment"
         },
-        "grammar": "chybí mi, doplnit co",
+        "grammar": "příloha → v příloze",
         "full": false,
-        "example_cs": "Můžete mi říct, co ještě chybí?",
+        "example_cs": "V e-mailu chybí jedna příloha.",
         "example_translation": {
-          "ru": "Скажите, чего ещё не хватает?",
-          "uk": "Скажіть, будь ласка, чого ще бракує?",
-          "en": "Can you tell me what’s still missing?"
+          "ru": "В письме не хватает одного вложения.",
+          "uk": "У листі бракує одного вкладення.",
+          "en": "One attachment is missing from the email."
         }
       },
       {
@@ -1894,13 +1894,13 @@
           "uk": "доповнити заяву",
           "en": "supplement an application"
         },
-        "grammar": "chybí mi, doplnit co",
+        "grammar": "žádost → doplnit žádost, bez žádosti",
         "full": false,
-        "example_cs": "Můžete mi říct, co ještě chybí?",
+        "example_cs": "Do kdy musím doplnit žádost?",
         "example_translation": {
-          "ru": "Скажите, чего ещё не хватает?",
-          "uk": "Скажіть, будь ласка, чого ще бракує?",
-          "en": "Can you tell me what’s still missing?"
+          "ru": "До какого срока мне нужно дополнить заявление?",
+          "uk": "До якого терміну мені потрібно доповнити заяву?",
+          "en": "By when do I need to complete my application?"
         }
       },
       {
@@ -1955,13 +1955,13 @@
           "uk": "списати суму",
           "en": "debit an amount"
         },
-        "grammar": "tuhle → tuto, сменить регистр",
+        "grammar": "strhnout co odkud? → částku z účtu",
         "full": false,
-        "example_cs": "Tuhle platbu nepoznávám.",
+        "example_cs": "Kdy si banka může strhnout částku z účtu?",
         "example_translation": {
-          "ru": "Я не узнаю этот платёж.",
-          "uk": "Я не впізнаю цей платіж.",
-          "en": "I don’t recognize this payment."
+          "ru": "Когда банк может списать сумму со счёта?",
+          "uk": "Коли банк може списати суму з рахунку?",
+          "en": "When can the bank deduct the amount from the account?"
         }
       },
       {
@@ -1999,13 +1999,13 @@
           "uk": "зняття показань",
           "en": "meter reading"
         },
-        "grammar": "stav čeho, komu nahlásit",
+        "grammar": "odečet čeho? → vody, elektřiny",
         "full": false,
-        "example_cs": "Kam mám nahlásit stav vodoměru?",
+        "example_cs": "Ve středu proběhne odečet vody.",
         "example_translation": {
-          "ru": "Куда передать показания воды?",
-          "uk": "Куди передати показання лічильника води?",
-          "en": "Where do I report my water meter reading?"
+          "ru": "В среду снимут показания счётчиков воды.",
+          "uk": "У середу знімуть показання лічильників води.",
+          "en": "The water meters will be read on Wednesday."
         }
       },
       {
@@ -2016,13 +2016,13 @@
           "uk": "показання лічильника",
           "en": "reading on a meter"
         },
-        "grammar": "stav čeho, komu nahlásit",
+        "grammar": "stav čeho? → měřidla, vodoměru",
         "full": false,
-        "example_cs": "Kam mám nahlásit stav vodoměru?",
+        "example_cs": "Pošlete nám prosím aktuální stav měřidla.",
         "example_translation": {
-          "ru": "Куда передать показания воды?",
-          "uk": "Куди передати показання лічильника води?",
-          "en": "Where do I report my water meter reading?"
+          "ru": "Пришлите нам, пожалуйста, текущие показания счётчика.",
+          "uk": "Надішліть нам, будь ласка, поточні показання лічильника.",
+          "en": "Please send us the current meter reading."
         }
       },
       {
@@ -2060,13 +2060,13 @@
           "uk": "чек",
           "en": "receipt"
         },
-        "grammar": "přestat + инфинитив, po týdnu",
+        "grammar": "účtenka → bez účtenky",
         "full": false,
-        "example_cs": "Po týdnu to přestalo fungovat.",
+        "example_cs": "Stačí vám elektronická účtenka?",
         "example_translation": {
-          "ru": "Через неделю это перестало работать.",
-          "uk": "Через тиждень це перестало працювати.",
-          "en": "It stopped working after a week."
+          "ru": "Вам достаточно электронного чека?",
+          "uk": "Вам достатньо електронного чека?",
+          "en": "Is an electronic receipt enough for you?"
         }
       },
       {
@@ -2077,13 +2077,13 @@
           "uk": "подати претензію",
           "en": "make a complaint about a product"
         },
-        "grammar": "přestat + инфинитив, po týdnu",
+        "grammar": "reklamace → uplatnit reklamaci",
         "full": false,
-        "example_cs": "Po týdnu to přestalo fungovat.",
+        "example_cs": "Kde můžu uplatnit reklamaci?",
         "example_translation": {
-          "ru": "Через неделю это перестало работать.",
-          "uk": "Через тиждень це перестало працювати.",
-          "en": "It stopped working after a week."
+          "ru": "Где я могу подать претензию по качеству?",
+          "uk": "Де я можу подати претензію щодо якості?",
+          "en": "Where can I submit a claim?"
         }
       },
       {
@@ -2121,13 +2121,13 @@
           "uk": "зустріч",
           "en": "meeting"
         },
-        "grammar": "šlo by, ze středy na čtvrtek",
+        "grammar": "schůzka → na schůzce",
         "full": false,
-        "example_cs": "Šlo by to přesunout na čtvrtek?",
+        "example_cs": "Platí naše zítřejší schůzka?",
         "example_translation": {
-          "ru": "Можно перенести на четверг?",
-          "uk": "Можна перенести на четвер?",
-          "en": "Could we move it to Thursday?"
+          "ru": "Наша завтрашняя встреча в силе?",
+          "uk": "Наша завтрашня зустріч залишається в силі?",
+          "en": "Is our meeting tomorrow still on?"
         }
       },
       {
@@ -2138,13 +2138,13 @@
           "uk": "перенести зустріч",
           "en": "reschedule a meeting"
         },
-        "grammar": "šlo by, ze středy na čtvrtek",
+        "grammar": "přesunout co na kdy? → schůzku na pondělí",
         "full": false,
-        "example_cs": "Šlo by to přesunout na čtvrtek?",
+        "example_cs": "Potřebujeme přesunout schůzku na pondělí.",
         "example_translation": {
-          "ru": "Можно перенести на четверг?",
-          "uk": "Можна перенести на четвер?",
-          "en": "Could we move it to Thursday?"
+          "ru": "Нам нужно перенести встречу на понедельник.",
+          "uk": "Нам потрібно перенести зустріч на понеділок.",
+          "en": "We need to move the meeting to Monday."
         }
       },
       {
@@ -2182,13 +2182,13 @@
           "uk": "пункт видачі",
           "en": "collection point"
         },
-        "grammar": "nestihnu si, до какого дня dokdy",
+        "grammar": "výdejna → ve výdejně",
         "full": false,
-        "example_cs": "Nestihnu si to dnes vyzvednout.",
+        "example_cs": "Je tahle výdejna otevřená i v sobotu?",
         "example_translation": {
-          "ru": "Сегодня не успею забрать.",
-          "uk": "Сьогодні не встигну забрати.",
-          "en": "I won’t have time to pick it up today."
+          "ru": "Этот пункт выдачи открыт и в субботу?",
+          "uk": "Цей пункт видачі відчинений і в суботу?",
+          "en": "Is this collection point open on Saturday as well?"
         }
       },
       {
@@ -2199,13 +2199,13 @@
           "uk": "продовжити термін зберігання",
           "en": "extend the holding period"
         },
-        "grammar": "nestihnu si, до какого дня dokdy",
+        "grammar": "prodloužit dobu o kolik? → o dva dny",
         "full": false,
-        "example_cs": "Nestihnu si to dnes vyzvednout.",
+        "example_cs": "Můžete mi prodloužit úložní dobu o dva dny?",
         "example_translation": {
-          "ru": "Сегодня не успею забрать.",
-          "uk": "Сьогодні не встигну забрати.",
-          "en": "I won’t have time to pick it up today."
+          "ru": "Можете продлить мне срок хранения на два дня?",
+          "uk": "Можете продовжити мені термін зберігання на два дні?",
+          "en": "Could you extend the holding period for me by two days?"
         }
       },
       {
@@ -2243,13 +2243,13 @@
           "uk": "записка про відсутність",
           "en": "absence note"
         },
-        "grammar": "omluvit koho, z čeho",
+        "grammar": "omluvenka od koho? → od rodičů",
         "full": false,
-        "example_cs": "Jak můžu syna omluvit?",
+        "example_cs": "Stačí omluvenka od rodičů?",
         "example_translation": {
-          "ru": "Как сообщить об отсутствии сына?",
-          "uk": "Як повідомити про відсутність сина?",
-          "en": "How can I excuse my son’s absence?"
+          "ru": "Достаточно записки от родителей об отсутствии на занятиях?",
+          "uk": "Достатньо записки від батьків про відсутність на заняттях?",
+          "en": "Is a note from the parents explaining the absence enough?"
         }
       },
       {
@@ -2260,13 +2260,13 @@
           "uk": "пояснити відсутність",
           "en": "excuse an absence"
         },
-        "grammar": "omluvit koho, z čeho",
+        "grammar": "absence → omluvit absenci",
         "full": false,
-        "example_cs": "Jak můžu syna omluvit?",
+        "example_cs": "Jak mám v systému omluvit absenci dcery?",
         "example_translation": {
-          "ru": "Как сообщить об отсутствии сына?",
-          "uk": "Як повідомити про відсутність сина?",
-          "en": "How can I excuse my son’s absence?"
+          "ru": "Как мне указать в системе уважительную причину отсутствия дочери?",
+          "uk": "Як мені вказати в системі поважну причину відсутності доньки?",
+          "en": "How do I excuse my daughter's absence in the system?"
         }
       },
       {
@@ -2304,13 +2304,13 @@
           "uk": "втрати",
           "en": "losses"
         },
-        "grammar": "zůstal × zůstala, mi",
+        "grammar": "ztráty (pl.) → ztráta (sg.) → nahlásit ztrátu čeho",
         "full": false,
-        "example_cs": "V tramvaji mi zůstal batoh.",
+        "example_cs": "Kde můžu nahlásit ztrátu batohu?",
         "example_translation": {
-          "ru": "Я оставил рюкзак в трамвае.",
-          "uk": "Я залишив рюкзак у трамваї.",
-          "en": "I left my backpack on the tram."
+          "ru": "Где можно заявить о потере рюкзака?",
+          "uk": "Де можна повідомити про втрату рюкзака?",
+          "en": "Where can I report a lost backpack?"
         }
       },
       {
@@ -2321,13 +2321,13 @@
           "uk": "бюро знахідок",
           "en": "lost and found"
         },
-        "grammar": "zůstal × zůstala, mi",
+        "grammar": "ztráty a nálezy → na ztrátách a nálezech",
         "full": false,
-        "example_cs": "V tramvaji mi zůstal batoh.",
+        "example_cs": "Zkuste zavolat na ztráty a nálezy.",
         "example_translation": {
-          "ru": "Я оставил рюкзак в трамвае.",
-          "uk": "Я залишив рюкзак у трамваї.",
-          "en": "I left my backpack on the tram."
+          "ru": "Попробуйте позвонить в бюро находок.",
+          "uk": "Спробуйте зателефонувати до бюро знахідок.",
+          "en": "Try calling the lost property office."
         }
       },
       {
@@ -2365,13 +2365,13 @@
           "uk": "кандидат у резерві",
           "en": "reserve candidate"
         },
-        "grammar": "kdyby + прошедшая форма",
+        "grammar": "náhradník → jako náhradník, mezi náhradníky",
         "full": false,
-        "example_cs": "Dejte mi vědět, kdyby se uvolnilo místo.",
+        "example_cs": "Můžu se přihlásit jako náhradník?",
         "example_translation": {
-          "ru": "Сообщите, если освободится место.",
-          "uk": "Повідомте, якщо звільниться місце.",
-          "en": "Let me know if a place opens up."
+          "ru": "Могу я записаться в резерв?",
+          "uk": "Чи можу я записатися до резервного списку?",
+          "en": "Can I sign up as a reserve participant?"
         }
       },
       {
@@ -2382,13 +2382,13 @@
           "uk": "записатися на курс",
           "en": "sign up for a course"
         },
-        "grammar": "kdyby + прошедшая форма",
+        "grammar": "přihlásit se na co? → na kurz",
         "full": false,
-        "example_cs": "Dejte mi vědět, kdyby se uvolnilo místo.",
+        "example_cs": "Chci se přihlásit na kurz češtiny.",
         "example_translation": {
-          "ru": "Сообщите, если освободится место.",
-          "uk": "Повідомте, якщо звільниться місце.",
-          "en": "Let me know if a place opens up."
+          "ru": "Я хочу записаться на курс чешского языка.",
+          "uk": "Я хочу записатися на курс чеської мови.",
+          "en": "I want to sign up for a Czech course."
         }
       },
       {
@@ -2426,13 +2426,13 @@
           "uk": "шум",
           "en": "noise"
         },
-        "grammar": "mohl bys × mohli byste",
+        "grammar": "hluk → kvůli hluku",
         "full": false,
-        "example_cs": "Mohli byste to trochu ztlumit?",
+        "example_cs": "Z ulice je v noci slyšet hluk.",
         "example_translation": {
-          "ru": "Не могли бы вы сделать потише?",
-          "uk": "Чи не могли б ви зробити трохи тихіше?",
-          "en": "Could you turn it down a little?"
+          "ru": "Ночью с улицы слышен шум.",
+          "uk": "Уночі з вулиці чути шум.",
+          "en": "At night, you can hear noise from the street."
         }
       },
       {
@@ -2443,13 +2443,13 @@
           "uk": "зробити музику тихішою",
           "en": "turn the music down"
         },
-        "grammar": "mohl bys × mohli byste",
+        "grammar": "hudba → ztlumit hudbu",
         "full": false,
-        "example_cs": "Mohli byste to trochu ztlumit?",
+        "example_cs": "Mohli byste prosím ztlumit hudbu?",
         "example_translation": {
-          "ru": "Не могли бы вы сделать потише?",
-          "uk": "Чи не могли б ви зробити трохи тихіше?",
-          "en": "Could you turn it down a little?"
+          "ru": "Не могли бы вы, пожалуйста, сделать музыку потише?",
+          "uk": "Чи не могли б ви, будь ласка, зробити музику тихішою?",
+          "en": "Could you please turn the music down?"
         }
       },
       {
@@ -2556,13 +2556,13 @@
           "uk": "я правильно розумію?",
           "en": "do I understand correctly?"
         },
-        "grammar": "rozumět + дат., продолжение с že",
+        "grammar": "rozumět komu, čemu → rozumím tomu",
         "full": true,
-        "example_cs": "Rozumím tomu správně, že se ptáte na přílohu?",
+        "example_cs": "Takže mám dokument přinést osobně. Rozumím tomu správně?",
         "example_translation": {
-          "ru": "Я правильно понимаю, что вы спрашиваете о приложении?",
-          "uk": "Я правильно розумію, що ви питаєте про додаток?",
-          "en": "Do I understand correctly that you’re asking about the attachment?"
+          "ru": "То есть я должен принести документ лично. Я правильно понимаю?",
+          "uk": "Тобто я маю принести документ особисто. Я правильно розумію?",
+          "en": "So I have to bring the document in person. Do I understand correctly?"
         },
         "prompt": {
           "ru": "Вежливо проверьте, правильно ли поняли ответ.",
@@ -2596,13 +2596,13 @@
           "uk": "усунути недоліки заяви",
           "en": "remedy deficiencies in an application"
         },
-        "grammar": "týkat se + род.",
+        "grammar": "odstranit co? → vady čeho? → žádosti",
         "full": false,
-        "example_cs": "Kterého dokladu se výzva týká?",
+        "example_cs": "Do kdy musím odstranit vady žádosti?",
         "example_translation": {
-          "ru": "Какого документа касается требование?",
-          "uk": "Якого документа стосується вимога?",
-          "en": "Which document does the formal request concern?"
+          "ru": "До какого срока я должен устранить недостатки заявления?",
+          "uk": "До якого строку я маю усунути недоліки заяви?",
+          "en": "By when must I correct the deficiencies in my application?"
         }
       },
       {
@@ -2636,17 +2636,17 @@
         "id": "B2.02.w",
         "target_cs": "úhrada",
         "translation": {
-          "ru": "оплата, покрытие",
-          "uk": "покриття",
-          "en": "coverage"
+          "ru": "оплата",
+          "uk": "оплата",
+          "en": "payment (e.g. by bank transfer)"
         },
-        "grammar": "hradit co, být hrazen",
+        "grammar": "úhrada čeho; úhrada převodem",
         "full": false,
-        "example_cs": "Můžete upřesnit, co pojišťovna hradí?",
+        "example_cs": "Je možná úhrada převodem?",
         "example_translation": {
-          "ru": "Уточните, что оплачивает страховая?",
-          "uk": "Уточніть, що оплачує страхова компанія.",
-          "en": "Could you clarify what the insurer covers?"
+          "ru": "Можно оплатить переводом?",
+          "uk": "Чи можна оплатити переказом?",
+          "en": "Is payment by bank transfer possible?"
         }
       },
       {
@@ -2657,13 +2657,13 @@
           "uk": "обсяг покриття",
           "en": "extent of coverage"
         },
-        "grammar": "hradit co, být hrazen",
+        "grammar": "rozsah čeho? → úhrady",
         "full": false,
-        "example_cs": "Můžete upřesnit, co pojišťovna hradí?",
+        "example_cs": "Kde si ověřím rozsah úhrady zákroku?",
         "example_translation": {
-          "ru": "Уточните, что оплачивает страховая?",
-          "uk": "Уточніть, що оплачує страхова компанія.",
-          "en": "Could you clarify what the insurer covers?"
+          "ru": "Где я могу узнать, какая часть стоимости процедуры покрывается?",
+          "uk": "Де я можу дізнатися, яка частина вартості процедури покривається?",
+          "en": "Where can I check how much of the procedure's cost is covered?"
         }
       },
       {
@@ -2718,13 +2718,13 @@
           "uk": "акт приймання-передачі",
           "en": "handover report"
         },
-        "grammar": "do + род., uvést v + мест.",
+        "grammar": "předávací protokol → v předávacím protokolu",
         "full": false,
-        "example_cs": "Zaneseme tu závadu do protokolu?",
+        "example_cs": "Podepíšeme předávací protokol až po kontrole bytu.",
         "example_translation": {
-          "ru": "Внесём неисправность в акт?",
-          "uk": "Внесемо цю несправність до акта?",
-          "en": "Shall we note the defect in the handover report?"
+          "ru": "Мы подпишем акт приёма-передачи только после осмотра квартиры.",
+          "uk": "Ми підпишемо акт приймання-передачі лише після огляду квартири.",
+          "en": "We will sign the handover report only after inspecting the flat."
         }
       },
       {
@@ -2758,17 +2758,17 @@
         "id": "B2.04.w",
         "target_cs": "úvazek",
         "translation": {
-          "ru": "ставка",
-          "uk": "робоча ставка",
+          "ru": "объём занятости (полная или неполная ставка)",
+          "uk": "обсяг зайнятості (повна чи неповна ставка)",
           "en": "contracted hours"
         },
-        "grammar": "vyhovovat komu, условное наклонение",
+        "grammar": "na plný / zkrácený úvazek",
         "full": false,
-        "example_cs": "Vyhovovalo by mi pracovat čtyři dny v týdnu.",
+        "example_cs": "Hledám práci na plný úvazek.",
         "example_translation": {
-          "ru": "Мне подошла бы четырёхдневная неделя.",
-          "uk": "Мені було б зручно працювати чотири дні на тиждень.",
-          "en": "Working four days a week would suit me."
+          "ru": "Я ищу работу на полную ставку.",
+          "uk": "Я шукаю роботу на повну ставку.",
+          "en": "I am looking for a full-time job."
         }
       },
       {
@@ -2779,13 +2779,13 @@
           "uk": "неповна зайнятість",
           "en": "part-time work"
         },
-        "grammar": "vyhovovat komu, условное наклонение",
+        "grammar": "pracovat na zkrácený úvazek",
         "full": false,
-        "example_cs": "Vyhovovalo by mi pracovat čtyři dny v týdnu.",
+        "example_cs": "Můžu u vás pracovat na zkrácený úvazek?",
         "example_translation": {
-          "ru": "Мне подошла бы четырёхдневная неделя.",
-          "uk": "Мені було б зручно працювати чотири дні на тиждень.",
-          "en": "Working four days a week would suit me."
+          "ru": "Можно ли у вас работать на неполную ставку?",
+          "uk": "Чи можу я працювати у вас на умовах неповної зайнятості?",
+          "en": "Can I work part-time for you?"
         }
       },
       {
@@ -2823,13 +2823,13 @@
           "uk": "кошторис",
           "en": "budget"
         },
-        "grammar": "obejít se bez + род.",
+        "grammar": "rozpočet → v rozpočtu",
         "full": false,
-        "example_cs": "Bez čeho se zatím obejdeme?",
+        "example_cs": "Jaký máme na opravu rozpočet?",
         "example_translation": {
-          "ru": "Без чего мы пока обойдёмся?",
-          "uk": "Без чого ми поки обійдемося?",
-          "en": "What can we do without for now?"
+          "ru": "Какой у нас бюджет на ремонт?",
+          "uk": "Який у нас бюджет на ремонт?",
+          "en": "What is our budget for the repair?"
         }
       },
       {
@@ -2840,13 +2840,13 @@
           "uk": "перевищити кошторис",
           "en": "go over budget"
         },
-        "grammar": "obejít se bez + род.",
+        "grammar": "překročit rozpočet o kolik? → o deset procent",
         "full": false,
-        "example_cs": "Bez čeho se zatím obejdeme?",
+        "example_cs": "Nechceme kvůli tomu překročit rozpočet.",
         "example_translation": {
-          "ru": "Без чего мы пока обойдёмся?",
-          "uk": "Без чого ми поки обійдемося?",
-          "en": "What can we do without for now?"
+          "ru": "Мы не хотим из-за этого превысить бюджет.",
+          "uk": "Ми не хочемо через це перевищити бюджет.",
+          "en": "We don't want to go over budget because of this."
         }
       },
       {
@@ -2884,13 +2884,13 @@
           "uk": "відставання",
           "en": "delay"
         },
-        "grammar": "pokud + изъявит., kdyby + условное",
+        "grammar": "mít skluz, být ve skluzu",
         "full": false,
-        "example_cs": "Pokud zúžíme zadání, termín stihneme.",
+        "example_cs": "Už teď máme týdenní skluz.",
         "example_translation": {
-          "ru": "Если сузим задачу, уложимся в срок.",
-          "uk": "Якщо звузимо завдання, встигнемо вчасно.",
-          "en": "If we narrow the scope, we’ll meet the deadline."
+          "ru": "Мы уже сейчас отстаём от графика на неделю.",
+          "uk": "Ми вже зараз відстаємо від графіка на тиждень.",
+          "en": "We are already a week behind schedule."
         }
       },
       {
@@ -2901,13 +2901,13 @@
           "uk": "надолужити відставання",
           "en": "catch up"
         },
-        "grammar": "pokud + изъявит., kdyby + условное",
+        "grammar": "dohnat → doženeme, dohnali jsme",
         "full": false,
-        "example_cs": "Pokud zúžíme zadání, termín stihneme.",
+        "example_cs": "Podaří se nám dohnat skluz do pátku?",
         "example_translation": {
-          "ru": "Если сузим задачу, уложимся в срок.",
-          "uk": "Якщо звузимо завдання, встигнемо вчасно.",
-          "en": "If we narrow the scope, we’ll meet the deadline."
+          "ru": "Удастся ли нам наверстать отставание до пятницы?",
+          "uk": "Чи вдасться нам надолужити відставання до п'ятниці?",
+          "en": "Will we manage to catch up by Friday?"
         }
       },
       {
@@ -2945,13 +2945,13 @@
           "uk": "заперечення",
           "en": "objection"
         },
-        "grammar": "přesto, ačkoli",
+        "grammar": "námitka proti čemu? → proti návrhu",
         "full": false,
-        "example_cs": "Chápu tu obavu, přesto návrh podporuji.",
+        "example_cs": "To je oprávněná námitka.",
         "example_translation": {
-          "ru": "Понимаю опасение, всё же поддерживаю предложение.",
-          "uk": "Розумію це побоювання, проте підтримую пропозицію.",
-          "en": "I understand the concern, but I still support the proposal."
+          "ru": "Это обоснованное возражение.",
+          "uk": "Це обґрунтоване заперечення.",
+          "en": "That is a valid objection."
         }
       },
       {
@@ -2962,13 +2962,13 @@
           "uk": "висловити заперечення",
           "en": "raise an objection"
         },
-        "grammar": "přesto, ačkoli",
+        "grammar": "vznést → vznesl, vznesla námitku proti čemu",
         "full": false,
-        "example_cs": "Chápu tu obavu, přesto návrh podporuji.",
+        "example_cs": "Ráda bych vznesla námitku proti tomuto návrhu.",
         "example_translation": {
-          "ru": "Понимаю опасение, всё же поддерживаю предложение.",
-          "uk": "Розумію це побоювання, проте підтримую пропозицію.",
-          "en": "I understand the concern, but I still support the proposal."
+          "ru": "Я хотела бы возразить против этого предложения.",
+          "uk": "Я хотіла б висловити заперечення проти цієї пропозиції.",
+          "en": "I would like to raise an objection to this proposal."
         }
       },
       {
@@ -3006,13 +3006,13 @@
           "uk": "залік",
           "en": "course credit"
         },
-        "grammar": "lišit se od + род., v + мест.",
+        "grammar": "zápočet z čeho? → z češtiny",
         "full": false,
-        "example_cs": "V čem se ty sylaby liší?",
+        "example_cs": "Co musím splnit, abych dostal zápočet?",
         "example_translation": {
-          "ru": "Чем отличаются эти программы?",
-          "uk": "Чим відрізняються ці навчальні програми?",
-          "en": "How do these syllabuses differ?"
+          "ru": "Какие требования я должен выполнить, чтобы получить зачёт?",
+          "uk": "Які вимоги я маю виконати, щоб отримати залік?",
+          "en": "What requirements must I meet to get course credit?"
         }
       },
       {
@@ -3023,13 +3023,13 @@
           "uk": "перезарахування предмета",
           "en": "recognition of a course"
         },
-        "grammar": "lišit se od + род., v + мест.",
+        "grammar": "uznání čeho? → předmětu",
         "full": false,
-        "example_cs": "V čem se ty sylaby liší?",
+        "example_cs": "Kdy můžu požádat o uznání předmětu?",
         "example_translation": {
-          "ru": "Чем отличаются эти программы?",
-          "uk": "Чим відрізняються ці навчальні програми?",
-          "en": "How do these syllabuses differ?"
+          "ru": "Когда я могу подать заявление о перезачёте предмета?",
+          "uk": "Коли я можу подати заяву про перезарахування дисципліни?",
+          "en": "When can I apply to have a course recognised?"
         }
       },
       {
@@ -3067,13 +3067,13 @@
           "uk": "доплата",
           "en": "surcharge"
         },
-        "grammar": "počítat s + твор., nepočítala",
+        "grammar": "příplatek za co? → za víkend",
         "full": false,
-        "example_cs": "S tímhle příplatkem jsem nepočítal.",
+        "example_cs": "Je za expresní opravu příplatek?",
         "example_translation": {
-          "ru": "Я не рассчитывал на эту доплату.",
-          "uk": "Я не розраховував на цю доплату.",
-          "en": "I hadn’t counted on this surcharge."
+          "ru": "За срочный ремонт нужно доплачивать?",
+          "uk": "За терміновий ремонт потрібно доплачувати?",
+          "en": "Is there an extra charge for an express repair?"
         }
       },
       {
@@ -3084,13 +3084,13 @@
           "uk": "стягувати доплату",
           "en": "charge an extra fee"
         },
-        "grammar": "počítat s + твор., nepočítala",
+        "grammar": "účtovat si → účtujete si, účtují si",
         "full": false,
-        "example_cs": "S tímhle příplatkem jsem nepočítal.",
+        "example_cs": "Proč si účtujete příplatek za dopravu?",
         "example_translation": {
-          "ru": "Я не рассчитывал на эту доплату.",
-          "uk": "Я не розраховував на цю доплату.",
-          "en": "I hadn’t counted on this surcharge."
+          "ru": "Почему вы взимаете дополнительную плату за доставку?",
+          "uk": "Чому ви стягуєте додаткову плату за доставку?",
+          "en": "Why do you charge extra for delivery?"
         }
       },
       {
@@ -3128,13 +3128,13 @@
           "uk": "заміна",
           "en": "replacement"
         },
-        "grammar": "zrušili × byl zrušen",
+        "grammar": "náhrada za co? → za zrušený spoj",
         "full": false,
-        "example_cs": "Jaké mám možnosti, když spoj zrušili?",
+        "example_cs": "Jaká náhrada mi náleží za zrušený spoj?",
         "example_translation": {
-          "ru": "Какие есть варианты, если рейс отменили?",
-          "uk": "Які в мене є варіанти, якщо рейс скасували?",
-          "en": "What are my options if the service was cancelled?"
+          "ru": "Какая компенсация мне полагается за отменённый рейс?",
+          "uk": "Яка компенсація мені належить за скасований рейс?",
+          "en": "What compensation am I entitled to for the cancelled service?"
         }
       },
       {
@@ -3145,13 +3145,13 @@
           "uk": "альтернативний маршрут",
           "en": "alternative connection"
         },
-        "grammar": "zrušili × byl zrušen",
+        "grammar": "náhradní spojení → bez náhradního spojení",
         "full": false,
-        "example_cs": "Jaké mám možnosti, když spoj zrušili?",
+        "example_cs": "Pomůžete mi najít náhradní spojení?",
         "example_translation": {
-          "ru": "Какие есть варианты, если рейс отменили?",
-          "uk": "Які в мене є варіанти, якщо рейс скасували?",
-          "en": "What are my options if the service was cancelled?"
+          "ru": "Поможете мне найти альтернативный маршрут?",
+          "uk": "Допоможете мені знайти альтернативний маршрут?",
+          "en": "Could you help me find an alternative connection?"
         }
       },
       {
@@ -3189,13 +3189,13 @@
           "uk": "забезпечення",
           "en": "provision"
         },
-        "grammar": "vezmu si, ujmout se + род.",
+        "grammar": "zajištění čeho? → občerstvení",
         "full": false,
-        "example_cs": "Kdo si vezme na starost registraci?",
+        "example_cs": "Díky za zajištění občerstvení.",
         "example_translation": {
-          "ru": "Кто возьмёт на себя регистрацию?",
-          "uk": "Хто візьме на себе реєстрацію?",
-          "en": "Who’ll take care of registration?"
+          "ru": "Спасибо за организацию угощения.",
+          "uk": "Дякую за організацію частування.",
+          "en": "Thanks for arranging the refreshments."
         }
       },
       {
@@ -3250,13 +3250,13 @@
           "uk": "зобов’язання",
           "en": "commitment"
         },
-        "grammar": "za + род. мн., lze + инфинитив",
+        "grammar": "závazek → bez závazku",
         "full": false,
-        "example_cs": "Za jakých podmínek lze tarif změnit?",
+        "example_cs": "Je to závazek na dva roky.",
         "example_translation": {
-          "ru": "При каких условиях можно сменить тариф?",
-          "uk": "За яких умов можна змінити тариф?",
-          "en": "Under what conditions can I change my plan?"
+          "ru": "Это обязательство на два года.",
+          "uk": "Це зобов'язання на два роки.",
+          "en": "It is a two-year commitment."
         }
       },
       {
@@ -3267,13 +3267,13 @@
           "uk": "договір без обов’язкового строку",
           "en": "no-commitment contract"
         },
-        "grammar": "za + род. мн., lze + инфинитив",
+        "grammar": "smlouva s výpovědní lhůtou, bez závazku",
         "full": false,
-        "example_cs": "Za jakých podmínek lze tarif změnit?",
+        "example_cs": "Vyhovovala by mi smlouva bez závazku.",
         "example_translation": {
-          "ru": "При каких условиях можно сменить тариф?",
-          "uk": "За яких умов можна змінити тариф?",
-          "en": "Under what conditions can I change my plan?"
+          "ru": "Мне подошёл бы договор без обязательства на определённый срок.",
+          "uk": "Мені підійшов би договір без зобов'язання на визначений строк.",
+          "en": "A contract without a fixed-term commitment would suit me."
         }
       },
       {
@@ -3403,13 +3403,13 @@
           "uk": "застереження",
           "en": "reservation"
         },
-        "grammar": "k + дат., až na + вин.",
+        "grammar": "výhrada k čemu? → k ceně",
         "full": false,
-        "example_cs": "V zásadě souhlasím, až na jednu věc.",
+        "example_cs": "Moje jediná výhrada se týká ceny.",
         "example_translation": {
-          "ru": "В целом согласен, кроме одного момента.",
-          "uk": "Загалом згоден, за винятком одного моменту.",
-          "en": "I agree in principle, with one exception."
+          "ru": "Моё единственное замечание касается цены.",
+          "uk": "Моє єдине зауваження стосується ціни.",
+          "en": "My only reservation concerns the price."
         }
       },
       {
@@ -3420,13 +3420,13 @@
           "uk": "мати застереження до пропозиції",
           "en": "have reservations about a proposal"
         },
-        "grammar": "k + дат., až na + вин.",
+        "grammar": "mít výhrady k čemu? → k návrhu",
         "full": false,
-        "example_cs": "V zásadě souhlasím, až na jednu věc.",
+        "example_cs": "Pokud budete mít výhrady k návrhu, ozvěte se.",
         "example_translation": {
-          "ru": "В целом согласен, кроме одного момента.",
-          "uk": "Загалом згоден, за винятком одного моменту.",
-          "en": "I agree in principle, with one exception."
+          "ru": "Если у вас будут замечания к предложению, дайте знать.",
+          "uk": "Якщо у вас будуть зауваження до пропозиції, дайте знати.",
+          "en": "If you have any reservations about the proposal, let us know."
         }
       },
       {
@@ -3464,13 +3464,13 @@
           "uk": "рішення зборів",
           "en": "resolution"
         },
-        "grammar": "trvat na + мест., aby",
+        "grammar": "přijmout usnesení, v usnesení",
         "full": false,
-        "example_cs": "Trvám na tom, aby to zaznělo v zápisu.",
+        "example_cs": "Výbor přijal nové usnesení.",
         "example_translation": {
-          "ru": "Настаиваю, чтобы это отразили в протоколе.",
-          "uk": "Наполягаю, щоб це відобразили в протоколі.",
-          "en": "I insist that this be recorded in the minutes."
+          "ru": "Комитет принял новое постановление.",
+          "uk": "Комітет ухвалив нову постанову.",
+          "en": "The committee adopted a new resolution."
         }
       },
       {
@@ -3481,13 +3481,13 @@
           "uk": "формулювання рішення",
           "en": "wording of a resolution"
         },
-        "grammar": "trvat na + мест., aby",
+        "grammar": "znění čeho? → usnesení",
         "full": false,
-        "example_cs": "Trvám na tom, aby to zaznělo v zápisu.",
+        "example_cs": "Můžete přečíst přesné znění usnesení?",
         "example_translation": {
-          "ru": "Настаиваю, чтобы это отразили в протоколе.",
-          "uk": "Наполягаю, щоб це відобразили в протоколі.",
-          "en": "I insist that this be recorded in the minutes."
+          "ru": "Можете зачитать точный текст постановления?",
+          "uk": "Можете зачитати точний текст постанови?",
+          "en": "Could you read out the exact wording of the resolution?"
         }
       },
       {
@@ -3525,13 +3525,13 @@
           "uk": "суперечка",
           "en": "dispute"
         },
-        "grammar": "shodnout se na čem, v čem",
+        "grammar": "spor o co? → o cenu",
         "full": false,
-        "example_cs": "V čem se tedy dokážete shodnout?",
+        "example_cs": "Jak se vám podařilo ten spor vyřešit?",
         "example_translation": {
-          "ru": "В чём вы всё-таки можете согласиться?",
-          "uk": "То в чому ви можете дійти згоди?",
-          "en": "So what can you agree on?"
+          "ru": "Как вам удалось разрешить этот спор?",
+          "uk": "Як вам вдалося розв'язати цю суперечку?",
+          "en": "How did you manage to resolve that dispute?"
         }
       },
       {
@@ -3542,13 +3542,13 @@
           "uk": "знайти точку дотику",
           "en": "find common ground"
         },
-        "grammar": "shodnout se na čem, v čem",
+        "grammar": "najít → najdeme, našli jsme",
         "full": false,
-        "example_cs": "V čem se tedy dokážete shodnout?",
+        "example_cs": "Zkusme v obou návrzích najít styčný bod.",
         "example_translation": {
-          "ru": "В чём вы всё-таки можете согласиться?",
-          "uk": "То в чому ви можете дійти згоди?",
-          "en": "So what can you agree on?"
+          "ru": "Давайте попробуем найти точку соприкосновения в обоих предложениях.",
+          "uk": "Спробуймо знайти точку дотику в обох пропозиціях.",
+          "en": "Let's try to find common ground between the two proposals."
         }
       },
       {
@@ -3586,13 +3586,13 @@
           "uk": "вибірка",
           "en": "sample"
         },
-        "grammar": "nakolik, do jaké míry",
+        "grammar": "vzorek → velikost vzorku",
         "full": false,
-        "example_cs": "Nakolik lze závěry zobecnit?",
+        "example_cs": "Je náš vzorek dostatečně velký?",
         "example_translation": {
-          "ru": "Насколько можно обобщить выводы?",
-          "uk": "Наскільки можна узагальнити висновки?",
-          "en": "How far can the conclusions be generalized?"
+          "ru": "Достаточно ли велика наша выборка?",
+          "uk": "Чи достатньо велика наша вибірка?",
+          "en": "Is our sample large enough?"
         }
       },
       {
@@ -3603,13 +3603,13 @@
           "uk": "спотворити результат",
           "en": "distort a result"
         },
-        "grammar": "nakolik, do jaké míry",
+        "grammar": "zkreslit co? → výsledek, výsledky",
         "full": false,
-        "example_cs": "Nakolik lze závěry zobecnit?",
+        "example_cs": "Mohl výběr účastníků zkreslit výsledek?",
         "example_translation": {
-          "ru": "Насколько можно обобщить выводы?",
-          "uk": "Наскільки можна узагальнити висновки?",
-          "en": "How far can the conclusions be generalized?"
+          "ru": "Мог ли отбор участников исказить результат?",
+          "uk": "Чи міг добір учасників спотворити результат?",
+          "en": "Could the selection of participants have distorted the result?"
         }
       },
       {
@@ -3664,13 +3664,13 @@
           "uk": "врахувати зауваження",
           "en": "take feedback into account"
         },
-        "grammar": "vypořádat se s + твор.",
+        "grammar": "zohlednit co? → připomínky obyvatel",
         "full": false,
-        "example_cs": "Jak se radnice s připomínkami vypořádala?",
+        "example_cs": "Podařilo se zohlednit připomínky obyvatel?",
         "example_translation": {
-          "ru": "Как мэрия отреагировала на замечания?",
-          "uk": "Як міська рада відреагувала на зауваження?",
-          "en": "How did the council address the comments?"
+          "ru": "Удалось ли учесть замечания жителей?",
+          "uk": "Чи вдалося врахувати зауваження мешканців?",
+          "en": "Was it possible to take the residents' comments into account?"
         }
       },
       {
@@ -3708,13 +3708,13 @@
           "uk": "результат обстеження",
           "en": "finding"
         },
-        "grammar": "mohla byste, říct jinými slovy",
+        "grammar": "nález → v nálezu, podle nálezu",
         "full": false,
-        "example_cs": "Mohl byste ten závěr říct méně odborně?",
+        "example_cs": "Co přesně ten nález znamená?",
         "example_translation": {
-          "ru": "Могли бы вы объяснить заключение проще?",
-          "uk": "Чи могли б ви пояснити висновок простіше?",
-          "en": "Could you explain the conclusion in less technical terms?"
+          "ru": "Что именно означает этот результат обследования?",
+          "uk": "Що саме означає цей результат обстеження?",
+          "en": "What exactly does this finding mean?"
         }
       },
       {
@@ -3725,13 +3725,13 @@
           "uk": "пояснити простою мовою",
           "en": "explain in lay terms"
         },
-        "grammar": "mohla byste, říct jinými slovy",
+        "grammar": "vysvětlit komu co? → vysvětlit mi to",
         "full": false,
-        "example_cs": "Mohl byste ten závěr říct méně odborně?",
+        "example_cs": "Můžete mi to vysvětlit laicky?",
         "example_translation": {
-          "ru": "Могли бы вы объяснить заключение проще?",
-          "uk": "Чи могли б ви пояснити висновок простіше?",
-          "en": "Could you explain the conclusion in less technical terms?"
+          "ru": "Можете объяснить мне это простыми словами?",
+          "uk": "Можете пояснити мені це простими словами?",
+          "en": "Could you explain that to me in lay terms?"
         }
       },
       {
@@ -3769,13 +3769,13 @@
           "uk": "сповіщення",
           "en": "notification"
         },
-        "grammar": "z + род., косвенный вопрос",
+        "grammar": "vyrozumění o čem? → o výsledku",
         "full": false,
-        "example_cs": "Z dopisu není zřejmé, kdo má odpovědět.",
+        "example_cs": "Přišlo mi vyrozumění o výsledku řízení.",
         "example_translation": {
-          "ru": "Из письма неясно, кто должен ответить.",
-          "uk": "З листа незрозуміло, хто має відповісти.",
-          "en": "The letter doesn’t make clear who should reply."
+          "ru": "Мне пришло уведомление о результате рассмотрения дела.",
+          "uk": "Мені надійшло повідомлення про результат розгляду справи.",
+          "en": "I received notification of the outcome of the proceedings."
         }
       },
       {
@@ -3786,13 +3786,13 @@
           "uk": "випливати з тексту",
           "en": "follow from the text"
         },
-        "grammar": "z + род., косвенный вопрос",
+        "grammar": "vyplývat z čeho? → z textu",
         "full": false,
-        "example_cs": "Z dopisu není zřejmé, kdo má odpovědět.",
+        "example_cs": "Termín má jasně vyplývat z textu smlouvy.",
         "example_translation": {
-          "ru": "Из письма неясно, кто должен ответить.",
-          "uk": "З листа незрозуміло, хто має відповісти.",
-          "en": "The letter doesn’t make clear who should reply."
+          "ru": "Срок должен ясно следовать из текста договора.",
+          "uk": "Строк має чітко випливати з тексту договору.",
+          "en": "The deadline should be clear from the wording of the contract."
         }
       },
       {
@@ -3830,13 +3830,13 @@
           "uk": "сприяння",
           "en": "cooperation"
         },
-        "grammar": "официальное существительное → глагол",
+        "grammar": "součinnost při čem? → při kontrole",
         "full": false,
-        "example_cs": "Co konkrétně od nás budete potřebovat?",
+        "example_cs": "Děkujeme za součinnost při kontrole.",
         "example_translation": {
-          "ru": "Что именно вам от нас понадобится?",
-          "uk": "Що саме вам від нас знадобиться?",
-          "en": "What exactly will you need from us?"
+          "ru": "Благодарим за содействие при проверке.",
+          "uk": "Дякуємо за сприяння під час перевірки.",
+          "en": "Thank you for your cooperation during the inspection."
         }
       },
       {
@@ -3847,13 +3847,13 @@
           "uk": "надати сприяння",
           "en": "provide assistance"
         },
-        "grammar": "официальное существительное → глагол",
+        "grammar": "poskytnout komu co? → úřadu součinnost",
         "full": false,
-        "example_cs": "Co konkrétně od nás budete potřebovat?",
+        "example_cs": "Jste připraveni poskytnout součinnost při předání?",
         "example_translation": {
-          "ru": "Что именно вам от нас понадобится?",
-          "uk": "Що саме вам від нас знадобиться?",
-          "en": "What exactly will you need from us?"
+          "ru": "Вы готовы оказать содействие при передаче?",
+          "uk": "Ви готові надати сприяння під час передачі?",
+          "en": "Are you prepared to cooperate during the handover?"
         }
       },
       {
@@ -3908,13 +3908,13 @@
           "uk": "окреслити відповідальність",
           "en": "define responsibility"
         },
-        "grammar": "rozhodovat o + мест.",
+        "grammar": "odpovědnost za co? → za výsledek",
         "full": false,
-        "example_cs": "Kde končí moje rozhodovací pravomoc?",
+        "example_cs": "Potřebujeme jasně vymezit odpovědnost obou týmů.",
         "example_translation": {
-          "ru": "Где заканчивается моё право принимать решения?",
-          "uk": "Де закінчуються мої повноваження ухвалювати рішення?",
-          "en": "Where does my decision-making authority end?"
+          "ru": "Нам нужно чётко определить ответственность обеих команд.",
+          "uk": "Нам потрібно чітко визначити відповідальність обох команд.",
+          "en": "We need to clearly define the responsibilities of both teams."
         }
       },
       {
@@ -3952,13 +3952,13 @@
           "uk": "припущення",
           "en": "assumption"
         },
-        "grammar": "opírat co o + вин.",
+        "grammar": "domněnka → bez domněnek",
         "full": false,
-        "example_cs": "O co své tvrzení opíráte?",
+        "example_cs": "Zatím je to jen domněnka.",
         "example_translation": {
-          "ru": "На чём вы основываете утверждение?",
-          "uk": "На чому ви ґрунтуєте своє твердження?",
-          "en": "What do you base your claim on?"
+          "ru": "Пока это лишь предположение.",
+          "uk": "Поки що це лише припущення.",
+          "en": "For now, it is only an assumption."
         }
       },
       {
@@ -3969,13 +3969,13 @@
           "uk": "перевірити твердження",
           "en": "verify a claim"
         },
-        "grammar": "opírat co o + вин.",
+        "grammar": "ověřit si co? → tvrzení, informace",
         "full": false,
-        "example_cs": "O co své tvrzení opíráte?",
+        "example_cs": "Kde si můžu ověřit tvrzení hosta?",
         "example_translation": {
-          "ru": "На чём вы основываете утверждение?",
-          "uk": "На чому ви ґрунтуєте своє твердження?",
-          "en": "What do you base your claim on?"
+          "ru": "Где я могу проверить утверждение гостя?",
+          "uk": "Де я можу перевірити твердження гостя?",
+          "en": "Where can I verify the guest's claim?"
         }
       },
       {
@@ -4013,13 +4013,13 @@
           "uk": "звернення",
           "en": "submission"
         },
-        "grammar": "obrátit se na koho, postoupit komu",
+        "grammar": "podnět k čemu? → k prošetření",
         "full": false,
-        "example_cs": "Na koho se obrátit, pokud se věc neposune?",
+        "example_cs": "Děkujeme za váš podnět.",
         "example_translation": {
-          "ru": "К кому обратиться, если дело не сдвинется?",
-          "uk": "До кого звернутися, якщо справа не зрушить з місця?",
-          "en": "Who should I contact if nothing changes?"
+          "ru": "Благодарим за ваше предложение.",
+          "uk": "Дякуємо за вашу пропозицію.",
+          "en": "Thank you for your suggestion."
         }
       },
       {
@@ -4030,13 +4030,13 @@
           "uk": "передати звернення далі",
           "en": "forward a submission"
         },
-        "grammar": "obrátit se na koho, postoupit komu",
+        "grammar": "postoupit co komu? → podnět oddělení",
         "full": false,
-        "example_cs": "Na koho se obrátit, pokud se věc neposune?",
+        "example_cs": "Můžete postoupit podnět příslušnému oddělení?",
         "example_translation": {
-          "ru": "К кому обратиться, если дело не сдвинется?",
-          "uk": "До кого звернутися, якщо справа не зрушить з місця?",
-          "en": "Who should I contact if nothing changes?"
+          "ru": "Можете передать обращение в соответствующий отдел?",
+          "uk": "Можете передати звернення до відповідного відділу?",
+          "en": "Could you forward the submission to the appropriate department?"
         }
       },
       {
@@ -4074,13 +4074,13 @@
           "uk": "поступка",
           "en": "concession"
         },
-        "grammar": "vyjít vstříc + дат.",
+        "grammar": "udělat ústupek, přistoupit na ústupky",
         "full": false,
-        "example_cs": "V tomhle ti vyjdu vstříc.",
+        "example_cs": "Větší ústupek už udělat nemůžu.",
         "example_translation": {
-          "ru": "В этом я пойду тебе навстречу.",
-          "uk": "У цьому я піду тобі назустріч.",
-          "en": "I’ll meet you halfway on this."
+          "ru": "На большую уступку я уже пойти не могу.",
+          "uk": "На більшу поступку я вже піти не можу.",
+          "en": "I can't make any greater concession."
         }
       },
       {
@@ -4091,13 +4091,13 @@
           "uk": "поступитися в чомусь",
           "en": "give way on something"
         },
-        "grammar": "vyjít vstříc + дат.",
+        "grammar": "ustoupit komu v čem? → kolegovi v otázce ceny",
         "full": false,
-        "example_cs": "V tomhle ti vyjdu vstříc.",
+        "example_cs": "Musíme oba v něčem ustoupit.",
         "example_translation": {
-          "ru": "В этом я пойду тебе навстречу.",
-          "uk": "У цьому я піду тобі назустріч.",
-          "en": "I’ll meet you halfway on this."
+          "ru": "Мы оба должны в чём-то уступить.",
+          "uk": "Ми обоє маємо в чомусь поступитися.",
+          "en": "Both of us need to give way on something."
         }
       },
       {
@@ -4244,13 +4244,13 @@
           "uk": "сприйняти на свій рахунок",
           "en": "take it personally"
         },
-        "grammar": "na tebe → na vás, смягчить тон",
+        "grammar": "vzít si → vzal jsem si, vzala sis",
         "full": false,
-        "example_cs": "To nebyla narážka na tebe.",
+        "example_cs": "Nechtěl jsem, aby sis to vzal osobně.",
         "example_translation": {
-          "ru": "Это не был выпад в твой адрес.",
-          "uk": "Це не був натяк на тебе.",
-          "en": "That wasn’t a dig at you."
+          "ru": "Я не хотел, чтобы ты принял это на свой счёт.",
+          "uk": "Я не хотів, щоб ти сприйняв це на свій рахунок.",
+          "en": "I didn't want you to take it personally."
         }
       },
       {
@@ -4288,13 +4288,13 @@
           "uk": "перебільшення",
           "en": "exaggeration"
         },
-        "grammar": "ber, berte, сигнал иронии",
+        "grammar": "nadsázka → s nadsázkou, bez nadsázky",
         "full": false,
-        "example_cs": "To ber trochu s rezervou.",
+        "example_cs": "To byla samozřejmě nadsázka.",
         "example_translation": {
-          "ru": "Не воспринимай это слишком буквально.",
-          "uk": "Не сприймай це надто буквально.",
-          "en": "Take that with a grain of salt."
+          "ru": "Это, конечно, было преувеличение.",
+          "uk": "Це, звісно, було перебільшення.",
+          "en": "That was, of course, an exaggeration."
         }
       },
       {
@@ -4305,13 +4305,13 @@
           "uk": "сприймати із застереженням",
           "en": "take with a grain of salt"
         },
-        "grammar": "ber, berte, сигнал иронии",
+        "grammar": "brát co s čím? → sliby s rezervou",
         "full": false,
-        "example_cs": "To ber trochu s rezervou.",
+        "example_cs": "Jeho sliby musíš brát s rezervou.",
         "example_translation": {
-          "ru": "Не воспринимай это слишком буквально.",
-          "uk": "Не сприймай це надто буквально.",
-          "en": "Take that with a grain of salt."
+          "ru": "К его обещаниям нужно относиться с долей скепсиса.",
+          "uk": "До його обіцянок треба ставитися з певним скепсисом.",
+          "en": "You have to take his promises with a pinch of salt."
         }
       },
       {
@@ -4349,13 +4349,13 @@
           "uk": "зніяковіння",
           "en": "embarrassment"
         },
-        "grammar": "nerada bych, сменить дистанцию",
+        "grammar": "rozpaky → v rozpacích",
         "full": false,
-        "example_cs": "Nerad bych vás dostal do úzkých.",
+        "example_cs": "Nabídka u nás vyvolala rozpaky.",
         "example_translation": {
-          "ru": "Не хотел бы ставить вас в затруднительное положение.",
-          "uk": "Не хотів би ставити вас у скрутне становище.",
-          "en": "I wouldn’t want to put you in a difficult position."
+          "ru": "Предложение вызвало у нас замешательство.",
+          "uk": "Пропозиція викликала в нас збентеження.",
+          "en": "The offer left us feeling unsure how to react."
         }
       },
       {
@@ -4366,13 +4366,13 @@
           "uk": "збентежити",
           "en": "embarrass someone"
         },
-        "grammar": "nerada bych, сменить дистанцию",
+        "grammar": "uvést koho do čeho? → kolegu do rozpaků",
         "full": false,
-        "example_cs": "Nerad bych vás dostal do úzkých.",
+        "example_cs": "Nechci vás tím uvést do rozpaků.",
         "example_translation": {
-          "ru": "Не хотел бы ставить вас в затруднительное положение.",
-          "uk": "Не хотів би ставити вас у скрутне становище.",
-          "en": "I wouldn’t want to put you in a difficult position."
+          "ru": "Я не хочу ставить вас этим в неловкое положение.",
+          "uk": "Я не хочу ставити вас цим у незручне становище.",
+          "en": "I don't want to embarrass you with this."
         }
       },
       {
@@ -4410,13 +4410,13 @@
           "uk": "відступ від теми",
           "en": "digression"
         },
-        "grammar": "skákat komu do řeči, tykání",
+        "grammar": "odbočka → po krátké odbočce",
         "full": false,
-        "example_cs": "Promiňte, že vám skáču do řeči.",
+        "example_cs": "To byla jen krátká odbočka.",
         "example_translation": {
-          "ru": "Простите, что перебиваю.",
-          "uk": "Перепрошую, що перебиваю.",
-          "en": "Sorry to interrupt you."
+          "ru": "Это было лишь короткое отступление от темы.",
+          "uk": "Це був лише короткий відступ від теми.",
+          "en": "That was just a brief digression."
         }
       },
       {
@@ -4427,13 +4427,13 @@
           "uk": "повернутися до суті",
           "en": "get back to the point"
         },
-        "grammar": "skákat komu do řeči, tykání",
+        "grammar": "vrátit se k čemu? → k jádru věci",
         "full": false,
-        "example_cs": "Promiňte, že vám skáču do řeči.",
+        "example_cs": "Pojďme se vrátit k jádru věci.",
         "example_translation": {
-          "ru": "Простите, что перебиваю.",
-          "uk": "Перепрошую, що перебиваю.",
-          "en": "Sorry to interrupt you."
+          "ru": "Давайте вернёмся к сути дела.",
+          "uk": "Повернімося до суті справи.",
+          "en": "Let's get back to the heart of the matter."
         }
       },
       {
@@ -4471,13 +4471,13 @@
           "uk": "загальне звучання",
           "en": "overall impression"
         },
-        "grammar": "vyznít × vyznívat",
+        "grammar": "vyznění čeho? → celé věty",
         "full": false,
-        "example_cs": "Takhle to vyznívá úplně jinak.",
+        "example_cs": "To slovo mění vyznění celé věty.",
         "example_translation": {
-          "ru": "Так это звучит совсем иначе.",
-          "uk": "Так це звучить зовсім інакше.",
-          "en": "It comes across completely differently that way."
+          "ru": "Это слово меняет звучание всей фразы.",
+          "uk": "Це слово змінює звучання всього речення.",
+          "en": "That word changes the overall impression conveyed by the sentence."
         }
       },
       {
@@ -4488,13 +4488,13 @@
           "uk": "вирвати з контексту",
           "en": "take out of context"
         },
-        "grammar": "vyznít × vyznívat",
+        "grammar": "vytrhnout co z čeho? → větu z kontextu",
         "full": false,
-        "example_cs": "Takhle to vyznívá úplně jinak.",
+        "example_cs": "Jednu větu lze snadno vytrhnout z kontextu.",
         "example_translation": {
-          "ru": "Так это звучит совсем иначе.",
-          "uk": "Так це звучить зовсім інакше.",
-          "en": "It comes across completely differently that way."
+          "ru": "Одну фразу легко вырвать из контекста.",
+          "uk": "Одне речення легко вирвати з контексту.",
+          "en": "A single sentence can easily be taken out of context."
         }
       },
       {
@@ -4532,13 +4532,13 @@
           "uk": "розрада",
           "en": "comfort"
         },
-        "grammar": "kdybys chtěla, kdybyste chtěli",
+        "grammar": "útěcha → být někomu útěchou",
         "full": false,
-        "example_cs": "Kdybys o tom chtěl mluvit, jsem tu.",
+        "example_cs": "Je pro mě útěcha, že na to nejsem sám.",
         "example_translation": {
-          "ru": "Если захочешь поговорить, я рядом.",
-          "uk": "Якщо захочеш про це поговорити, я поруч.",
-          "en": "If you want to talk about it, I’m here."
+          "ru": "Меня утешает, что я не один с этим справляюсь.",
+          "uk": "Для мене втіха, що я не сам із цим.",
+          "en": "It is a comfort to me that I am not facing this alone."
         }
       },
       {
@@ -4549,13 +4549,13 @@
           "uk": "бути комусь опорою",
           "en": "be there for someone"
         },
-        "grammar": "kdybys chtěla, kdybyste chtěli",
+        "grammar": "být komu oporou → být ti oporou",
         "full": false,
-        "example_cs": "Kdybys o tom chtěl mluvit, jsem tu.",
+        "example_cs": "Chtěl bych ti být oporou.",
         "example_translation": {
-          "ru": "Если захочешь поговорить, я рядом.",
-          "uk": "Якщо захочеш про це поговорити, я поруч.",
-          "en": "If you want to talk about it, I’m here."
+          "ru": "Я хотел бы быть тебе опорой.",
+          "uk": "Я хотів би бути тобі опорою.",
+          "en": "I would like to be there for you."
         }
       },
       {
@@ -4593,13 +4593,13 @@
           "uk": "помилка",
           "en": "misstep"
         },
-        "grammar": "šlápla, нейтральное pochybit",
+        "grammar": "přešlap → dopustit se přešlapu",
         "full": false,
-        "example_cs": "Tady jsem šlápl vedle.",
+        "example_cs": "Byl to můj první větší přešlap.",
         "example_translation": {
-          "ru": "Тут я дал маху.",
-          "uk": "Тут я схибив.",
-          "en": "I got that one wrong."
+          "ru": "Это был мой первый серьёзный промах.",
+          "uk": "Це був мій перший серйозний промах.",
+          "en": "It was my first major misstep."
         }
       },
       {
@@ -4610,13 +4610,13 @@
           "uk": "схибити",
           "en": "put a foot wrong"
         },
-        "grammar": "šlápla, нейтральное pochybit",
+        "grammar": "šlápnout → šlápl jsem, šlápla jsem",
         "full": false,
-        "example_cs": "Tady jsem šlápl vedle.",
+        "example_cs": "S takovým dárkem nemůžeš šlápnout vedle.",
         "example_translation": {
-          "ru": "Тут я дал маху.",
-          "uk": "Тут я схибив.",
-          "en": "I got that one wrong."
+          "ru": "С таким подарком ты точно не прогадаешь.",
+          "uk": "Із таким подарунком ти точно не помилишся.",
+          "en": "You can't go wrong with a gift like that."
         }
       },
       {
@@ -4654,13 +4654,13 @@
           "uk": "двозначність",
           "en": "ambiguity"
         },
-        "grammar": "dá se + инфинитив, pasivum",
+        "grammar": "dvojznačnost čeho? → formulace",
         "full": false,
-        "example_cs": "Dá se to číst i opačně.",
+        "example_cs": "Právě ta dvojznačnost mě na konci filmu baví.",
         "example_translation": {
-          "ru": "Это можно понять и наоборот.",
-          "uk": "Це можна зрозуміти й навпаки.",
-          "en": "It can also be read the other way."
+          "ru": "Именно эта неоднозначность в конце фильма мне и нравится.",
+          "uk": "Саме ця неоднозначність наприкінці фільму мені й подобається.",
+          "en": "It's precisely that ambiguity at the end of the film that I enjoy."
         }
       },
       {
@@ -4671,13 +4671,13 @@
           "uk": "допускати два тлумачення",
           "en": "allow two interpretations"
         },
-        "grammar": "dá se + инфинитив, pasivum",
+        "grammar": "připouštět → připouští dvojí výklad",
         "full": false,
-        "example_cs": "Dá se to číst i opačně.",
+        "example_cs": "To ustanovení může připouštět dvojí výklad.",
         "example_translation": {
-          "ru": "Это можно понять и наоборот.",
-          "uk": "Це можна зрозуміти й навпаки.",
-          "en": "It can also be read the other way."
+          "ru": "Это положение может допускать двоякое толкование.",
+          "uk": "Це положення може допускати двояке тлумачення.",
+          "en": "That provision may allow two interpretations."
         }
       },
       {
@@ -4715,13 +4715,13 @@
           "uk": "делікатність ситуації",
           "en": "trickiness"
         },
-        "grammar": "na led × na ledě, завуалировать риск",
+        "grammar": "ošemetnost čeho? → otázky",
         "full": false,
-        "example_cs": "Tady se pouštíme na tenký led.",
+        "example_cs": "Teprve teď mi dochází ošemetnost té otázky.",
         "example_translation": {
-          "ru": "Тут мы ступаем на тонкий лёд.",
-          "uk": "Тут ми ступаємо на тонкий лід.",
-          "en": "We’re on thin ice here."
+          "ru": "Только теперь я понимаю, насколько этот вопрос деликатный.",
+          "uk": "Лише тепер я розумію, наскільки це питання делікатне.",
+          "en": "Only now am I realising how tricky that question is."
         }
       },
       {
@@ -4776,13 +4776,13 @@
           "uk": "недогляд",
           "en": "error"
         },
-        "grammar": "neměla jsem, сменить безличное на личное",
+        "grammar": "pochybení → bez pochybení",
         "full": false,
-        "example_cs": "Neměl jsem to nechat zajít tak daleko.",
+        "example_cs": "Vedení přiznalo pochybení.",
         "example_translation": {
-          "ru": "Мне не следовало доводить до этого.",
-          "uk": "Мені не слід було доводити до цього.",
-          "en": "I shouldn’t have let it go that far."
+          "ru": "Руководство признало ошибку.",
+          "uk": "Керівництво визнало помилку.",
+          "en": "The management admitted an error."
         }
       },
       {
@@ -4793,13 +4793,13 @@
           "uk": "нести відповідальність",
           "en": "take responsibility"
         },
-        "grammar": "neměla jsem, сменить безличное на личное",
+        "grammar": "nést → nesu, neseme odpovědnost za něco",
         "full": false,
-        "example_cs": "Neměl jsem to nechat zajít tak daleko.",
+        "example_cs": "Kdo za to bude nést odpovědnost?",
         "example_translation": {
-          "ru": "Мне не следовало доводить до этого.",
-          "uk": "Мені не слід було доводити до цього.",
-          "en": "I shouldn’t have let it go that far."
+          "ru": "Кто будет нести за это ответственность?",
+          "uk": "Хто нестиме за це відповідальність?",
+          "en": "Who will bear responsibility for this?"
         }
       },
       {
@@ -4837,13 +4837,13 @@
           "uk": "стриманість",
           "en": "restraint"
         },
-        "grammar": "s + твор., počkala bych",
+        "grammar": "zdrženlivost → ke zdrženlivosti",
         "full": false,
-        "example_cs": "S takovým závěrem bych ještě počkal.",
+        "example_cs": "V této věci je na místě zdrženlivost.",
         "example_translation": {
-          "ru": "С таким выводом я бы пока повременил.",
-          "uk": "З таким висновком я б поки зачекав.",
-          "en": "I’d hold off on that conclusion for now."
+          "ru": "В этом вопросе уместна сдержанность.",
+          "uk": "У цьому питанні доречна стриманість.",
+          "en": "Restraint is called for in this matter."
         }
       },
       {
@@ -4854,13 +4854,13 @@
           "uk": "добирати слова",
           "en": "choose one’s words"
         },
-        "grammar": "s + твор., počkala bych",
+        "grammar": "volit → volím, volíme slova",
         "full": false,
-        "example_cs": "S takovým závěrem bych ještě počkal.",
+        "example_cs": "Musíme pečlivě volit slova.",
         "example_translation": {
-          "ru": "С таким выводом я бы пока повременил.",
-          "uk": "З таким висновком я б поки зачекав.",
-          "en": "I’d hold off on that conclusion for now."
+          "ru": "Мы должны тщательно подбирать слова.",
+          "uk": "Ми маємо ретельно добирати слова.",
+          "en": "We must choose our words carefully."
         }
       },
       {
@@ -4898,13 +4898,13 @@
           "uk": "натяк",
           "en": "hint"
         },
-        "grammar": "порядок слов и логическое ударение",
+        "grammar": "náznak čeho? → ironie",
         "full": false,
-        "example_cs": "Jestli ti dobře rozumím, radost z toho nemáš.",
+        "example_cs": "V jeho hlase byl náznak ironie.",
         "example_translation": {
-          "ru": "Если я верно понял, ты этому не рад.",
-          "uk": "Якщо я правильно розумію, ти цьому не радий.",
-          "en": "If I understand you correctly, you’re not happy about it."
+          "ru": "В его голосе был оттенок иронии.",
+          "uk": "У його голосі був відтінок іронії.",
+          "en": "There was a hint of irony in his voice."
         }
       },
       {
@@ -4915,13 +4915,13 @@
           "uk": "читати між рядками",
           "en": "read between the lines"
         },
-        "grammar": "порядок слов и логическое ударение",
+        "grammar": "číst → čtu, čteme mezi řádky",
         "full": false,
-        "example_cs": "Jestli ti dobře rozumím, radost z toho nemáš.",
+        "example_cs": "Někdy je potřeba číst mezi řádky.",
         "example_translation": {
-          "ru": "Если я верно понял, ты этому не рад.",
-          "uk": "Якщо я правильно розумію, ти цьому не радий.",
-          "en": "If I understand you correctly, you’re not happy about it."
+          "ru": "Иногда нужно читать между строк.",
+          "uk": "Іноді потрібно читати між рядків.",
+          "en": "Sometimes you need to read between the lines."
         }
       },
       {

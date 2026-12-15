@@ -18,9 +18,21 @@ from czech_tutor.learning.content import (
     normalized,
     require,
 )
-from czech_tutor.learning.supplementary import vocabulary
+from czech_tutor.learning.supplementary import LEGACY_TRANSLATIONS, vocabulary
 from czech_tutor.tutor.schemas import ReplyFeedback
 from czech_tutor.tutor.translation import TranslationSelection
+
+# Earlier .w and .p cards inherited the example of their topic's .e card.
+# Recognize only the exact old default on untouched cards, never a learner edit.
+LEGACY_EXAMPLES = {
+    key_id: ENTRIES[key_id[:-1] + "e"]["example_cs"]
+    for key_id, item in ENTRIES.items()
+    if key_id.endswith((".w", ".p"))
+    and key_id not in ALIASES
+    and key_id[:-1] + "e" in ENTRIES
+    and item["example_cs"] != ENTRIES[key_id[:-1] + "e"]["example_cs"]
+}
+LEGACY_EXAMPLES["B2.01.4"] = "Rozumím tomu správně, že se ptáte na přílohu?"
 
 
 def sense(target, translation):
@@ -133,8 +145,8 @@ class Library:
         if id:
             self.owned("folder", id, cmd.expected_revision)
         if type(cmd) is s.Change:
-            self.execute(
-                "UPDATE card SET revision=revision+1 WHERE user_id=? AND id IN ("
+            self._advance_cards(
+                "id IN ("
                 "SELECT card_id FROM membership WHERE user_id=? AND folder_id IN ("
                 "SELECT id FROM folder WHERE user_id=? AND (id=? OR parent_id=?)))",
                 self.uid,
@@ -196,7 +208,8 @@ class Library:
         rows = self.execute(
             "SELECT c.*, (SELECT count(*) FROM attempt a WHERE a.user_id=c.user_id "
             "AND a.card_id=c.id AND a.kind IN ('scheduled','free') "
-            "AND a.finished IS NOT NULL) AS reviews FROM card c WHERE c.user_id=? "
+            "AND a.finished IS NOT NULL AND COALESCE(a.result,'') <> 'exposure') AS reviews "
+            "FROM card c WHERE c.user_id=? "
             "AND (? IS NULL OR c.id=?) ORDER BY c.rowid DESC",
             only,
             only,
@@ -240,7 +253,9 @@ class Library:
                     "draft",
                 ):
                     card[k] = item[k]
-                if row["example_cs"] != item["example_cs"]:
+                if row["revision"] == 1 and row["example_cs"] == LEGACY_EXAMPLES.get(original):
+                    card["example_cs"] = item["example_cs"]
+                elif row["example_cs"] != item["example_cs"]:
                     card["custom_example"] = True
                     card["example_translation"] = ""
             card.update(
@@ -289,6 +304,9 @@ class Library:
         )
 
     def create(self, cmd: s.NewCard):
+        return self._import_card(cmd)
+
+    def _import_card(self, cmd: s.NewCard):
         entry_id = None
         if isinstance(cmd, s.FromCatalog):
             entry_id = ALIASES.get(cmd.entry_id, cmd.entry_id)
@@ -353,6 +371,27 @@ class Library:
                 row = vocabulary().get(id)
                 require(row, 404, "not_found")
                 term, translations, example = row
+                # Supplementary imports historically have no persisted entry ID.
+                # Match only current/explicitly published senses, not a homograph.
+                imported_senses = {
+                    sense(term, text)
+                    for text in (*translations, *LEGACY_TRANSLATIONS.get(id, ()))
+                }
+                existing = next(
+                    (
+                        old["id"]
+                        for old in self.execute(
+                            "SELECT id,sense FROM card WHERE user_id=? AND entry_id IS NULL"
+                        )
+                        if old["sense"] in imported_senses
+                    ),
+                    None,
+                )
+                if existing:
+                    if self.membership(existing, cmd.folder_ids):
+                        self.bump(existing)
+                    cards.append(self.card(existing) | {"duplicate": True})
+                    continue
                 language = cmd.language or self.lang
                 item = s.Manual(
                     request_id=cmd.request_id,
@@ -370,12 +409,40 @@ class Library:
                     entry_id=id,
                     folder_ids=cmd.folder_ids,
                 )
-            cards.append(self.create(item))
+            cards.append(self._import_card(item))
         existing = sum(bool(c.get("duplicate")) for c in cards)
         return dict(added=len(cards) - existing, existing=existing, cards=cards)
 
-    def bump(self, id):
-        self.execute("UPDATE card SET revision=revision+1 WHERE user_id=? AND id=?", id)
+    def _advance_cards(self, where, *args, edited_example=False):
+        # Only revision 1 is known to be untouched. Carry the updated stock
+        # example forward atomically on the first revision, including folder
+        # removal, unless the learner explicitly chose the previous example.
+        rows = self.execute(
+            "UPDATE card SET revision=revision+1 WHERE user_id=? AND "
+            + where + " RETURNING id,entry_id,revision,example_cs",
+            *args,
+        ).fetchall()
+        if edited_example:
+            return
+        defaults = {
+            r["id"]: ENTRIES[r["entry_id"]]["example_cs"]
+            for r in rows
+            if r["revision"] == 2 and r["example_cs"] == LEGACY_EXAMPLES.get(r["entry_id"])
+        }
+        if defaults:
+            # One additional statement even when deleting a folder of legacy
+            # cards. Only placeholders are generated, never learner content.
+            cases = " WHEN ? THEN ?" * len(defaults)
+            ids = ",".join("?" for _ in defaults)
+            values = [value for pair in defaults.items() for value in pair]
+            self.db.execute(
+                f"UPDATE card SET example_cs=CASE id{cases} ELSE example_cs END "
+                f"WHERE user_id=? AND id IN ({ids})",
+                (*values, self.uid, *defaults),
+            )
+
+    def bump(self, id, *, edited_example=False):
+        self._advance_cards("id=?", id, edited_example=edited_example)
         self.execute("DELETE FROM attempt WHERE user_id=? AND card_id=? AND finished IS NULL", id)
 
     def edit(self, cmd, id):
@@ -424,5 +491,5 @@ class Library:
                 self.update("card", id, **changed)
             except sqlite3.IntegrityError:
                 raise Problem(409, "conflict") from None
-        self.bump(id)
+        self.bump(id, edited_example="example_cs" in changed)
         return self.card(id)

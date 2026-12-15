@@ -146,12 +146,34 @@ def draft(
     )
 
 
+# Only alternatives that express the same sense. Keep unrelated homographs distinct.
+_QUIZ_VARIANTS = (
+    ("děkuju", "děkuji"),
+    ("moct", "moci"),
+    ("jinými slovy", "jinak řečeno"),
+    ("náplň práce", "pracovní náplň"),
+)
+
+
+def quiz_prompt(card):
+    # Old supplementary imports are personal cards. Clarify a published ambiguous
+    # cue at question time without modifying the saved translation or its history.
+    cue = card["translation"]
+    return {
+        ("odjezd", "отправление"): "отправление поезда",
+        ("odjezd", "відправлення"): "відправлення поїзда",
+        ("zásilka", "отправление"): "почтовое отправление",
+        ("zásilka", "відправлення"): "поштове відправлення",
+        ("odpoledne", "після обіду"): "у другій половині дня",
+        ("po obědě", "після обіду"): "після обіду (після їжі)",
+    }.get((key(card["target_cs"]), key(cue)), cue)
+
+
 def check_word(answer, target):
     actual, expected = key(answer), key(target)
-    if actual == expected and actual:
+    accepted = next((pair for pair in _QUIZ_VARIANTS if expected in pair), (expected,))
+    if actual and actual in accepted:
         return "correct"
-
-    # These are distinct lexical answers, not an omitted accent in the same word.
     if {actual, expected} == {"byt", "být"}:
         return "incorrect"
 
@@ -160,7 +182,9 @@ def check_word(answer, target):
             c for c in unicodedata.normalize("NFD", value) if not unicodedata.combining(c)
         )
 
-    return "diacritics" if actual and basic(actual) == basic(expected) else "incorrect"
+    if actual and any(basic(actual) == basic(form) for form in accepted):
+        return "diacritics"
+    return "incorrect"
 
 
 def scene_result(answer, card):

@@ -103,9 +103,9 @@ export const speech = [
       ['není to zrovna šťastné', 'это не самое удачное решение (мягкая критика)', 'це не надто вдале рішення (м’яка критика)', 'it’s not exactly ideal (understated criticism)', 'Zveřejnit to bez vysvětlení, není to zrovna šťastné.'],
       ['to nám ještě scházelo', 'только этого нам не хватало (ирония)', 'тільки цього нам бракувало (іронія)', 'that’s all we needed (ironic)', 'A teď vypadl proud; to nám ještě scházelo.'],
       ['neříkám tak ani tak', 'я пока не высказываюсь ни за, ни против', 'я поки не висловлююся ні за, ні проти', 'I’m not committing myself either way', 'Neříkám tak ani tak, nejdřív si chci vyslechnout druhou stranu.'],
-      ['nemít co dodat', 'не иметь что добавить (часто: всё уже ясно)', 'не мати чого додати (часто: усе вже зрозуміло)', 'have nothing to add (often implying enough has been said)', 'Nemít co dodat ještě neznamená souhlasit; někdo jen nechce prodlužovat spor.'],
+      ['nemít co dodat', 'нечего добавить (часто: всё уже ясно)', 'не мати чого додати (часто: усе вже зрозуміло)', 'have nothing to add (often implying enough has been said)', 'K tomu nemám co dodat.'],
       ['mezi námi řečeno', 'между нами говоря', 'між нами кажучи', 'between you and me', 'Mezi námi řečeno, na tak velkou zakázku ještě nemají lidi.'],
-      ['nemalovat čerta na zeď', 'не накликать беду, не предрекать худшее', 'не накликати лиха, не пророкувати найгірше', 'not assume or predict the worst', 'Zkus nemalovat čerta na zeď, výsledky ještě nejsou známé.'],
+      ['nemalovat čerta na zeď', 'не сгущать краски, не рисовать худший сценарий заранее', 'не згущувати фарби, не малювати найгірший сценарій наперед', 'not assume or predict the worst', 'Zkus nemalovat čerta na zeď, výsledky ještě nejsou známé.'],
     ],
   },
   {

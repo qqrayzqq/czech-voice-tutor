@@ -35,7 +35,7 @@ export const beginnerWords = [
     ['teď', 'сейчас', 'зараз', 'now', 'Teď nemůžu mluvit.'],
     ['později', 'позже', 'пізніше', 'later', 'Zavolám ti později.'],
     ['ráno', 'утром', 'вранці', 'in the morning', 'Ráno jezdím autobusem.'],
-    ['odpoledne', 'днём, после обеда', 'після обіду', 'in the afternoon', 'Odpoledne jdu ven.'],
+    ['odpoledne', 'во второй половине дня', 'у другій половині дня', 'in the afternoon', 'Odpoledne jdu ven.'],
     ['večer', 'вечером', 'увечері', 'in the evening', 'Večer se uvidíme.'],
     ['v pondělí', 'в понедельник', 'у понеділок', 'on Monday', 'Začínám v pondělí.'],
     ['v pátek', 'в пятницу', 'у п’ятницю', 'on Friday', 'Přijedu v pátek.'],

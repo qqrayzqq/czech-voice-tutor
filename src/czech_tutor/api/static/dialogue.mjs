@@ -448,7 +448,8 @@ export function mountDialogue(telegram) {
     const quick = state.mode === 'quick';
     const expired = () => quick && practiceTimeLeft(state.started) === 0;
     if (quick) {
-      const position = Math.min(state.goal, state.results.length + (state.phase === 'speaking' ? 1 : 0));
+      const completed = state.results.length + (state.skipped_count ?? 0);
+      const position = Math.min(state.goal, completed + (state.phase === 'speaking' ? 1 : 0));
       const progress = el(
         'span',
         'talk-position',
@@ -539,7 +540,7 @@ export function mountDialogue(telegram) {
       const summary = el('div', 'talk-results');
       for (const r of state.results) summary.append(resultCard(r));
       body.append(summary);
-    } else if (state.phase === 'between' && state.results.length) {
+    } else if (state.phase === 'between' && !state.last_skipped && state.results.length) {
       body.append(resultCard(state.results[state.results.length - 1]));
     }
     body.append(timerNote);

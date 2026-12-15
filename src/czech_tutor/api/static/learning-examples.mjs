@@ -1,5 +1,6 @@
 // Czech context for the short catalogue entries. Brackets mark the actual form in the sentence.
 const samples = {
+  'nemít co dodat': 'K tomu [nemám co dodat].',
   soused: 'Náš nový [soused] je z Brna.',
   'bydlet vedle': 'Od září budu [bydlet vedle] školy.',
   čaj: 'Dám si zelený [čaj] s medem.',
@@ -152,7 +153,7 @@ const dialogue = {
   'Kde mám vystoupit?': 'Tenhle autobus jede k nemocnici.',
   'Je pošta za rohem?': 'Hledáte poštu?',
   'Do kolika máte otevřeno?': 'Můžete se stavit ještě dnes.',
-  'Kde je čekárna?': 'Posaďte se prosím v čekárně.',
+  'Kde je čekárna?': 'Lékař vás zavolá. Zatím se prosím posaďte.',
   'Máte menší balení?': 'Tady máte balení po padesáti kusech.',
   'Je třída v přízemí?': 'Hledáte první třídu?',
   'Ještě jednou, prosím.': 'Vaše číslo je dvě stě třicet devět.',
@@ -184,7 +185,7 @@ const dialogue = {
   'Kterého dokladu se výzva týká?': 'Musíte nám doložit ještě jeden doklad.',
   'Můžete upřesnit, co pojišťovna hradí?': 'Část nákladů si budete platit sami.',
   'Zaneseme tu závadu do protokolu?': 'Tady pod oknem je prasklina.',
-  'Vyhovovalo by mi pracovat čtyři dny v týdnu.': 'Jaký úvazek byste si představovala?',
+  'Vyhovovalo by mi pracovat čtyři dny v týdnu.': 'Jak byste si chtěla rozvrhnout pracovní týden?',
   'Bez čeho se zatím obejdeme?': 'Musíme náklady snížit o deset procent.',
   'Pokud zúžíme zadání, termín stihneme.': 'Dá se to do konce měsíce zvládnout?',
   'Chápu tu obavu, přesto návrh podporuji.': 'Mám strach, že přijdeme o parkovací místa.',
@@ -218,7 +219,7 @@ const dialogue = {
   'S takovým závěrem bych ještě počkal.': 'Takže je jasné, že projekt neuspěl?',
   'Jestli ti dobře rozumím, radost z toho nemáš.': 'No, ten výsledek jsem si představoval trochu jinak.',
   'Kdo je poslední?': 'Prosím vás, čekáte všichni na odběr?',
-  'Rozumím tomu správně?': 'Takže mám dokument přinést osobně.',
+  'Rozumím tomu správně?': 'Dokument nelze poslat elektronicky; přineste ho prosím osobně.',
 };
 export function exampleParts({ target_cs: term, example_cs: text, entry_id, custom_example, origin }) {
   if (custom_example || origin === 'reply') entry_id = null;

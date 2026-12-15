@@ -120,7 +120,7 @@ export const career = [
       ['spotřeba elektřiny', 'потребление электричества', 'споживання електроенергії', 'electricity consumption', 'Proč je letos spotřeba elektřiny vyšší?'],
       ['přepis energií', 'переоформление договоров на энергию', 'переоформлення договорів на енергію', 'transfer of energy accounts', 'Jaké doklady potřebuji pro přepis energií?'],
       ['odběrné místo', 'точка подключения к энергоснабжению', 'точка підключення до енергопостачання', 'energy supply point', 'Kde najdu číslo pro své odběrné místo?'],
-      ['samoodečet', 'самостоятельная передача показаний', 'самостійне подання показників', 'customer meter reading', 'Do kdy můžu nahlásit samoodečet?'],
+      ['samoodečet', 'самостоятельное снятие показаний счётчика', 'самостійне зняття показань лічильника', 'customer meter reading', 'Nejdřív provedu samoodečet a pak nahlásím stav elektroměru.'],
       ['změna dodavatele', 'смена поставщика', 'зміна постачальника', 'change of supplier', 'Je změna dodavatele spojená s nějakým poplatkem?'],
       ['rozpis plateb', 'график платежей', 'графік платежів', 'payment schedule', 'Prosím, pošlete mi nový rozpis plateb.'],
       ['reklamovat vyúčtování', 'оспорить расчёт платежей', 'оскаржити розрахунок платежів', 'dispute a billing statement', 'Chci reklamovat vyúčtování, protože obsahuje chybný stav měřidla.'],

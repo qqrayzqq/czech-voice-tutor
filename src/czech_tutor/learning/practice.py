@@ -4,11 +4,72 @@ from datetime import timedelta
 from uuid import uuid4
 
 from czech_tutor.learning import schemas as s
-from czech_tutor.learning.content import ENTRIES, check_word, require, scene_result, schedule
+from czech_tutor.learning.content import (
+    ENTRIES,
+    check_word,
+    quiz_prompt,
+    require,
+    scene_result,
+    schedule,
+)
 from czech_tutor.learning.library import Library
 
 
 class Practice(Library):
+    def create(self, cmd: s.NewCard):
+        card = super().create(cmd)
+        if card.get("duplicate"):
+            # A single explicit re-add shows this term. Bulk imports do not
+            # establish which of the existing cards the learner actually saw.
+            self.mark_exposure(card)
+        return card
+
+    def edit(self, cmd, id):
+        result = super().edit(cmd, id)
+        # Editing the text or explicitly returning a learned word happens
+        # on a card showing the answer. A folder-only change need not do so.
+        if isinstance(cmd, s.Patch) and (
+            cmd.known is False
+            or any(value is not None for value in (cmd.target_cs, cmd.translation, cmd.example_cs))
+        ):
+            self.mark_exposure(result)
+        return result
+
+    def mark_exposure(self, card):
+        # The review face already shows Czech. Keep one ungraded exposure per
+        # card, even when a pending review or a hint is abandoned. It never
+        # increments reviews, advances the schedule or occupies an open slot.
+        self.execute(
+            "INSERT INTO attempt(user_id,id,card_id,revision,kind,language,started,"
+            "revealed,finished,result) VALUES(?,?,?,?,'free',?,?,1,?,'exposure') "
+            "ON CONFLICT(user_id,id) DO UPDATE SET revision=excluded.revision,"
+            "language=excluded.language,started=excluded.started,finished=excluded.finished",
+            "shown:" + card["id"],
+            card["id"],
+            card["revision"],
+            self.lang,
+            self.at,
+            self.at,
+        )
+
+    def recent_exposures(self):
+        cutoff = (self.now - timedelta(hours=24)).isoformat()
+        return {
+            row[0]
+            for row in self.execute(
+                "SELECT id FROM card WHERE user_id=? AND introduced>? "
+                "UNION SELECT card_id FROM attempt WHERE user_id=? "
+                "AND (revealed<>0 OR (kind IN ('quiz','scene') AND finished IS NOT NULL)) "
+                "AND coalesce(finished,started)>? "
+                "UNION SELECT card_id FROM recall WHERE user_id=? AND at>?",
+                cutoff,
+                self.uid,
+                cutoff,
+                self.uid,
+                cutoff,
+            )
+        }
+
     def eligible(self, cmd):
         folders = None
         if cmd.folder_id:
@@ -85,6 +146,7 @@ class Practice(Library):
             require(attempt["kind"] == cmd.mode, 409, "conflict")
         else:
             attempt = self.start(card, cmd.mode)
+        self.mark_exposure(card)
         result = dict(
             attempt_id=attempt["id"],
             card_id=card["id"],
@@ -99,6 +161,7 @@ class Practice(Library):
     def reveal(self, cmd, id):
         row, card = self.pending(id, ("scheduled", "free"))
         self.update("attempt", id, revealed=1)
+        self.mark_exposure(card)
         intervals = {
             grade: schedule(card, grade, self.now)["due_at"]
             if row["kind"] == "scheduled"
@@ -139,7 +202,7 @@ class Practice(Library):
         return dict(
             id=row["session_id"],
             item_id=row["id"],
-            prompt=card["translation"],
+            prompt=quiz_prompt(card),
             language=card["language"],
             kind="write",
             index=row["position"],
@@ -208,7 +271,7 @@ class Practice(Library):
             correct=correct,
             item=dict(
                 card_id=card["id"],
-                prompt=card["translation"],
+                prompt=quiz_prompt(card),
                 answer=cmd.answer,
                 expected=card["target_cs"],
                 outcome=outcome,
@@ -240,16 +303,7 @@ class Practice(Library):
     def apply_scene(self, cmd: s.Answer, id):
         _, card = self.pending(id, ("scene",))
         outcome = scene_result(cmd.answer, card)
-        # A previous reveal can prime even an otherwise correct answer.
-        if (
-            outcome == "target_unassisted"
-            and self.execute(
-                "SELECT 1 FROM attempt WHERE user_id=? AND card_id=? AND "
-                "(revealed OR kind='quiz' OR kind='scene') AND finished>? LIMIT 1",
-                card["id"],
-                (self.now - timedelta(hours=24)).isoformat(),
-            ).fetchone()
-        ):
+        if outcome == "target_unassisted" and card["id"] in self.recent_exposures():
             outcome = "assisted"
         self.update("attempt", id, finished=self.at, result=outcome)
         return dict(outcome=outcome, target_cs=card["target_cs"], example_cs=card["example_cs"])
