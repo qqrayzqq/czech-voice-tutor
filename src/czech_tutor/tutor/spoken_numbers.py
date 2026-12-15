@@ -26,10 +26,38 @@ def count_words_as_digits(text: str) -> str:
     return re.sub(r"\b\w+\b", lambda m: _DIGIT.get(m[0], m[0]), text.casefold())
 
 
-def spoken_count_edit(edit: Correction, transcript: str) -> Correction | None:
+def _genitive_count(edit: Correction) -> re.Match[str] | None:
+    # The ASR digit hides grammatical case. Only the changed noun is evidence.
+    count = re.fullmatch(r"(do|od|bez|z) (\d+) (\w+)", edit.original, re.I)
+    if count and re.fullmatch(
+        re.escape(count[1] + " " + count[2]) + r" \w+", count_words_as_digits(edit.corrected), re.I,
+    ) and count[3].casefold() != edit.corrected.split()[-1].casefold():
+        return count
+    return None
+
+
+def blames_hidden_numeral(text: str, edit: Correction) -> bool:
+    return bool(_genitive_count(edit) and re.search(
+        r"\b(?:(?:změň|oprav|změnit|opravit) (?:i |také |ještě )?(?:tvar )?číslovk\w+|"
+        r"(?:špatn|nesprávn)\w+ číslovk\w+|číslovk\w+ je (?:špatně|chybná))\b", text, re.I,
+    ))
+
+
+def spoken_count_edit(
+    edit: Correction, transcript: str, language: str = "ru",
+) -> Correction | None:
     original, corrected = edit.original, edit.corrected
     if re.search(r"\d", original) and count_words_as_digits(corrected) == original.casefold():
         return None
+
+    if count := _genitive_count(edit):
+        noun = corrected.split()[-1]
+        why = {
+            "ru": f"После «{count[1]}» нужен родительный падеж. Здесь — «{noun}».",
+            "uk": f"Після «{count[1]}» потрібен родовий відмінок. Тут — «{noun}».",
+            "en": f"Use the genitive after “{count[1]}”. Here the noun is “{noun}”.",
+        }[language]
+        return edit.model_copy(update={"explanation_ru": why})
 
     # The model can select the noun alone or leave the ASR digit in its edit.
     noun_edit = re.fullmatch(r"(?:2\s+)?(\w+)", original)

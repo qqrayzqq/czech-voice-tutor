@@ -242,11 +242,54 @@ def _fragment_question(words: list[re.Match[str]], weak: set[int]) -> str:
             known = f'Rozumím části „{sentence[:-1]}“. '
             break
         start = end
-    # Do not keep echoing one disputed noun as if it were the topic. A longer
-    # fragment can locate the damaged relationship without choosing a reading.
-    question = (f'Jak přesně zněla část „{fragment}“?' if last > first else
-                "Můžeš prosím zopakovat nejasné slovo v té větě?")
-    return known + question
+    if last > first:
+        return known + f'Jak přesně zněla část „{fragment}“?'
+    # Anchor the gap in clear adjacent words from the same sentence. Never
+    # repeat a disputed name, number or guessed replacement as a known fact.
+    left, right = [], []
+    for index in range(first - 1, max(-1, first - 4), -1):
+        token = words[index][0]
+        if index in weak or not re.fullmatch(r"[A-Za-zÀ-ž0-9-]{1,24}", token):
+            break
+        left.insert(0, token)
+    for index in range(last + 1, min(len(words), last + 4)):
+        if words[index - 1][0].endswith((".", "!", "?")) or index in weak:
+            break
+        token = words[index][0].rstrip(".,!?")
+        if not re.fullmatch(r"[A-Za-zÀ-ž0-9-]{1,24}", token):
+            break
+        right.append(token)
+    if left:
+        return f'Můžeš prosím zopakovat slovo po „{" ".join(left)}“?'
+    if right:
+        return f'Můžeš prosím zopakovat slovo před „{" ".join(right)}“?'
+    if len(words) > 1:
+        return f'Můžeš prosím zopakovat slovo na pozici {first + 1}?'
+    return "Můžeš tu krátkou část říct ještě jednou?"
+
+
+def _spoken_repair(edit: Correction, transcript: str) -> bool:
+    """The learner already supplied the very same repair after a hesitation."""
+    if not edit.original or transcript.count(edit.original) != 1:
+        return False
+    old, new = (re.findall(r"\w+", s.casefold()) for s in (edit.original, edit.corrected))
+    if not old or len(old) != len(new) or old[:-1] != new[:-1]:
+        return False
+    rest = transcript.partition(edit.original)[2]
+    repair = re.match(r"\s*[,–—]?\s*(?:teda|tedy|vlastně|pardon|opravuji se)[, ]+(.+)", rest, re.I)
+    if not repair:
+        return False
+    words = re.findall(r"\w+", repair[1].casefold())
+    return words[:1] == new[-1:] or words[:len(new)] == new
+
+
+def _past_homophones(edit: Correction) -> bool:
+    before, after = (re.findall(r"\w+", s.casefold()) for s in (edit.original, edit.corrected))
+    changed = [(a, b) for a, b in zip(before, after, strict=False) if a != b]
+    return len(before) == len(after) and bool(changed) and all(
+        a.endswith(("li", "ly")) and a[:-1] == b[:-1] and b.endswith(("li", "ly"))
+        for a, b in changed
+    )
 
 
 def _possible_quote(edit: Correction, transcript: str) -> bool:
@@ -300,6 +343,8 @@ def filter_uncertain_voice_edits(
         for edit in reply.corrections
         if not _name_spelling_only(edit, transcript)
         and not _possible_quote(edit, transcript)
+        and not _past_homophones(edit)
+        and not _spoken_repair(edit, transcript)
         and not re.search(
             r"\b(?:пишется|пишеться|правопис\w*|орфограф\w*|spelled|spelling)\b",
             edit.explanation_ru, re.I,
@@ -326,6 +371,28 @@ def filter_uncertain_voice_edits(
     # A model may correctly skip the edit yet build a story on the uncertain noun.
     # Require explicit alignment for this fallback. Preserve independent clear edits.
     if doubtful and metadata.get("uncertainty_alignment", "aligned") == "aligned":
+        # A spoken instruction must not teach a correction just withdrawn from
+        # the written feedback. The corrected words can differ from every ASR token.
+        if any(
+            edit not in kept and _changes_uncertain_word(edit, transcript, words, doubtful)
+            and re.search(
+                r"\b(?:řekni|zkus říct|správně je)\s+[„«\"]?"
+                + re.escape(edit.corrected) + r"(?!\w)", reply.reply_cs, re.I,
+            )
+            for edit in reply.corrections
+        ):
+            return reply.model_copy(update={
+                "reply_cs": _fragment_question(words, doubtful),
+                "feedback_status": "evaluated" if kept else "clarification",
+                "corrections": kept, "diacritics": [], "note_ru": "",
+            })
+        if reply.feedback_status == "clarification" and re.search(
+            r"\b(?:zopak\w*|nejasn\w*|nerozuměl[ao]?|neslyšel[ao]?)\b", reply.reply_cs, re.I,
+        ) and not _grounded_question(reply.reply_cs, transcript):
+            return reply.model_copy(update={
+                "reply_cs": _fragment_question(words, doubtful),
+                "corrections": [], "diacritics": [], "note_ru": "",
+            })
         uncertain = {_word_key(words[i]) for i in doubtful}
         clear = {_word_key(word) for i, word in enumerate(words) if i not in doubtful}
         repeated = {w for w in uncertain - clear if len(w) >= 4 and w.isalpha()}

@@ -457,8 +457,23 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
                 "Keep an attributed opinion attributed. Resolve pronouns from earlier turns, "
                 "then update only the revised detail. Prefer the speaker's words over any "
                 "tutor paraphrase. Keep the established sense of ambiguous words. "
-                "If nervous about speaking, offer just one easy role-play question."
+                "If nervous about speaking, offer just one easy role-play question. "
             )
+            if (not concise and len(history) >= 2
+                    and all("?" not in r for _, r in history[-2:])):
+                part += (
+                    " After two advice-only replies, invite a concrete next turn in an open "
+                    "story. Respect direct requests for a fact, wording or no questions."
+                )
+            if not concise and re.search(
+                r"\b(?:hodin\w*|koleg\w*|prác\w*|firm\w*|pohovor\w*)\b", text, re.I,
+            ):
+                part += (
+                    " Use a concrete subject and compare like quantities (Chtějí o pár hodin "
+                    "týdně víc, not a higher offer). Use one clear complement for rozumět, "
+                    "e.g. nerozumíš všemu, co kolegové říkají. Adapt to the facts, do not "
+                    "copy details from examples."
+                )
             if not concise:
                 part += (
                     " Answer both parts if asked. Do not invent a policy, cause or outcome. "
@@ -470,7 +485,8 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
                 "EXPLICIT EXERCISE: Follow EXERCISE STATE when present. Keep the same task "
                 "and speaker roles until solved, cancelled or changed by the learner. "
                 "Accept valid alternatives without a grammar penalty. Give a specific clue "
-                "after a miss, then a whole-word blank, then the correct example. "
+                "after a miss and briefly invite a retry, then a whole-word blank, then "
+                "the correct example. Clarification is not a failed attempt. "
                 "Give the answer immediately when requested. Do not treat ordinary "
                 "conversation as a drill."
             )

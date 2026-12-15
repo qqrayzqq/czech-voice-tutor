@@ -37,7 +37,7 @@ from czech_tutor.tutor.reply_quality import enforce_reply_quality
 from czech_tutor.tutor.reply_storage_service import reply_storage
 from czech_tutor.tutor.schemas import ReplyToSend, TutorReply, clean_tutor_reply
 from czech_tutor.tutor.speech_uncertainty import describe_speech_uncertainty
-from czech_tutor.tutor.spoken_numbers import spoken_count_edit
+from czech_tutor.tutor.spoken_numbers import blames_hidden_numeral, spoken_count_edit
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
 from czech_tutor.tutor.voice_feedback import filter_uncertain_voice_edits
@@ -55,7 +55,8 @@ _SPOKEN_COUNTS = (
     "in original exactly as transcribed. In corrected spell the count in natural Czech "
     "words for that case and gender (2 jízdenka → dvě jízdenky). Digits alone are never "
     "an error or evidence of which numeral ending the learner pronounced. Keep codes, "
-    "identifiers and exact quotations literal."
+    "identifiers and exact quotations literal. Focus on the noun ending, never blame the "
+    "numeral. Locate a gap by clear adjacent words."
 )
 
 AUTO_VOICE_INSTRUCTIONS = (
@@ -109,12 +110,18 @@ def _clean_voice_reply(result: TutorReply, transcript: str) -> TutorReply:
     for edit in result.corrections:
         if _letters(edit.original) == _letters(edit.corrected):
             continue
-        normalized = spoken_count_edit(edit, transcript)
+        normalized = spoken_count_edit(edit, transcript, result.feedback_language)
         if normalized is not None:
             corrections.append(normalized)
     normalized_reply = result.model_copy(update={"diacritics": [], "corrections": corrections})
-    return clean_tutor_reply(normalized_reply, transcript)
-
+    cleaned = clean_tutor_reply(normalized_reply, transcript)
+    for edit in cleaned.corrections:
+        if blames_hidden_numeral(cleaned.reply_cs, edit):
+            return cleaned.model_copy(update={
+                "reply_cs": f"Řekni „{edit.corrected}“. Zkusíš celou větu ještě jednou?",
+                "note_ru": "",
+            })
+    return cleaned
 
 
 async def _claim_saved_reply(
