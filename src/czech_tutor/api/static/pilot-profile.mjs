@@ -1,3 +1,4 @@
+import { setButtonWaiting } from './button-waiting.mjs';
 import { createQuoteDisclosure } from './recap-quotes.mjs';
 import { initializeChoice, minuteOptions } from './custom-choice.mjs';
 import { practiceEntry } from './practice-entry.mjs';
@@ -173,6 +174,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
   const setStatus = (section, message, error = false) => {
     const layout = section === 'summary' ? reserveRecapLayout() : null;
     const element = byId(`pilot-${section}-status`);
+    if (error) { element.classList.remove('is-announcement'); if (section === 'summary') queueMicrotask(() => element.scrollIntoView({ block: 'nearest' })); }
     element.textContent = t(message);
     element.classList.toggle('is-error', error);
     restoreRecapLayout(layout);
@@ -207,7 +209,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       ? 'Открой мини-приложение заново из Telegram. Твой выбор остался на экране.'
       : 'Не удалось подтвердить действие. Твой выбор сохранён на экране — попробуй ещё раз.', true);
   }
-  async function perform(section, action, message = 'Загружаем…') {
+  async function perform(section, action, message = 'Загружаем…', trigger = null) {
     if (busy.has(section)) return;
     busy.add(section);
     choices().forEach(choice => choice.close());
@@ -215,12 +217,17 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const previous = controls.map(control => control.disabled);
     controls.forEach(control => { control.disabled = true; });
     byId(`pilot-${section}`).setAttribute('aria-busy', 'true');
-    const initialRecap = section === 'summary' && recapEntry && !summary;
+    const initialRecap = section === 'summary' && recapEntry && !summary && !trigger;
     if (initialRecap) { byId('pilot-summary-retry').hidden = true; byId('pilot-summary-instructions').hidden = true; }
+    const restoreWaiting = trigger ? setButtonWaiting(trigger, t(message === 'Открываем разговор…' ? 'Начинаем…' : message)) : () => {};
     setStatus(section, initialRecap ? '' : message);
+    byId(`pilot-${section}-status`).classList.toggle('is-announcement', Boolean(trigger));
+    if (trigger) byId('pilot-summary-status').classList.remove('is-error');
     try { await action(); }
     catch (error) { failure(section, error); }
     finally {
+      restoreWaiting();
+      byId(`pilot-${section}-status`).classList.remove('is-announcement');
       busy.delete(section);
       byId(`pilot-${section}`).removeAttribute('aria-busy');
       controls.forEach((control, index) => { control.disabled = previous[index]; });
@@ -493,14 +500,21 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       not_requested: empty && resumePrompt(summary) ? 'Ответь на этот вопрос в чате. Итог можно подвести после нескольких реплик.'
         : empty ? 'Начни разговор, а потом вернись за итогом: что обсудили, какие фразы пригодились и что повторить.'
         : 'Разговор можно продолжить или подвести итоги сейчас. Итог появится только по твоему запросу.',
-      generating: 'Собираем итоги разговора… Можно остаться здесь или вернуться в чат.',
+      generating: 'Собираем итоги разговора…',
       ready: '', unavailable: summary.practice_points?.length
         ? l('Не удалось собрать полный итог. Сохранённые исправления доступны ниже.', 'Не вдалося зібрати повний підсумок. Збережені виправлення доступні нижче.', 'The full recap could not be created. Your saved corrections are below.')
         : l('Не удалось собрать итог этого разговора.', 'Не вдалося зібрати підсумок цієї розмови.', 'The recap could not be created.'),
       too_short: 'Пока мало материала для подробного итога. Продолжи разговор — вернёмся к итогам после нескольких реплик.',
     };
-    byId('pilot-summary-state').textContent = t(messages[state]);
-    byId('pilot-summary-state').classList.toggle('is-generating', state === 'generating');
+    const status = byId('pilot-summary-state');
+    status.classList.toggle('is-generating', state === 'generating');
+    if (state === 'generating') {
+      const title = document.createElement('strong');
+      title.textContent = t(messages[state]);
+      status.replaceChildren(title, ' ' + t('Можно остаться здесь или вернуться в чат.'));
+    } else {
+      status.textContent = t(messages[state]);
+    }
     byId('pilot-summary-content').hidden = state !== 'ready';
     const savedLanguage = byId('pilot-recap-language');
     savedLanguage.hidden = state !== 'ready' || !['ru', 'uk', 'en'].includes(summary.recap_language)
@@ -545,13 +559,13 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       || (recapState(summary) === 'unavailable' && (summary.review_focus?.length || summary.practice_points?.length));
     button.hidden = !(summary?.finished_at && usable && summary.recap_next_step?.trim());
     button.disabled = busy.has('summary') || blockedNextSteps.has(summary?.session_id);
-    button.textContent = l('Попробовать в разговоре', 'Спробувати в розмові', 'Try it in conversation');
+    if (!button.hasAttribute('data-waiting')) button.textContent = l('Попробовать в разговоре', 'Спробувати в розмові', 'Try it in conversation');
   }
   const samples = {
     reminders: { enabled: false, days: [0, 2, 4], time: '19:00', timezone: 'Europe/Prague', available: true, snoozed_until: null },
     summary: { session_id: null, exchange_count: 4, recap_status: 'not_requested', can_resume: true, resume_question: 'Co bys chtěl v nové práci dělat?', rating_requested: false, practice_points: [] },
   };
-  async function load(section) {
+  async function load(section, trigger = null) {
     if (section === 'summary') stopPolling();
     await perform(section, async () => {
       const finishing = section === 'summary' && entry.finishBody && !demo;
@@ -584,7 +598,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       if (section !== 'summary') byId(`pilot-${section}-retry`).hidden = !(section === 'reminders' && reminders.available === false);
       loaded.add(section);
       setStatus(section, section === 'reminders' ? pauseStatus() : '');
-    });
+    }, 'Загружаем…', trigger);
   }
   for (const section of ['reminders']) {
     byId(`pilot-${section}`).addEventListener('toggle', () => {
@@ -599,7 +613,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     });
     if (byId(`pilot-${section}`).open) void load(section);
   }
-  byId('pilot-summary-retry').addEventListener('click', () => load('summary'));
+  byId('pilot-summary-retry').addEventListener('click', event => load('summary', event.currentTarget));
   const loadVisibleSummary = () => {
     recordVisibleSummary();
     if (!byId('panel-practice').hidden && !summaryRequested) { summaryRequested = true; void load('summary'); }
@@ -663,7 +677,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       if (recapState(summary) !== 'generating') return;
     }
   }
-  byId('pilot-finish').addEventListener('click', () => {
+  byId('pilot-finish').addEventListener('click', event => {
     if (busy.has('summary')) return;
     stopPolling(); finishId ||= crypto.randomUUID();
     void perform('summary', async () => {
@@ -675,9 +689,9 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       renderSummary(); setStatus('summary', '');
       generalFeedback?.offer(summary.general_feedback_requested === true);
       if (recapState(summary) === 'generating' && summary.session_id) void pollRecap(summary.session_id);
-    }, 'Подводим итоги…');
+    }, 'Подводим итоги…', event.currentTarget);
   });
-  byId('pilot-next-step').addEventListener('click', () => {
+  byId('pilot-next-step').addEventListener('click', event => {
     if (busy.has('summary') || byId('pilot-next-step').hidden || blockedNextSteps.has(summary?.session_id)) return;
     const sessionId = summary.session_id;
     if (!nextStepRequestIds.has(sessionId)) nextStepRequestIds.set(sessionId, newPracticeRequestId());
@@ -692,7 +706,7 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       }
       setStatus('summary', 'Разговор открыт в чате.');
       telegram?.close();
-    }, 'Открываем разговор…');
+    }, 'Открываем разговор…', event.currentTarget);
   });
   byId('pilot-resume').addEventListener('click', () => telegram?.close());
   window.addEventListener('pagehide', stopPolling);

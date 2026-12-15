@@ -8,7 +8,8 @@
 .practice-resume { padding: 4px 0 2px; }
 .practice-resume h3 { margin: 4px 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .practice-resume blockquote { margin: 0 0 14px; padding: 0 0 0 12px; border-left: 2px solid var(--green); color: var(--ink); font-size: 18px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.practice-return:empty { display: none; }
+.pilot-actions.practice-return { margin-bottom: 16px; }
+.practice-return > button { width: 100%; }
 .recap-progress { margin: 12px 0 20px; }
 .recap-evidence-label { color: var(--muted); font-size: 12px; }
 .recap-section .recap-progress blockquote { margin-top: 5px; }
@@ -74,7 +75,12 @@
 }
 .recap-state { padding: 4px 0 8px; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .recap-state:empty { display: none; }
-.recap-state.is-generating { color: var(--green); }
+.recap-state.is-generating > strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
 .recap-content { min-width: 0; }
 .recap-section { margin: 20px 0; }
 .recap-section h3 { margin: 0 0 9px; font-size: 17px; font-weight: 600; line-height: 1.4; color: var(--ink); }

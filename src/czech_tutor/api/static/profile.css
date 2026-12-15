@@ -225,4 +225,3 @@
 .account-app #owner-tools { margin-top: 0; margin-bottom: 20px; }
 .account-app #owner-tools .help-row { min-height: 56px; padding: 14px 16px; }
 .account-app #recap-disclosure { scroll-margin-top: 16px; }
-.account-app #pilot-summary-state.is-generating { padding: 16px; margin: 0 0 16px; border-radius: 12px; background: var(--green-soft); color: var(--ink); line-height: 1.65; }
