@@ -68,8 +68,8 @@ export function initializePilotReport({ replyId, initData, demo = false }) {
     status.classList.toggle('is-error', state.error);
     status.textContent = t(state.message);
     success.hidden = !state.success;
-    title.textContent = t('Отправлено');
-    explanation.textContent = t('Спасибо! Сообщение сохранено для автора проекта.');
+    title.textContent = t('Сообщение отправлено');
+    explanation.textContent = t('Спасибо за обратную связь!');
     again.textContent = t('Отправить ещё');
   }
   again.onclick = () => {

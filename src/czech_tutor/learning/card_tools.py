@@ -1,6 +1,5 @@
 """Card helpers with durable per-user request reservations."""
 
-import ast
 import asyncio
 import hashlib
 import json
@@ -15,8 +14,9 @@ import httpx
 
 from czech_tutor.integrations import deepl, speech
 from czech_tutor.learning.content import ALIASES, ENTRIES, LANGS, LEXICON, Problem, key, require
-from czech_tutor.learning.recordings import ASSETS, card_recording
+from czech_tutor.learning.recordings import card_recording
 from czech_tutor.learning.reservations import finish, reserve
+from czech_tutor.learning.supplementary import vocabulary
 from czech_tutor.tutor.errors import TTSError
 
 
@@ -28,14 +28,7 @@ async def run_api(api, *args, **kwargs):
 
 @lru_cache(maxsize=1)
 def supplementary_words():
-    # Both files export literal arrays. Read them without executing any JavaScript.
-    rows = []
-    for name in ("learning-a1.mjs", "learning-extra.mjs"):
-        module = (ASSETS.parent / name).read_text()
-        groups = ast.literal_eval(module.split(" = ", 1)[1].strip().removesuffix(";"))
-        for group in groups:
-            rows.extend((cs, (ru, uk, en)) for cs, ru, uk, en, _ in group)
-    return rows
+    return [(term, meanings) for term, meanings, _ in vocabulary().values()]
 
 
 def dictionary(text, language, reverse):

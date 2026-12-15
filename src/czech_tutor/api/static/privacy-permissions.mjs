@@ -13,7 +13,7 @@ const language = () => document.documentElement.lang;
 const l = (ru, uk, en) => ({ru, uk, en})[language()] || ru;
 const status = byId('permissions-status');
 const actions = byId('permissions-actions');
-let state, busy = false, epoch = 0;
+let state, busy = false, epoch = 0, needsRefresh = false, declined = false;
 const telegram = await loadPrivacyTelegram();
 const localPreview = Boolean(document.documentElement?.hasAttribute?.('data-owner-practice'));
 function theme() {
@@ -34,10 +34,11 @@ function render() {
   for (const link of document.querySelectorAll('[data-document="terms"]')) link.hidden = !localPreview;
   byId('permissions-title').textContent = l('Конфиденциальность и данные', 'Конфіденційність і дані', 'Privacy and data');
   byId('permissions-start').hidden = !first;
-  byId('permission-list').hidden = first;
+  byId('permission-list').hidden = first || declined;
   byId('permissions-details').hidden = first;
   byId('permission-info').hidden = !enabled;
-  byId('permissions-refresh').hidden = busy || Boolean(state);
+  byId('permissions-refresh').hidden = busy || !needsRefresh && Boolean(state);
+  for (const control of actions.querySelectorAll('button, input')) control.disabled = needsRefresh;
   status.hidden = !status.textContent;
   links();
   if (!enabled) return;
@@ -46,17 +47,12 @@ function render() {
   byId('permissions-notice').textContent = first ? '' : notice;
   byId('permissions-begin').textContent = l('Начать с голосом', 'Почати з голосом', 'Start with voice');
   byId('permissions-text-only').textContent = l('Только текст', 'Лише текст', 'Text only');
-  const voice = state.voice_processing.granted;
-  byId('practice-state').textContent = voice
-    ? l('Ты занимаешься голосом и текстом.', 'Ти займаєшся голосом і текстом.', 'You practise with voice and text.')
-    : l('Ты занимаешься текстом.', 'Ти займаєшся текстом.', 'You practise with text.');
-  byId('permission-voice').textContent = voice
-    ? l('Выключить голосовой формат', 'Вимкнути голосовий формат', 'Turn off voice practice')
-    : l('Включить голосовой формат', 'Увімкнути голосовий формат', 'Enable voice practice');
+  byId('permission-voice-label').textContent = l('Распознавание голосовых', 'Розпізнавання голосових', 'Voice message recognition');
+  byId('permission-voice').checked = state.voice_processing.granted;
   byId('permission-chat').textContent = l('Приостановить занятия', 'Призупинити заняття', 'Pause practice');
 }
 async function update(command) {
-  if (busy) return;
+  if (busy || command && needsRefresh) return;
   busy = true;
   const requestEpoch = ++epoch;
   actions.inert = true;
@@ -65,16 +61,39 @@ async function update(command) {
     const result = await requestPermissions(telegram?.initData, {command, language:language()});
     if (requestEpoch !== epoch) return;
     state = result;
+    needsRefresh = false;
+    declined = Boolean(command && command.purpose === 'text_practice' && ['refuse', 'withdraw'].includes(command.action));
     status.textContent = state.enforced ? '' : l('Управление данными доступно через чат с ботом.', 'Керування даними доступне в чаті з ботом.', 'Manage your data in the bot chat.');
+    if (declined) status.textContent = command.action === 'refuse'
+      ? l('Занятия не включены. Твой выбор сохранён.', 'Заняття не ввімкнено. Твій вибір збережено.', 'Practice is off. Your choice is saved.')
+      : l('Занятия приостановлены. Выбор сохранён. История остаётся.', 'Заняття призупинено. Вибір збережено. Історія залишається.', 'Practice is paused. Your choice is saved. Your history is kept.');
   } catch (error) {
     if (requestEpoch !== epoch) return;
+    if (error.message === 'conflict') {
+      needsRefresh = true;
+      try {
+        state = await requestPermissions(telegram?.initData, {language: language()});
+        if (requestEpoch !== epoch) return;
+        needsRefresh = false;
+        declined = false;
+        status.textContent = l('Разрешения изменились. Показано актуальное состояние — выбери действие ещё раз.', 'Дозволи змінилися. Показано актуальний стан — вибери дію ще раз.', 'Permissions changed. The current state is shown — choose your action again.');
+      } catch {
+        status.textContent = l('Не удалось обновить разрешения. Обнови состояние перед повтором.', 'Не вдалося оновити дозволи. Онови стан перед повтором.', 'Could not refresh permissions. Refresh the state before trying again.');
+      }
+      return;
+    }
     status.textContent = error.message === 'unauthorized'
       ? l('Открой эту страницу из Telegram.', 'Відкрий цю сторінку з Telegram.', 'Open this page from Telegram.')
       : l('Не удалось сохранить выбор. Попробуй ещё раз.', 'Не вдалося зберегти вибір. Спробуй ще раз.', 'Could not save your choice. Try again.');
     // Keep the confirmed choice visible when a save fails.
-    if (!command) state = undefined;
+    if (!command) needsRefresh = true;
   } finally {
-    if (requestEpoch === epoch) {busy = false; actions.inert = false; render();}
+    if (requestEpoch === epoch) {
+      busy = false;
+      actions.inert = false;
+      render();
+      if (command && !status.hidden) status.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 function choose(purpose, action) {
@@ -84,7 +103,7 @@ function begin(voice) {
   if (state?.enforced && !busy) void update(practiceCommand({...state, language:language()}, voice));
 }
 byId('permission-chat').addEventListener('click', () => choose('text_practice', 'withdraw'));
-byId('permission-voice').addEventListener('click', () => choose('voice_processing', state.voice_processing.granted ? 'withdraw' : 'grant'));
+byId('permission-voice').addEventListener('change', () => choose('voice_processing', state.voice_processing.granted ? 'withdraw' : 'grant'));
 byId('permissions-begin').addEventListener('click', () => begin(true));
 byId('permissions-text-only').addEventListener('click', () => begin(false));
 byId('permissions-refuse').addEventListener('click', () => choose('text_practice', 'refuse'));

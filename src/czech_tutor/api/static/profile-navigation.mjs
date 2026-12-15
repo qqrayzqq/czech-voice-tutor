@@ -62,7 +62,7 @@ export function initializeProfileNavigation(telegram, { returnLink = null, hasLe
     if (current === 'profile') onShowProfile?.();
     byId('page-title').textContent = t(screens[current][0]);
     byId('page-description').textContent = t(screens[current][1]);
-    document.title = `${t(screens[current][0])} · Czech Voice Tutor`;
+    document.title = `${t(screens[current][0])} · Česky spolu`;
     if (telegram?.initData && telegram.BackButton) {
       if (depth > 0 || current !== 'profile' || returnLink) telegram.BackButton.show();
       else telegram.BackButton.hide();

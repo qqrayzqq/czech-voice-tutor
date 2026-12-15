@@ -237,3 +237,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Keep response feedback beside the composer and above the fixed navigation. */
+.talk-status { scroll-margin-block: 20px 104px; }
+.talk-input { scroll-margin-block: 20px 104px; }
+.talk-complete { scroll-margin-top: 20px; }

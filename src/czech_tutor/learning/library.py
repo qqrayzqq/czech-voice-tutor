@@ -9,6 +9,7 @@ from czech_tutor.learning import schemas as s
 from czech_tutor.learning.content import (
     ALIASES,
     ENTRIES,
+    LANGS,
     PRAGUE,
     Problem,
     draft,
@@ -17,6 +18,7 @@ from czech_tutor.learning.content import (
     normalized,
     require,
 )
+from czech_tutor.learning.supplementary import vocabulary
 from czech_tutor.tutor.schemas import ReplyFeedback
 from czech_tutor.tutor.translation import TranslationSelection
 
@@ -345,17 +347,30 @@ class Library:
         return self.card(id)
 
     def bulk(self, cmd: s.Import):
-        cards = [
-            self.create(
-                s.FromCatalog(
+        cards = []
+        for id in dict.fromkeys(cmd.entry_ids):
+            if id.startswith(("starter.", "extra.", "focus.", "topic.")):
+                row = vocabulary().get(id)
+                require(row, 404, "not_found")
+                term, translations, example = row
+                language = cmd.language or self.lang
+                item = s.Manual(
+                    request_id=cmd.request_id,
+                    origin="manual",
+                    target_cs=term,
+                    translation=translations[LANGS.index(language)],
+                    example_cs=example,
+                    language=language,
+                    folder_ids=cmd.folder_ids,
+                )
+            else:
+                item = s.FromCatalog(
                     request_id=cmd.request_id,
                     origin="catalog",
                     entry_id=id,
                     folder_ids=cmd.folder_ids,
                 )
-            )
-            for id in dict.fromkeys(cmd.entry_ids)
-        ]
+            cards.append(self.create(item))
         existing = sum(bool(c.get("duplicate")) for c in cards)
         return dict(added=len(cards) - existing, existing=existing, cards=cards)
 

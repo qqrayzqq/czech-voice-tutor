@@ -79,7 +79,7 @@ function activateTab(index, focus = false) {
     const heading = feedbackHeading(currentFeedback, index);
     byId('page-title').firstChild.textContent = t(heading.title);
     byId('page-description').textContent = t(heading.description);
-    document.title = `${t(heading.title)} · Czech Voice Tutor`;
+    document.title = `${t(heading.title)} · Česky spolu`;
   }
   syncTabHistory(index);
   updateNavigation(index);

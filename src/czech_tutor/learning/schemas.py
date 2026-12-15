@@ -82,8 +82,14 @@ class FromCatalog(Command):
 NewCard = Annotated[Manual | FromReply | FromCatalog, Field(discriminator="origin")]
 
 
+LocalEntry = Annotated[
+    str, Field(pattern=r"^(?:(?:starter|extra|focus)\.\d{1,2}|topic\.[a-z0-9-]{1,48})\.\d{1,2}$")
+]
+
+
 class Import(Command):
-    entry_ids: list[Entry] = Field(min_length=1, max_length=20)
+    language: Language | None = None
+    entry_ids: list[Entry | LocalEntry] = Field(min_length=1, max_length=20)
     folder_ids: FolderIds = []
 
 

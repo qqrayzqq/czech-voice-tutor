@@ -40,8 +40,13 @@
         <button id="permissions-refuse" type="button">Пока нет</button>
       </div>
       <div id="permission-list" hidden>
-        <p id="practice-state"></p>
-        <button id="permission-voice" type="button" data-purpose="voice_processing"></button>
+        <label class="permission-choice">
+          <strong id="permission-voice-label">Распознавание голосовых</strong>
+          <span class="response-switch">
+            <input id="permission-voice" type="checkbox" role="switch" data-purpose="voice_processing">
+            <span class="response-switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
         <button id="permission-chat" type="button" data-purpose="text_practice"></button>
       </div>
     </section>

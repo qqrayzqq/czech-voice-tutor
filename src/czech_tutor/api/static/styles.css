@@ -437,3 +437,61 @@ body.voice-app #voice-text { border-radius: var(--radius-control); }
 body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure { border-radius: 16px; }
 body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure > summary { border-radius: 15px; }
 body:is(.account-app,.feedback-app,.voice-app) .ui-disclosure[open] > summary { border-radius: 15px 15px 0 0; }
+
+#pilot-reminders-status, #permissions-status { scroll-margin-block: 16px; }
+#pilot-reminders-form #pilot-reminders-status.is-error { scroll-margin-bottom: 88px; }
+
+/* The same bar serves the profile, review and privacy pages. Its height includes safe areas. */
+html:has(.app-nav, .feedback-nav) {
+  scroll-padding-bottom: calc(var(--bottom-nav-height, 4.75rem) + 12px);
+}
+:is(.app-nav, .feedback-nav) {
+  position: fixed;
+  z-index: 20;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  width: min(100%, 760px);
+  min-height: 76px;
+  padding: 8px max(8px, env(safe-area-inset-right), var(--tg-content-safe-area-inset-right, 0px))
+    max(8px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))
+    max(8px, env(safe-area-inset-left), var(--tg-content-safe-area-inset-left, 0px));
+  border-top: 1px solid var(--line);
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -4px 20px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+:is(.app-nav-item, .feedback-nav-item) {
+  /* Share remaining width after reserving the actual translated label. */
+  display: flex;
+  flex: 1 1 auto;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 56px;
+  padding: 8px 2px;
+  border-radius: 14px;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: clamp(.67rem, 3.25vw, .75rem);
+  font-weight: 500;
+  line-height: 1.3;
+}
+:is(.app-nav-item, .feedback-nav-item) > span {
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:is(.app-nav-item, .feedback-nav-item) .icon { width: 21px; height: 21px; stroke-width: 1.7; }
+:is(.app-nav-item, .feedback-nav-item)[aria-current="page"] { color: var(--green); background: var(--green-soft); }
+@media (min-width: 600px) {
+  :is(.app-nav-item, .feedback-nav-item) { flex-direction: row; flex-wrap: wrap; gap: 8px; padding-inline: 5px; }
+}
+@media (hover: hover) {
+  :is(.app-nav-item, .feedback-nav-item):hover { color: var(--green); background: var(--green-soft); }
+}

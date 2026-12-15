@@ -36,6 +36,8 @@ export function initializeNavIndicator({ doc = document, view = window } = {}) {
   attributes.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
   const resize = new view.ResizeObserver(() => sync());
   resize.observe(nav);
+  // Changing language can redistribute the tabs without resizing the bar.
+  for (const item of nav.querySelectorAll('.app-nav-item')) resize.observe(item);
   const onKey = event => { if (['Enter', ' '].includes(event.key)) keyboard = true; };
   const onClick = event => { if (event.detail > 0) keyboard = false; };
   nav.addEventListener('keydown', onKey, true);

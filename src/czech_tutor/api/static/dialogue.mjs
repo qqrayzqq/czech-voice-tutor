@@ -72,7 +72,9 @@ export function mountDialogue(telegram) {
     cancelAudio,
     clock,
     ask = false,
-    generation = 0;
+    generation = 0,
+    focusAfterRender,
+    focusSelection;
   const msg = (s) => {
     status.textContent = s;
   };
@@ -86,7 +88,10 @@ export function mountDialogue(telegram) {
     return a;
   };
   const displayError = (err) => {
+    const input = body.querySelector('.talk-input');
+    if (input) input.after(status);
     if (err.message === 'privacy_permission_required' || err.message === '403') {
+      root.append(status);
       body.replaceChildren(privacy());
       msg(
         l(
@@ -135,6 +140,7 @@ export function mountDialogue(telegram) {
           'Could not process that. Try again.',
         ),
       );
+    if (status.textContent) status.scrollIntoView({ block: 'nearest' });
   };
   async function run(task, label = '') {
     if (busy || cancelAudio) return;
@@ -163,6 +169,14 @@ export function mountDialogue(telegram) {
       busy = false;
       body.inert = false;
       topics.inert = false;
+      if (focusAfterRender) {
+        const target = body.querySelector(focusAfterRender);
+        target?.focus({ preventScroll: true });
+        if (target?.matches('textarea') && focusSelection) target.setSelectionRange(...focusSelection);
+        focusSelection = null;
+        target?.scrollIntoView({ block: target?.matches('textarea') ? 'nearest' : 'start' });
+        focusAfterRender = null;
+      }
     }
   }
   async function refresh() {
@@ -183,12 +197,17 @@ export function mountDialogue(telegram) {
     }
   }
   function turn(action, opts = {}) {
+    const input = body.querySelector('.talk-input');
+    const selection = action === 'hint' && input
+      ? [input.selectionStart, input.selectionEnd, input.selectionDirection] : null;
     return run(
       async () => {
         state = await api('dialogue', { action, expected_revision: state.revision, ...opts });
         if (action !== 'hint') draft = '';
+        if (action === 'hint') { focusAfterRender = '.talk-input'; focusSelection = selection; }
+        if (state.phase === 'done') focusAfterRender = '.talk-complete';
         ask = false;
-        if (action === 'start' || action === 'next') root.scrollIntoView({ block: 'start' });
+        if (action === 'start' || action === 'next') focusAfterRender = '.talk-title h2';
       },
       l('Секунду…', 'Секунду…', 'One moment…'),
     );
@@ -397,7 +416,9 @@ export function mountDialogue(telegram) {
         ? l('Разговор', 'Розмова', 'Conversation')
         : l('5 минут практики', '5 хвилин практики', '5-minute practice'),
     );
+    heading.tabIndex = -1;
     title.append(heading);
+    root.append(status);
     body.replaceChildren(title);
     if (!live) {
       const blurb = state.available
@@ -513,7 +534,8 @@ export function mountDialogue(telegram) {
       body.append(hint);
     }
     if (state.phase === 'done') {
-      body.append(el('h3', '', l('Практика завершена', 'Практику завершено', 'Practice complete')));
+      heading.textContent = l('Практика завершена', 'Практику завершено', 'Practice complete');
+      heading.className = 'talk-complete';
       const summary = el('div', 'talk-results');
       for (const r of state.results) summary.append(resultCard(r));
       body.append(summary);

@@ -1,4 +1,4 @@
-import { localTranslation, collectSets, lookup, searchText, batches } from './learning-sets.mjs';
+import { localTranslation, collectSets, lookup, searchText, batches, levels, suggestedSets, matchesSet } from './learning-sets.mjs';
 import { exampleParts } from './learning-examples.mjs';
 import { clips, collection } from './assets/cs-clips.mjs';
 import { getLanguage } from './localization.mjs';
@@ -161,6 +161,8 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     position,
     origin,
     audio,
+    audioContext,
+    audioSource,
     sequence = 0;
   const notice = tag('div', 'lc-status');
   notice.setAttribute('role', 'status');
@@ -185,15 +187,31 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
   root.addEventListener('learning-back', backAction);
   function stop() {
     sequence++;
+    if (audioSource) {
+      audioSource.onended = null;
+      audioSource.stop();
+      audioSource.disconnect();
+      audioSource = null;
+    }
+    if (audioContext) {
+      void audioContext.close().catch(() => {});
+      audioContext = null;
+    }
     if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
       audio.pause();
       URL.revokeObjectURL(audio.src);
+      audio.removeAttribute('src');
+      audio.load();
       audio = null;
     }
     document
       .querySelectorAll('.lc-speaker[aria-pressed=true]')
       .forEach((x) => x.setAttribute('aria-pressed', 'false'));
   }
+  // Unfinished manual cards live only in this open Mini App, never in storage or URLs.
+  let manualDraft;
   let exampleResetTimer;
   function close() {
     if (root.hidden) return;
@@ -352,7 +370,19 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     return recordings.get(key);
   }
 
-  function speaker(item, target = notice) {
+  function speaker(item, target) {
+    const localStatus = !target;
+    target ||= tag('div', 'lc-audio-status');
+    target.setAttribute('role', 'status');
+    function showFailure(message) {
+      if (localStatus && !target.isConnected) {
+        const line = el.closest('.lc-word, .lc-line');
+        if (line) line.after(target);
+        else el.parentElement?.append(target);
+      }
+      target.replaceChildren(tag('span', null, message), button(retryTitle(), () => el.click(), 'lc-link'));
+      target.scrollIntoView({ block: 'nearest' });
+    }
     const clip = pronunciation.get(audioKey(item.target_cs));
     if (!clip && (!state?.card_speech || !item.id)) return document.createDocumentFragment();
     const el = button(
@@ -370,11 +400,11 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         const fail = () => {
           if (token !== sequence) return;
           stop();
-          target.textContent = l(
+          showFailure(l(
             'Не удалось воспроизвести. Попробуй ещё раз.',
             'Не вдалося відтворити. Спробуй ще раз.',
             'Could not play audio. Try again.'
-          );
+          ));
         };
         try {
           let blob;
@@ -401,12 +431,33 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
           if (token !== sequence) return;
           audio = new Audio(URL.createObjectURL(blob));
           audio.onended = finish;
-          audio.onerror = fail;
-          await audio.play();
+          try {
+            await audio.play();
+          } catch (error) {
+            if (token !== sequence) return;
+            // WebKit can reject a valid MP3 Blob URL. Decode the same bytes
+            // locally; keep CSP intact and never request another recording.
+            const Context = window.AudioContext || window.webkitAudioContext;
+            if (error.name !== 'NotSupportedError' || !Context) throw error;
+            URL.revokeObjectURL(audio.src);
+            audio.removeAttribute('src');
+            audio.load();
+            audio = null;
+            const context = audioContext = new Context();
+            await context.resume();
+            const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+            if (token !== sequence) return;
+            audioSource = context.createBufferSource();
+            audioSource.buffer = buffer;
+            audioSource.connect(context.destination);
+            audioSource.onended = finish;
+            audioSource.start();
+          }
+          if (token === sequence && audio) audio.onerror = fail;
         } catch (error) {
           if (token !== sequence) return;
           fail();
-          if (!clip) target.textContent = errorText(error.message === '429' ? 'audio_unavailable' : error.message);
+          if (!clip) showFailure(errorText(error.message === '429' ? 'audio_unavailable' : error.message));
         }
       },
       'lc-speaker'
@@ -523,28 +574,76 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       'lc-alt lc-quiz-start'
     ));
     content.append(tag('h2', null, wordsTitle()), segment(cards));
+    const suggestions = suggestedSets(groups, cards, profileLevel || selectedLevel);
+    if (suggestions.length) {
+      content.append(tag('h2', null, l('Подходящие тебе', 'Для тебе', 'For you')));
+      const reasons = {
+        continue: l('Продолжить', 'Продовжити', 'Continue'),
+        related: l('По твоим темам', 'За твоїми темами', 'Related topic'),
+        level: l('Твой уровень', 'Твій рівень', 'Your level'),
+      };
+      for (const {group, reason} of suggestions)
+        content.append(cover(group, deck, group.level !== profileLevel && reason === 'level'
+          ? l('Соседний уровень', 'Сусідній рівень', 'Nearby level') : reasons[reason]));
+    }
     const title = tag('div', 'lc-line');
     title.append(
       tag('h2', null, setsTitle()),
       button(l('Все наборы', 'Усі набори', 'All sets') + ' · ' + groups.length, allSets, 'lc-link')
     );
-    const levels = tag('div', 'lc-tabs lc-levels');
-    levels.setAttribute('role', 'group');
-    levels.setAttribute('aria-label', l('Уровень набора', 'Рівень набору', 'Set level'));
-    const list = tag('div', 'lc-stack');
-    function select(level) {
-      selectedLevel = level;
-      for (const tab of levels.children) tab.setAttribute('aria-pressed', String(tab.textContent === level));
-      list.replaceChildren(
-        ...groups.filter((group) => group.level === level).map((group) => cover(group, deck))
-      );
-    }
-    for (const level of new Set(groups.map((group) => group.level))) {
-      levels.append(button(level, () => select(level), 'lc-level'));
-    }
-    select(selectedLevel);
-    content.append(title, levels, list);
+    content.append(title);
+    browse(false);
+  }
 
+  function browse(all) {
+    const categories = {
+      start: l('Первые шаги', 'Перші кроки', 'First steps'),
+      life: l('Повседневная жизнь', 'Повсякденне життя', 'Daily life'),
+      services: l('Документы и услуги', 'Документи й послуги', 'Documents and services'),
+      work: l('Работа и учёба', 'Робота й навчання', 'Work and study'),
+      talk: l('Общение', 'Спілкування', 'Conversation'),
+      nuance: l('Смысл и стиль', 'Зміст і стиль', 'Meaning and style'),
+    };
+    const tabs = tag('div', 'lc-tabs lc-levels');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', l('Уровень набора', 'Рівень набору', 'Set level'));
+    const list = tag('div', 'lc-stack lc-catalog');
+    const input = tag('input', 'lc-search');
+    input.type = 'search';
+    input.placeholder = l('Тема, слово или перевод', 'Тема, слово або переклад', 'Topic, word or translation');
+    input.setAttribute('aria-label', input.placeholder);
+    input.value = setQuery;
+    function draw() {
+      const current = all ? filterLevel : selectedLevel;
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.value === current));
+      const matches = groups.filter(group => (!current || group.level === current) &&
+        (!all || matchesSet(group, setQuery)));
+      list.replaceChildren();
+      for (const [category, label] of Object.entries(categories)) {
+        const sets = matches.filter(group => group.category === category)
+          .sort((a,b) => levels.indexOf(a.level) - levels.indexOf(b.level));
+        if (!sets.length) continue;
+        list.append(tag('h3', null, label), ...sets.map(group => cover(group, all ? allSets : deck)));
+      }
+      if (!matches.length) list.append(note(l('Наборов не найдено', 'Наборів не знайдено', 'No sets found')));
+    }
+    if (all) {
+      input.addEventListener('input', () => { setQuery = input.value; draw(); });
+      content.append(input);
+    }
+    const options = levels.filter(level => groups.some(group => group.level === level));
+    if (all) options.unshift('');
+    for (const level of options) {
+      const tab = button(level || l('Все', 'Усі', 'All'), () => {
+        if (all) filterLevel = level;
+        else selectedLevel = level;
+        draw();
+      }, 'lc-level');
+      tab.value = level;
+      tabs.append(tab);
+    }
+    draw();
+    content.append(tabs, list);
   }
   function returnToList(render, row) {
     const y = window.scrollY;
@@ -630,11 +729,12 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     line.append(text, speaker(card));
     return line;
   }
+  let filterLevel = '', setQuery = '';
   function allSets() {
     page(l('Все наборы', 'Усі набори', 'All sets'), deck);
-    for (const group of groups) content.append(cover(group, allSets));
+    browse(true);
   }
-  function cover(group, parent) {
+  function cover(group, parent, reason) {
     const find = lookup(active());
     const count = group.entries.filter(find).length;
     const total = group.entries.length;
@@ -653,7 +753,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       : tag('section', 'lc-cover');
     const info = tag('span', 'lc-group');
     const meta = tag('span', 'lc-meta');
-    meta.append(tag('b', null, group.level), tag('span', null, fraction(count, total)));
+    meta.append(tag('b', null, reason ? group.level + ' · ' + reason : group.level), tag('span', null, fraction(count, total)));
     info.append(
       tag('strong', null, group.title),
       Object.assign(tag('small', null, group.description), { lang: 'cs' }),
@@ -673,22 +773,9 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       const y = scrollY;
       run(async () => {
         try {
-          // Starter words have no server catalogue id. Save them through the personal card endpoint.
           const find = lookup(active());
-          const remaining = entries.filter((entry) => !find(entry));
-          for (const entry_ids of batches(remaining.filter((e) => !e.translations)))
-            await api('imports', { entry_ids });
-          for (const { target_cs, translation, language, example_cs } of remaining.filter(
-            (e) => e.translations
-          )) {
-            await api('cards', {
-              origin: 'manual',
-              target_cs,
-              translation,
-              language,
-              example_cs,
-            });
-          }
+          for (const entry_ids of batches(entries.filter(entry => !find(entry))))
+            await api('imports', { entry_ids, language: getLanguage() });
         } catch (error) {
           if (error.message !== 'cancelled') {
             await load();
@@ -723,6 +810,21 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
         { ...entry, entry_id: entry.id, id: null },
         card ? () => detail(card, false, returnToList(here, group.entries.indexOf(entry))) : null
       );
+      if (!card) {
+        const copy = line.querySelector('.lc-word-copy');
+        const preview = example({ ...entry, entry_id: entry.id });
+        if (!preview.hidden) {
+          const toggle = button('', () => {
+            preview.hidden = !preview.hidden;
+            toggle.setAttribute('aria-expanded', String(!preview.hidden));
+          }, 'lc-word-copy');
+          toggle.append(...copy.childNodes);
+          preview.hidden = true;
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.append(preview);
+          copy.replaceWith(toggle);
+        }
+      }
       if (card) {
         const check = tag('span', 'lc-added');
         check.append(icon('check'));
@@ -1007,6 +1109,8 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
   }
 
   function edit(c, parentView = deck) {
+    const manual = !c.id && !c.range;
+    if (manual && manualDraft) c = { ...c, ...manualDraft };
     page(
       c.id ? l('Изменить карточку', 'Змінити картку', 'Edit card') : addTitle(),
       c.id ? () => detail(c, false, parentView) : c.range ? () => history.back() : deck
@@ -1022,6 +1126,15 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     );
     addTranslation(form, target, translation, c.language || getLanguage());
     const readExample = exampleEditor(form, c, target, translation);
+    if (manual) {
+      const remember = () => {
+        manualDraft = {
+          target_cs: target.value, translation: translation.value,
+          example_cs: form.elements.example_cs.value, language: c.language || getLanguage(),
+        };
+      };
+      form.addEventListener('input', remember);
+    }
     const related = note('');
     form.append(related);
     function duplicates() {
@@ -1038,6 +1151,10 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
     const submit = tag('button', 'lc-action', l('Сохранить', 'Зберегти', 'Save'));
     submit.type = 'submit';
     form.append(submit);
+    if (manual) form.append(button(l('Отмена', 'Скасувати', 'Cancel'), () => {
+      manualDraft = undefined;
+      deck();
+    }, 'lc-alt lc-cancel-add'));
     content.append(form);
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -1070,6 +1187,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
             : { origin: 'manual' };
           result = await api('cards', { ...data, ...source, language: c.language || getLanguage() });
         }
+        if (manual) manualDraft = undefined;
         if (
           state.card_speech &&
           (!c.id || result.target_cs !== c.target_cs) &&
@@ -1102,9 +1220,10 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
           : l('Ещё потренируем', 'Ще потренуємо', 'Keep practising');
     }
 
-    function answerCard(item) {
+    function answerCard(item, compact = false) {
       const row = tag('article', 'lc-quiz-answer lc-quiz-' + item.outcome);
-      row.append(tag('strong', 'lc-quiz-verdict', outcomeTitle(item.outcome)));
+      if (compact) row.classList.add('lc-quiz-compact');
+      if (!compact || item.outcome !== 'correct') row.append(tag('strong', 'lc-quiz-verdict', outcomeTitle(item.outcome)));
       const prompt = tag('p', 'lc-quiz-prompt', item.prompt);
       prompt.lang = getLanguage();
       row.append(prompt);
@@ -1112,7 +1231,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       own.append(tag('span', 'lc-quiz-label', l('Твой ответ', 'Твоя відповідь', 'Your answer')));
       own.append(cs(item.answer, 'lc-quiz-written'));
       const expected = tag('div', 'lc-quiz-comparison');
-      expected.append(tag('span', 'lc-quiz-label', l('Верный ответ', 'Правильна відповідь', 'Correct answer')));
+      if (!compact || item.outcome !== 'correct') expected.append(tag('span', 'lc-quiz-label', l('Верный ответ', 'Правильна відповідь', 'Correct answer')));
       expected.append(cs(item.expected, 'lc-quiz-expected'));
       if (item.outcome !== 'correct') row.append(own);
       row.append(expected);
@@ -1151,12 +1270,19 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
             expected: result.expected, outcome: result.outcome
           };
           answers.push(item);
-          form.replaceChildren(answerCard(item));
-          content.append(button(
+          // The correction already repeats the prompt; remove the question wrapper.
+          box.replaceChildren(answerCard(item));
+          box.classList.add('lc-quiz-correction');
+          const next = button(
             result.next ? l('Следующее слово', 'Наступне слово', 'Next word') : l('Результат', 'Результат', 'Results'),
             () => result.next ? showQuestion(result.next) : finish(result, question.id),
             'lc-action'
-          ));
+          );
+          content.append(next);
+          const verdict = box.querySelector('.lc-quiz-verdict');
+          verdict.tabIndex = -1;
+          focusAfterLoad = verdict;
+          verdict.scrollIntoView({ block: 'nearest' });
         });
       };
       if (pending) focusAfterLoad = answer;
@@ -1167,13 +1293,14 @@ export function initializeLearning(telegram, profile = false, getLevel = () => '
       run(async () => {
         await load();
         page(l('Результат', 'Результат', 'Results'), deck);
-        const box = panel(art('cards'), tag('h2', null,
+        const box = panel(tag('h2', null,
           l('Верно', 'Правильно', 'Correct') + ' · ' + result.score + ' / ' + result.total));
+        box.classList.add('lc-quiz-summary');
         const diacritics = answers.filter(item => item.outcome === 'diacritics').length;
         if (diacritics) box.append(note(l('Диакритика', 'Діакритика', 'Diacritics') + ' · ' + diacritics));
         content.append(box);
         const history = tag('div', 'lc-quiz-history');
-        for (const item of answers) history.append(answerCard(item));
+        for (const item of answers) history.append(answerCard(item, true));
         content.append(history);
         if (result.score < result.total) content.append(button(
           l('Повторить ошибки', 'Повторити помилки', 'Retry mistakes'),

@@ -166,9 +166,13 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
         : 'Не удалось загрузить итоги. Попробуй обновить их или вернись в чат.', true);
       return;
     }
-    byId('pilot-reminders-retry').hidden = false;
-    const fallback = byId('pilot-reminders-form').querySelector('.reminder-save-fallback');
-    if (fallback) fallback.hidden = false;
+    // A failed save retries the mutation; GET would discard the visible draft.
+    const retrySave = reminderRetryAction === 'save';
+    showReminderRetry(retrySave, !retrySave);
+    if (reminderRetryAction === 'refresh') {
+      setStatus(section, l('Не удалось обновить настройки. Повтори загрузку.', 'Не вдалося оновити налаштування. Повтори завантаження.', 'Could not refresh settings. Retry loading.'), true);
+      return;
+    }
     setStatus(section, error.code === 'unauthorized'
       ? 'Открой мини-приложение заново из Telegram. Твой выбор остался на экране.'
       : 'Не удалось подтвердить действие. Твой выбор сохранён на экране — попробуй ещё раз.', true);
@@ -188,7 +192,11 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       busy.delete(section);
       byId(`pilot-${section}`).removeAttribute('aria-busy');
       controls.forEach((control, index) => { control.disabled = previous[index]; });
-      if (section === 'reminders') renderReminderAvailability();
+      if (section === 'reminders') {
+        renderReminderAvailability();
+        const status = byId('pilot-reminders-status');
+        if (status.classList.contains('is-error')) status.scrollIntoView({ block: 'nearest' });
+      }
       if (section === 'summary') renderNextStepAvailability();
     }
   }
@@ -222,33 +230,80 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     return reminderPermissionPatch(reminders, reminderValue());
   }
   let reminderSaveTimer;
+  let reminderRetryAction;
+  function showReminderRetry(save, reload) {
+    const form = byId('pilot-reminders-form');
+    const submit = form.querySelector('.reminder-save-fallback');
+    const retry = byId('pilot-reminders-retry');
+    const status = byId('pilot-reminders-status');
+    submit.hidden = !save;
+    retry.hidden = !reload;
+    if (save) {
+      const anchor = form.elements.enabled.checked !== reminders.enabled
+        ? form.querySelector('.pilot-switch-row') : byId('pilot-reminders-options');
+      anchor.after(status, submit);
+    } else {
+      retry.parentElement.after(status);
+    }
+  }
+
+  // Keep only fields edited locally. Unrelated changes from another session win.
+  async function refreshReminderDraft() {
+    reminderRetryAction = 'refresh';
+    const patch = reminderPatch();
+    const fresh = await request('/reminders');
+    const draft = { ...fresh };
+    for (const key of ['enabled', 'days', 'time', 'timezone']) {
+      if (key in patch) draft[key] = patch[key];
+    }
+    reminders = fresh;
+    renderReminders(draft);
+    const changed = Object.keys(reminderPatch()).length > 0;
+    reminderRetryAction = fresh.available === false ? 'refresh' : changed ? 'save' : null;
+    showReminderRetry(reminderRetryAction === 'save', reminderRetryAction === 'refresh');
+    if (fresh.available === false) {
+      setStatus('reminders', l('Выбор не сохранён.', 'Вибір не збережено.', 'Selection not saved.'), true);
+    } else {
+      setStatus('reminders', changed
+        ? l('Настройки изменились. Проверь выбор и сохрани ещё раз.', 'Налаштування змінилися. Перевір вибір і збережи ще раз.', 'Settings changed. Review your selection and save again.')
+        : t('Настройки напоминаний сохранены.'), changed);
+    }
+  }
   function queueReminderSave() {
     clearTimeout(reminderSaveTimer);
+    if (reminderRetryAction === 'save') {
+      if (!Object.keys(reminderPatch()).length) {
+        reminderRetryAction = null;
+        showReminderRetry(false, false);
+      }
+      return;
+    }
     reminderSaveTimer = setTimeout(saveReminderChanges, 450);
   }
   function renderReminderAvailability() {
     if (!reminders) return;
     const form = byId('pilot-reminders-form');
-    const available = reminders.available !== false;
-    byId('pilot-reminders-unavailable').hidden = available;
+    const available = reminders.available !== false && reminderRetryAction !== 'refresh';
+    byId('pilot-reminders-unavailable').hidden = reminders.available !== false;
     for (const control of form.elements) control.disabled = !available || busy.has('reminders');
     byId('pilot-reminders-options').hidden = !form.elements.enabled.checked;
-    form.querySelector('button[type="submit"]').disabled = !available || busy.has('reminders') || !Object.keys(reminderPatch()).length;
+    const changed = Object.keys(reminderPatch()).length > 0;
+    form.querySelector('button[type="submit"]').disabled = !available || busy.has('reminders') || !changed;
     byId('pilot-reminders-pause').hidden = !reminders.enabled || !available;
-    byId('pilot-reminders-pause').disabled = !available || busy.has('reminders');
+    byId('pilot-reminders-pause').disabled = !available || busy.has('reminders') || changed;
   }
-  function renderReminders() {
+  function renderReminders(value = reminders) {
     ensureChoices();
     const form = byId('pilot-reminders-form');
-    form.elements.enabled.checked = reminders.enabled;
-    form.elements.time.value = reminders.time;
-    const [hour, minute] = reminders.time.split(':');
+    form.elements.enabled.checked = value.enabled;
+    form.elements.time.value = value.time;
+    const [hour, minute] = value.time.split(':');
     hourChoice.setValue(hour);
     minuteChoice.setOptions(minuteOptions(hour, minute));
     minuteChoice.setValue(minute);
     zoneChoice.setOptions(timezoneOptions());
-    zoneChoice.setValue(reminders.timezone);
-    for (const input of form.querySelectorAll('input[name="day"]')) input.checked = reminders.days.includes(Number(input.value));
+    zoneChoice.setValue(value.timezone);
+    for (const input of form.querySelectorAll('input[name="day"]')) input.checked = value.days.includes(Number(input.value));
     const notice = byId('pilot-reminders-permission-notice');
     if (notice) notice.hidden = true;
     const fallback = byId('reminder-fallback');
@@ -260,7 +315,8 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const date = new Intl.DateTimeFormat({ ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' }[document.documentElement.lang], {
       dateStyle: 'medium', timeZone: reminders.timezone,
     }).format(new Date(reminders.snoozed_until));
-    return t('Напоминания на паузе до {date}.', { date });
+    // The translated sentence already supplies the period after «г.» or «р.».
+    return t('Напоминания на паузе до {date}.', { date: date.replace(/\.$/, '') });
   }
   function addText(parent, tag, text, className = '') {
     const node = document.createElement(tag);
@@ -501,7 +557,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
       if (byId(`pilot-${section}`).open && !loaded.has(section)) void load(section);
       if (section === 'reminders' && !byId('pilot-reminders').open) choices().forEach(choice => choice.close());
     });
-    byId(`pilot-${section}-retry`).addEventListener('click', () => load(section));
+    byId(`pilot-${section}-retry`).addEventListener('click', () => {
+      if (reminderRetryAction === 'refresh') void perform('reminders', refreshReminderDraft);
+      else if (reminderRetryAction === 'pause') byId('pilot-reminders-pause').click();
+      else if (reminders?.available !== false && reminders && Object.keys(reminderPatch()).length) saveReminderChanges();
+      else void load(section);
+    });
     if (byId(`pilot-${section}`).open) void load(section);
   }
   byId('pilot-summary-retry').addEventListener('click', () => load('summary'));
@@ -522,13 +583,21 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     saveReminderChanges();
   });
   function saveReminderChanges() {
-    if (!reminders || reminders.available === false) return;
+    if (!reminders || reminders.available === false || reminderRetryAction === 'refresh') return;
     const value = reminderValue();
     if (value.enabled && !value.days.length) { setStatus('reminders', 'Выбери хотя бы один день.', true); byId('pilot-reminders-form').querySelector('[name="day"]').focus(); return; }
     const patch = reminderPatch();
     if (!Object.keys(patch).length) return;
+    reminderRetryAction = 'save';
     void perform('reminders', async () => {
-      reminders = demo ? { ...reminders, ...patch } : await request('/reminders', 'PATCH', patch);
+      try {
+        reminders = demo ? { ...reminders, ...patch } : await request('/reminders', 'PATCH', patch);
+      } catch (error) {
+        if (error.code !== 'conflict') throw error;
+        await refreshReminderDraft();
+        return;
+      }
+      reminderRetryAction = null;
       renderReminders();
       const fallback = byId('pilot-reminders-form').querySelector('.reminder-save-fallback');
       if (fallback) fallback.hidden = true;
@@ -537,9 +606,12 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     }, 'Сохраняем…');
   }
   byId('pilot-reminders-pause').addEventListener('click', () => {
+    reminderRetryAction = 'pause';
     void perform('reminders', async () => {
       reminders = demo ? { ...reminders, snoozed_until: new Date(Date.now() + 7 * 86400000).toISOString() }
         : await request('/reminders/snooze', 'POST', { days: 7 });
+      reminderRetryAction = null;
+      byId('pilot-reminders-retry').hidden = true;
       renderReminders(); setStatus('reminders', pauseStatus());
     }, 'Сохраняем…');
   });

@@ -29,7 +29,7 @@ async def test_root_is_public_html_without_application_state(public_client, head
     response = await public_client.get("/", headers=headers)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "Czech Voice Tutor" in response.text
+    assert "Česky spolu" in response.text
     assert "Open in Telegram" in response.text
     assert not response.is_redirect
     page = PublicPage()
@@ -51,7 +51,7 @@ async def test_root_links_and_social_metadata(public_client):
         for tag, attrs in page.tags
         if tag == "meta"
     }
-    assert "Czech Voice Tutor" in response.text.split("<title>")[1].split("</title>")[0]
+    assert "Česky spolu" in response.text.split("<title>")[1].split("</title>")[0]
     assert meta["description"]
     assert meta["og:title"]
     assert meta["og:description"] == meta["description"]

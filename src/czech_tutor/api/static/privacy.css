@@ -13,16 +13,16 @@
 .privacy-page .profile-back { gap: 6px; border-color: var(--line); background: var(--surface); color: var(--ink); }
 .privacy-page h1 { margin: 38px 0 12px; font: 500 clamp(2.4rem, 8vw, 3.65rem)/1.1 Georgia, serif; letter-spacing: -.035em; }
 .privacy-intro { max-width: 46ch; margin: 0 0 24px; font-size: 1.03rem; }
-.owner-contact { padding: clamp(18px, 5vw, 28px); background: var(--green-soft); border-radius: 16px; }
-.owner-contact h2 { margin: 0; font-size: 1.15rem; }
-.owner-contact p { margin: 7px 0 16px; max-width: 48ch; }
+.privacy-questions details { overflow: hidden; }
+.owner-contact { margin: 16px; }
+.owner-contact p { margin: 0 0 16px; color: var(--ink); font-size: .9375rem; line-height: 1.75; }
 .owner-contact a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 9px; background: var(--ink); color: var(--page); text-decoration: none; font-weight: 600; }
 .owner-contact a span { font-size: .85em; font-weight: 400; }
 .privacy-questions { margin-top: 20px; }
 .privacy-questions summary { font-weight: 600; }
 .privacy-questions p { max-width: 64ch; }
 
-.privacy-view .privacy-page { padding-bottom: calc(max(var(--nav-height), var(--bottom-nav-height, 0px)) + 32px + max(env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px))); }
+.privacy-view .privacy-page { padding-bottom: calc(var(--bottom-nav-height, 4.75rem) + 32px); }
 .privacy-view .privacy-page h1 { font-family: inherit; font-size: clamp(2rem, 7vw, 2.5rem); font-weight: 600; letter-spacing: -.04em; }
 .privacy-view .owner-contact a { background: var(--green); color: var(--on-green); }
 .privacy-view .privacy-page header { gap: 16px; flex-wrap: wrap; }
