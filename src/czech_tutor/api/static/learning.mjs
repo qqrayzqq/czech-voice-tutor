@@ -1404,7 +1404,7 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
         for (const [grade, label] of [
           ['again', l('Не помню', 'Не пам’ятаю', 'Forgot')],
           ['hard', l('С трудом', 'Насилу', 'With effort')],
-          ['good', l('Помню', 'Пам’ятаю', 'Remembered')],
+          ['good', l('Помню', 'Пам’ятаю', 'Got it')],
         ]) {
           const submit = button(
             label,
@@ -1423,18 +1423,11 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
               }),
             'lc-grade lc-' + grade
           );
-          const dueAt = answer.intervals?.[grade];
-          if (mode === 'scheduled' && dueAt && Number.isFinite(Date.parse(dueAt))) {
-            submit.setAttribute('aria-label', label);
-            const date = new Date(dueAt).toLocaleString(getLanguage(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Prague' });
-            submit.append(tag('small', 'lc-grade-date', date));
-            submit.setAttribute('aria-description', date + l(' · Прага', ' · Прага', ' · Prague'));
-          }
           grades.append(submit);
         }
         actions.append(grades, note(mode === 'free'
-          ? l('Свободное повторение не меняет сроки. «Не помню» вернёт слово в конце.', 'Вільне повторення не змінює строків. «Не пам’ятаю» поверне слово наприкінці.', 'Free practice keeps review dates. Forgot brings the word back at the end.')
-          : l('Сроки карточек — по Праге. «Не помню» вернёт слово в конце занятия.', 'Строки карток — за Прагою. «Не пам’ятаю» поверне слово наприкінці заняття.', 'Card review dates use Prague time. Forgot brings the word back at the end.')));
+          ? l('Свободное повторение не меняет сроки. Слова с отметкой «Не помню» можно повторить в конце занятия.', 'Вільне повторення не змінює строків. Слова з позначкою «Не пам’ятаю» можна повторити наприкінці заняття.', 'Free practice keeps review dates. Words marked Forgot can be reviewed at the end of the session.')
+          : l('Слова с отметкой «Не помню» можно повторить в конце занятия.', 'Слова з позначкою «Не пам’ятаю» можна повторити наприкінці заняття.', 'Words marked Forgot can be reviewed at the end of the session.')));
         if (pending) focusAfterLoad = grades.firstElementChild;
       }
       if (attempt.revealed) reveal(attempt);

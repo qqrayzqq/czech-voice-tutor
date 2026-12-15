@@ -954,5 +954,3 @@
 
 .learning .lc-hero-upcoming > div { display: grid; min-width: 0; gap: 8px; overflow-wrap: normal; }
 .learning .lc-hero-upcoming .lc-note { font-size: .8125rem; font-weight: 400; line-height: 1.5; letter-spacing: 0; }
-
-.lc-grade-date { display: block; font-size: .68rem; font-weight: 400; line-height: 1.35; margin-top: 5px; }
