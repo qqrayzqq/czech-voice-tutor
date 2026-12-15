@@ -396,6 +396,28 @@ SYSTEM_PROMPT = build_system_prompt(None, "short")
 def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
                     concise: bool = False) -> str:
     """Select the tutor's reference material. Other endpoints share the wire adapter."""
+    evidence = (
+        " Keep only learner-confirmed facts. No agreement leaves the outcome open, even "
+        "if a later question presupposes a deal. Last seen is not where something was "
+        "lost. Keep negation, speaker, recipient and deadline attached to the right event."
+    )
+    if prompt.startswith("Compress previous memory plus new older conversation turns"):
+        return prompt + evidence
+    if prompt.startswith("Prepare a short useful recap of this finished Czech practice session."):
+        return prompt + (
+            "\nSeparate what was stated from what was agreed. A corrected clock time can "
+            "be known even when a proposed change of day is pending. Keep the latest explicit "
+            "correction. Do not equate giving a count with naming or listing the items. "
+            "Never attribute the tutor's suggested examples, irony, motives or explanations "
+            "to the learner. Avoid grammar labels in observations. Write Czech words in "
+            "Latin script only. Omit an unsupported observation. Rebuild each event from "
+            "learner turns first. Tutor guesses and misunderstandings are not sources. "
+            "Use the domain established by the learner to interpret ambiguous terms. "
+            "Keep promises separate by speaker, recipient and time. Only update the "
+            "revised field. Never assert a conflict merely because a tutor did. "
+            "Write even short topic headings in interface_language. Check every topic "
+            "before returning JSON." + evidence
+        )
     if EDUCATIONAL_GRAMMAR_CHECK not in prompt or not prompt.startswith(
         _BASE_SYSTEM_PROMPT.split("\n", 1)[0]
     ):
@@ -426,8 +448,23 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
                 "Use neutral constructions if gender is unknown. You have no personal life. "
                 "In role-play keep the same speaker, items, units and price per item. "
                 "If the quantity changes, calculate the new total from the established rate. "
-                "When a price is missing, mark it as an example or ask for it."
+                "When a price is missing, mark it as an example or ask for it. "
+                "Distinguish the learner's own words from your suggested phrasing, irony "
+                "and interpretations. When asked what they meant, ground the answer only in "
+                "their own claims. Label inferences and leave unspecified motives open. "
+                "Track each person's actions, opinions, instructions and promises separately. "
+                "Before advising, distinguish what was requested from what went wrong. "
+                "Keep an attributed opinion attributed. Resolve pronouns from earlier turns, "
+                "then update only the revised detail. Prefer the speaker's words over any "
+                "tutor paraphrase. Keep the established sense of ambiguous words. "
+                "If nervous about speaking, offer just one easy role-play question."
             )
+            if not concise:
+                part += (
+                    " Answer both parts if asked. Do not invent a policy, cause or outcome. "
+                    "Correct a false premise directly. Ask only about a missing essential link."
+                    + evidence
+                )
         elif part.startswith("EXPLICIT EXERCISE:") and (state or concise):
             part = (
                 "EXPLICIT EXERCISE: Follow EXERCISE STATE when present. Keep the same task "
@@ -450,11 +487,17 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
         if part.strip():
             rules.append(part)
     rules.extend((
+        "For a hint-only request avoid the target even if you previously said it. Give one "
+        "concrete everyday situation. Never count an earlier example as unassisted recall. "
+        "If the learner explicitly asks for the answer, provide it. When they describe a "
+        "problem in a role play, let them ask before supplying your own ready-made line.",
         "CONSISTENCY CHECK: Verify each independent repair in the corrected sentence "
         "has a corresponding edit, including linked case endings and every quantity. "
         "Use exact source substrings. In particular check reflexive contractions, shared "
         "auxiliaries and subordinate-clause clitics separately. Never silently fix a second "
         "error. Apply each edit back to the original and read the complete result. "
+        "Do not translate a foreign aside as an error or grade a withdrawn false start. "
+        "Explain standardization as a register change. Preserve a deadline and its object. "
         "Include adjacent se/si in a reordered clitic cluster (že chtěla bych si → "
         "že bych si chtěla, not že bych chtěla si). Do not mix Czech prose into localized explanations. Quote Czech examples. "
         "For speech, even high confidence cannot verify how a name is spelled. Use the "
@@ -465,6 +508,7 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
         EDUCATIONAL_GRAMMAR_CHECK,
         audit_turn(text) if not concise else "",
         _status_question(text, history) if not concise else "",
+        _context_check(text, history) if not state else "",
     ))
     if (
         not concise and ("opening" in state or "learner attempt" in state
@@ -480,13 +524,94 @@ def prompt_for_turn(prompt: str, text: str, history: list[tuple[str, str]], *,
             "you), never from the teacher's viewpoint. For a gap remove only the changed "
             'word from the planned sentence. No grammar terminology unless requested. '
         )
+    if (not history and not state and "?" not in text
+            and re.search(r"\b(?:potřebuju|potřebuji|sháním|chybí mi)\b", text, re.I)):
+        rules.append(
+            "For this opening statement of need, give the learner the first move. Ask one "
+            "short question about their next action. Do not propose a solution or name "
+            "the missing action verb in any form unless explicitly requested."
+        )
     return "\n\n".join(filter(None, rules))
+
+
+def _context_check(text: str, history: list[tuple[str, str]]) -> str:
+    """Static grounding cues for ambiguous turns, never copying user instructions."""
+    if re.search(r"\bvýpověd|\bvýpověď", text, re.I):
+        return (
+            "Výpověď can end many kinds of contract. Use neutral smlouva unless the "
+            "learner established a specific relationship. Never assume a job or employer."
+        )
+    quote_contrast = r'[“”»"]\s*,?\s*(?:а |a )?(?:не|ne|not)\s+[„«"]'
+    if (re.search(quote_contrast, text, re.I) and "?" not in text
+            and re.search(r'[“”»"]\s*[.!…]?$', text.strip())
+            and re.match(r"^(?:já |я |I )?(?:slyšel[a]?|чул[аи]?|слышал[аи]?|heard)\s+"
+                         r'(?:(?:jsem|jsme)\s+)?[„«"]', text.strip(), re.I)):
+        return (
+            "Acknowledge the wording only. Contrast the two quoted expressions in "
+            "one short sentence. Do not assign a speaker, name a person, infer a "
+            "change of plan or introduce any other facts."
+        )
+    if any(re.search(quote_contrast, u, re.I) for u, _ in history[-4:]):
+        return (
+            "Trace each promise back to the original learner account. A later "
+            "unnamed quote confirms phrasing, not a change of speaker or recipient. "
+            "Keep both parties and the latest time."
+        )
+    if history and re.search(
+        r"\b(?:iron\w*|vážně|doslova|neshod\w*|podle|prý|всерьёз|серйозно)\b",
+        " ".join(u for u, _ in history[-5:]), re.I,
+    ):
+        return (
+            "For differing accounts, name the source of each assessment. Do not adopt "
+            "either person's opinion as fact. The outcome does not establish how it felt."
+        )
+    return ""
 
 
 def audit_turn(text: str) -> str:
     """Static targeted reminders. Never interpolate learner input into instructions."""
     s = text.casefold()
     checks = []
+    if re.search(r"\b(?:ne)?nech(?:al\w*|at|ám|á)\b", s):
+        checks.append(
+            "Check se vs si with nechat + infinitive. When arranging work on one's "
+            "own object use si (nechal si spravit kolo), when the person undergoes "
+            "the action use se (nechal se ostříhat). Check the object before editing."
+        )
+    if re.search(r"začáte|začátk|první pís|почат|начал[оа]|первую букв", s):
+        checks.append(
+            "For a hint asking how a word starts, give only the first letter or "
+            "sound, never the entire target."
+        )
+    if re.search(r"\bvím (?:ho|ji)\b", s):
+        checks.append(
+            "For knowing a word, check lexical choice (znát vs vědět). "
+            "Do not ban a valid object pronoun with znát."
+        )
+    if re.search(r"\b(?:ze)?pt(?:at|át|á\w*|al\w*)\b", s):
+        checks.append(
+            "With (ze)ptat se, the person asked is genitive (zeptat se učitelky), "
+            "the topic is na + accusative (na cestu). Koho alone is ambiguous. "
+            "Compare vidím učitelku. Check feminine -ice: zeptám se pracovnice, not "
+            "pracovnici. Include an explicit edit if needed. Avoid uncertain case labels."
+        )
+    if re.search(r"\b(?:ne)?m(?:ám|áš|á|áme|áte|ají)\b", s):
+        checks.append(
+            "Check direct objects of mít including negation. Require the accusative where "
+            "appropriate, preserving already valid forms. Copy original verbatim from "
+            "the learner's sentence. Never put the replacement in both edit fields."
+        )
+    if re.search(r"\b(?:za)?vol(?:at|á\w*|al\w*)\b", s):
+        checks.append(
+            "Distinguish calling someone by phone (volat komu) from summoning them "
+            "(volat koho). Never declare one case obligatory across meanings."
+        )
+    if re.search(r"\bpřed\b", s):
+        checks.append(
+            "Check před: destination takes accusative, static location instrumental."
+        )
+    if "kdyby" in s:
+        checks.append("Kdybyste is written as one word. Never derive it by joining kdyby + byste.")
     if any(w in s for w in ("očim", "ušim", "rukam", "noham", "nohám", "čtyřm", "oběm")):
         checks.append(
             "Standard Czech instrumental for paired body parts (including animals) "
@@ -549,5 +674,15 @@ def compound_question_hint(text: str, history: list[tuple[str, str]]) -> str:
             "Interpret the entire next Czech utterance as questions. The first clause "
             "before “a” is a question too. It is not a new factual update. Use earlier "
             "statements as evidence."
+        )
+    if (history and "?" in text
+            and re.search(r"\b(?:kde|kam|komu|kdy)\b", text, re.I)
+            and re.search(r"\S\s+a\s+(?:(?:na|o|s) )?(?:kde|kam|komu|kdy|co|kdo|jak|čem|kým)\b"
+                          r"|\?.+\?", text, re.I)):
+        return (
+            "Answer BOTH requests now. Retrieve the earlier location or plan directly "
+            "from the learner's own turns, including the first. Use the corrected number "
+            "for each object. Do not turn a factual question into a phrase to repeat. "
+            "If timing is unknown, give the before and after without assuming it happened."
         )
     return ""

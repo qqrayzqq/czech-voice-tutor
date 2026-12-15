@@ -7,8 +7,10 @@ learner content. The original task and scene remain quoted conversation data.
 import json
 import re
 import unicodedata
+from difflib import SequenceMatcher
 
 from czech_tutor.tutor.practice import is_next_step_starter
+from czech_tutor.tutor.practice_forms import MODAL, reflexive_span
 from czech_tutor.tutor.schemas import TutorReply
 
 
@@ -50,8 +52,9 @@ _NO_SOLUTION = re.compile(
     re.I,
 )
 _HINT_REQUEST = re.compile(
-    r"\b(?:ukaz(?:uj)? (?:mi )?napovedu|покажи (?:мне )?подсказку|"
-    r"покажи (?:мені )?підказку|(?:show|give) (?:me )?(?:a |the )?hint)\b"
+    r"\b(?:ukaz(?:uj)? (?:mi )?napovedu|покажи (?:мне |мені )?(?:только |лише |тільки )?"
+    r"(?:подсказку|намек|натяк|підказку)|"
+    r"(?:show|give) (?:me )?(?:just )?(?:a |the )?(?:hint|clue))\b"
 )
 
 
@@ -68,7 +71,7 @@ _END_DRILL = re.compile(
     r"put (?:this|the) exercise aside|(?:end|close|finish) (?:this|the) task)\b"
 )
 _SOFT_HELP = re.compile(
-    r"\b(?:подскажи|підкажи|напра(?:вь|вити) мен\w*|napovez|jen napovedu|"
+    r"\b(?:подскажи|підкажи|намекни|намек|натяк|напра(?:вь|вити) мен\w*|napovez|jen napovedu|"
     r"(?:да[иі]|нужна|хочу|тільки|можна|одн\w*) (?:\w+ ){0,2}(?:подсказк\w*|підказк\w*)|"
     r"(?:без|одним) (?:готов\w*|правильн\w*|натяком)|"
     r"(?:give|need|want|just|only|another) (?:\w+ ){0,3}(?:hint|clue)|"
@@ -145,9 +148,11 @@ def _target_used(text: str, data: dict) -> bool:
                         for value in (text, corrected, original))
     if not good or good == bad:
         return False
-    return any(words[i : i + len(good)] == good for i in range(len(words))) and not any(
-        words[i : i + len(bad)] == bad for i in range(len(words)) if bad
-    )
+    if any(words[i : i + len(bad)] == bad for i in range(len(words)) if bad):
+        return False
+    if any(words[i : i + len(good)] == good for i in range(len(words))):
+        return True
+    return reflexive_span(text, corrected) is not None
 
 
 def exercise_guidance(history: list[tuple[str, str]], current: str) -> str:
@@ -161,7 +166,8 @@ def exercise_guidance(history: list[tuple[str, str]], current: str) -> str:
             "quote a brief draft containing review_focus.original EXACTLY as the one "
             "mistake. Complete fragments naturally. Substituting corrected must fix it. "
             "Keep speaker and tense; preserve verb valency and grammatical gender/number "
-            "of referents. Hide solution. "
+            "of referents. Hide solution everywhere, including scene and role description. "
+            "Keep lexical action; never replace the governing verb in a reflexive repair. "
             "Do not ask which construction to practise."
         )
     starts = [i for i, (user, _) in enumerate(history) if is_next_step_starter(user)]
@@ -448,6 +454,165 @@ def _check_case_claims(text: str, data: dict) -> str:
     return text
 
 
+def _repair_draft(text: str, *, opening: bool = False) -> str | None:
+    """Read the issued draft, excluding the surrounding role and later remarks."""
+    parts = re.split(r"\bOprav(?:it)?\b(?:\s+(?:tuto\s+část\s+věty|větu))?\s*:?\s*",
+                     text, maxsplit=1, flags=re.I)
+    if len(parts) != 2:
+        if not opening:
+            return None
+        # An opening is a server-requested task. Its quoted or separately
+        # displayed draft must not bypass validation just because the model
+        # chose another imperative. Do not interpret quoted grammar questions
+        # in later hints as replacement drafts.
+        quotes = re.findall(r'„([^“]+)“|“([^”]+)”|«([^»]+)»|"([^"\n]+)"|`([^`]+)`', text)
+        if quotes:
+            return next(t for t in quotes[-1] if t)
+        displayed = re.split(r"[:?]\s*|\n+|(?<=[.!])\s+", text)
+        if len(displayed) > 1:
+            return next((t for t in reversed(displayed) if t.strip()), None)
+        return None
+    quoted = re.match(r'„([^“]+)“|“([^”]+)”|«([^»]+)»|"([^"\n]+)"|`([^`]+)`', parts[1])
+    if quoted:
+        return next(t for t in quoted.groups() if t is not None)
+    line = parts[1].split("\n", 1)[0]
+    # Without quotation marks only the first bounded phrase is a draft.
+    # A later "Co řekneš?" is an instruction, never part of its solution.
+    for boundary in re.finditer(r"[.!?](?=\s|$)", line):
+        following = line[boundary.end():].lstrip()
+        # Dates (15. května / 15. 5. 2026) and continuing abbreviations
+        # do not end at a dot followed by a lowercase letter or a digit.
+        if boundary[0] == "." and following and (
+            following[0].islower() or following[0].isdigit()
+        ):
+            continue
+        return line[:boundary.end()]
+    return line
+
+
+def _modal_deletion_draft(text: str, original: str) -> str | None:
+    words = original.casefold().split()
+    if len(words) != 3 or not all(word.isalpha() for word in words):
+        return None
+    if not {"se", "si"}.issuperset(words[:2]):
+        return None
+    pattern = rf"\b{words[0]}\s+{words[1]}\s+{MODAL}\s+{words[2]}\b"
+    for sentence in re.findall(r"[^.!?]+[.!?]", text):
+        if re.search(pattern, sentence, re.I) and not re.search(
+            r"[,;:]|\b(?:vynech|odstraň|stačí|jen|jednou|jedno|navíc)\b", sentence, re.I
+        ):
+            return sentence.strip()
+    return None
+
+
+def _bound_preposition_repair(original: str, corrected: str) -> bool:
+    """A narrow inflection repair carries its own unchanged governing word.
+
+    Bare nouns and verbs do not establish case. Direction/location prepositions
+    also need external context, so they cannot enable automatic substitution.
+    """
+    before, after = original.casefold().split(), corrected.casefold().split()
+    if len(before) != 2 or len(after) != 2 or before[0] != after[0]:
+        return False
+    if before[0] not in {"s", "bez", "k", "ke", "do", "od", "u", "z", "ze", "pro",
+                          "navzdory", "kvůli"}:
+        return False
+    if not all(word.isalpha() for word in (*before, *after)):
+        return False
+    # Do not silently swap the referent while supposedly fixing its ending.
+    prefix = 0
+    for left, right in zip(before[1], after[1]):
+        if left != right:
+            break
+        prefix += 1
+    endings = {"", "a", "u", "e", "ě", "i", "y", "ou", "em", "ům", "ovi", "ami",
+               "emi", "mi", "ích", "ech", "ách", "ové"}
+    return (
+        prefix >= 3 and before[1] != after[1]
+        and before[1][prefix:] in endings and after[1][prefix:] in endings
+    )
+
+
+def _protect_task(reply: TutorReply, data: dict, opening: bool) -> TutorReply:
+    """The erroneous draft is allowed verbatim. Check the surrounding role and hints."""
+    focus = data["review_focus"]
+    old, new = focus.get("original"), focus.get("corrected")
+    if not isinstance(old, str) or not isinstance(new, str) or not old or not new:
+        return reply
+    draft = re.compile(r"(?<!\w)(" + re.escape(old) + r")(?!\w)", re.I)
+    # A generated exercise may silently change the noun, verb or referent. The
+    # saved repair cannot validate that new draft, nor its solution in the role.
+    # Preserve complete matching drafts; only a mismatched explicit task falls
+    # back to the known fragment. Ordinary assessments are not new tasks.
+    task_text = _repair_draft(reply.reply_cs, opening=opening)
+    modal_draft = (
+        _modal_deletion_draft(task_text if task_text is not None else reply.reply_cs, old)
+        if _single_deletion(data) else None
+    )
+    if task_text is not None and not draft.search(task_text) and not modal_draft:
+        return reply.model_copy(update={
+            "reply_cs": (f'Oprav tuto část věty: „{old}“. Co řekneš?' if opening
+                         else "Zůstaň u původní věty. Zkontroluj procvičovaný tvar."),
+            "note_ru": "",
+        })
+    if not opening:
+        hint = _preposition_hint(data, reply.reply_cs)
+        if hint != reply.reply_cs:
+            return reply.model_copy(update={"reply_cs": hint, "note_ru": ""})
+    before, after = re.findall(r"\w+", old.casefold()), re.findall(r"\w+", new.casefold())
+    introduced = {
+        word for tag, _, _, start, end in SequenceMatcher(a=before, b=after).get_opcodes()
+        if tag != "equal" for word in after[start:end]
+    }
+    parts = draft.split(reply.reply_cs)
+    deletion = _single_deletion(data)
+    if deletion or introduced.intersection(re.findall(r"\w+", reply.note_ru.casefold())):
+        reply = reply.model_copy(update={"note_ru": ""})
+    if deletion and {"se", "si"}.intersection(after):
+        verb = next((w for w in reversed(after) if w not in {"se", "si"}), "")
+        if not opening:
+            cue = (f'Podívej se na krátká slova u slovesa „{verb}“.' if verb
+                   else "Podívej se na krátká slova ve větě.")
+            return reply.model_copy(update={"reply_cs": cue})
+        if len(parts) == 1 and len(before) == 3 and before[-1] == verb:
+            # Czech clitics can precede a modal. Preserve a whole, repairable sentence.
+            if modal_draft:
+                return reply.model_copy(update={"reply_cs": f'Oprav větu: „{modal_draft}“'})
+        outside = " ".join(parts[::2])
+        if (len(parts) < 3 or _target_used(outside, data)
+                or re.search(r"\b(?:vynech\w*|odstraň\w*|škrtni|stačí|jednou|jedno|navíc|"
+                             r"zbytečn\w*|smaž\w*|nech\w*|jen jed\w*)\b", outside, re.I)):
+            # Use a complete draft when available. Do not copy the role if it leaks.
+            for sentence in re.findall(r"„([^“]+)“", reply.reply_cs):
+                if draft.search(sentence) and not _target_used(draft.sub("", sentence), data):
+                    return reply.model_copy(update={"reply_cs": f'Oprav větu: „{sentence}“'})
+            return reply.model_copy(update={
+                "reply_cs": f'Oprav tuto část věty: „{old}“. Co řekneš?',
+            })
+    if not introduced:
+        return reply
+    # Short function words in an unrelated setting are not the answer.
+    masks = []
+    for index, word in enumerate(after):
+        if word not in introduced:
+            continue
+        if word in _PREPOSITIONS | {"si", "se", "mi", "ti", "mu", "jí", "ji", "ho"}:
+            # A clitic in the teacher's own role (Chceš mi říct) is not the
+            # repaired clitic (Dnes ráno mi volali). Bind it to an adjacent
+            # target word rather than masking every occurrence in the scene.
+            if index + 1 < len(after):
+                masks.append(re.escape(word) + r"(?=\s+" + re.escape(after[index + 1]) + r"\b)")
+            elif index:
+                masks.append(r"(?<=\b" + re.escape(after[index - 1]) + r"\s)" + re.escape(word))
+            else:
+                masks.append(re.escape(word))
+        else:
+            masks.append(re.escape(word))
+    pattern = re.compile(r"\b(?:" + "|".join(masks) + r")\b", re.I)
+    safe = "".join(part if i % 2 else pattern.sub("___", part) for i, part in enumerate(parts))
+    return reply if safe == reply.reply_cs else reply.model_copy(update={"reply_cs": safe})
+
+
 def finalize_exercise(
     reply: TutorReply,
     history: list[tuple[str, str]],
@@ -461,8 +626,42 @@ def finalize_exercise(
     )
     data = _task_data(starter)
     target = _closed_target(data)
+    guidance = exercise_guidance(history, current)
+    opening = is_next_step_starter(current)
+    if opening and (reply.corrections or reply.diacritics):
+        # A server-issued draft is not a learner attempt. Its feedback cards
+        # would disclose the solution before the learner can respond.
+        reply = reply.model_copy(update={"corrections": [], "diacritics": []})
+    protected = opening or (
+        any(phase in guidance for phase in ("clue only", "learner attempt 1", "learner attempt 2"))
+        and not _target_used(current, data)
+    )
+    if not target and "closed" not in guidance and (
+        _action(current) == "answer" or "learner attempt 3" in guidance
+    ) and not _target_used(current, data):
+        focus = data.get("review_focus")
+        if isinstance(focus, dict):
+            old, new = focus.get("original"), focus.get("corrected")
+            if isinstance(old, str) and isinstance(new, str) and old and new:
+                opening_text = next((a for u, a in reversed(history) if u == starter), "")
+                pattern = re.compile(r"(?<!\w)" + re.escape(old) + r"(?!\w)", re.I)
+                draft_text = _repair_draft(opening_text)
+                # A substring match does not establish verb valency: a bare
+                # lékařku -> lékařky pair is not valid inside "Vidím lékařku".
+                # The neutral fragment needs no inferred governing context.
+                # A narrow preposition+noun repair carries its own governor.
+                safe_context = _bound_preposition_repair(old, new)
+                if draft_text is not None and len(pattern.findall(draft_text)) == 1 and (
+                    draft_text.casefold() == old.casefold() or safe_context
+                ):
+                    solution = pattern.sub(lambda _: new, draft_text, count=1)
+                    if solution.casefold() not in reply.reply_cs.casefold():
+                        return reply.model_copy(update={
+                            "reply_cs": f'Můžeš říct: „{solution}“', "note_ru": "",
+                        })
+    if protected and isinstance(data.get("review_focus"), dict):
+        reply = _protect_task(reply, data, opening)
     if not target:
-        guidance = exercise_guidance(history, current)
         phases = ("learner attempt", "clue only", "answer and a brief")
         if any(phase in guidance for phase in phases):
             checked = _check_case_claims(reply.reply_cs, data)
@@ -471,10 +670,6 @@ def finalize_exercise(
         helping = (
             "clue only" in guidance or "learner attempt 1" in guidance
         ) and not _target_used(current, data)
-        if helping:
-            hint = _preposition_hint(data, reply.reply_cs)
-            if hint != reply.reply_cs:
-                return reply.model_copy(update={"reply_cs": hint})
         if helping and _target_used(reply.reply_cs, data):
             # Mask only a single changed word in an exact, multiword solution.
             # Keep the rest of the model's scene and never mask a requested answer.
@@ -502,9 +697,7 @@ def finalize_exercise(
             and _single_deletion(data)
             and not _target_used(current, data)
         ):
-            cue = "Vynech jedno slovo navíc."
-            if len(cue) <= len(reply.reply_cs):
-                return reply.model_copy(update={"reply_cs": cue})
+            return reply.model_copy(update={"reply_cs": "Zkontroluj krátká slova ve větě."})
         # Never pass a broken word-fragment blank to the learner. A generic
         # repair cannot prove a full Czech sentence, so use a bounded clue.
         if "learner attempt 2" in guidance and re.search(
@@ -524,9 +717,8 @@ def finalize_exercise(
     if is_next_step_starter(current):
         return reply.model_copy(update={"reply_cs": opening})
     if _action(current) == "clue" and "closed" not in guidance:
-        # Never lengthen the generated response merely to replace an unwanted solution.
-        if len(clue) <= len(reply.reply_cs):
-            return reply.model_copy(update={"reply_cs": clue})
+        if len(clue) <= len(reply.reply_cs) or _target_used(reply.reply_cs, data):
+            return reply.model_copy(update={"reply_cs": clue, "note_ru": ""})
         return reply
     if "closed" in guidance or _action(current) in {"stop", "question"}:
         return reply

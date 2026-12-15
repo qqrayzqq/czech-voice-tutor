@@ -16,9 +16,11 @@ from czech_tutor.persistence.memory import (
     mark_compaction_submitted,
     reserve_compaction,
 )
+from czech_tutor.tutor.fact_guard import grounded_memory
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.usage_policy import UsageLimitError
 from czech_tutor.tutor.usage_service import UsageGuard
+from czech_tutor.tutor.voice_context import masked_inputs
 
 logger = logging.getLogger(__name__)
 CLEANUP_TIMEOUT_SECONDS = 2.0
@@ -82,6 +84,9 @@ class MemoryService:
                 if work is None:
                     return False
                 async with self.session_factory.begin() as session:
+                    masked = await masked_inputs(
+                        session, user_id, {t.source_id: t.user for t in work.turns},
+                    )
                     if not await mark_compaction_submitted(session, work):
                         return False
                 # The submitted marker is committed before the provider POST. A
@@ -90,7 +95,8 @@ class MemoryService:
                     memory = await generate_metered_reply(
                         generate_compaction, self.guard, user_id, work.key,
                         self.client, self.api_key, work.previous,
-                        [{"source_message_id": turn.source_id, "user_text": turn.user,
+                        [{"source_message_id": turn.source_id,
+                          "user_text": masked.get(turn.source_id, turn.user),
                           "assistant_text": turn.assistant} for turn in work.turns],
                         allowed_source_ids=work.allowed_source_ids,
                         usage_purpose="compaction",
@@ -105,6 +111,9 @@ class MemoryService:
                         async with self.session_factory.begin() as session:
                             await fail_compaction(session, work.key)
                     return False
+                memory = grounded_memory(
+                    memory, {t.source_id: masked.get(t.source_id, t.user) for t in work.turns},
+                )
                 async with self.session_factory.begin() as session:
                     return await complete_compaction(session, work, memory.model_dump(mode="json"))
         except asyncio.CancelledError:

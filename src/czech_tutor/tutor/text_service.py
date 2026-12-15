@@ -19,9 +19,10 @@ from czech_tutor.persistence.models import User
 from czech_tutor.persistence.users import upsert_user
 from czech_tutor.persistence.voice_jobs import abandon_clarification_draft, find_voice_edit
 from czech_tutor.tutor.context import PracticeContext, trim_history
-from czech_tutor.tutor.conversation_context import load_conversation_context
+from czech_tutor.tutor.conversation_context import history_for_turns, load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StalePracticeError, StorageError
-from czech_tutor.tutor.exercise import historical_input, prepare_exercise_input
+from czech_tutor.tutor.exercise import prepare_exercise_input
+from czech_tutor.tutor.fact_guard import grounded_reply
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
@@ -128,13 +129,7 @@ async def process_text_message(
                     latest_reply_id = context.latest_reply_id
                 else:
                     turns = await get_recent_turns(session, conversation.id, message_id)
-                    history_texts = [
-                        (
-                            historical_input(user.text, getattr(user, "telegram_message_id", None)),
-                            assistant.text,
-                        )
-                        for user, assistant in turns
-                    ]
+                    history_texts, _ = await history_for_turns(session, telegram_user_id, turns)
                     latest_reply_id = turns[-1][1].id if turns else 0
                 replacement_target_id = (
                     clarification[0]
@@ -196,6 +191,7 @@ async def process_text_message(
     result = enforce_reply_quality(
         result, text, answer_length=answer_length, language_level=language_level,
     )
+    result = grounded_reply(result, text, history)
     try:
         reply = await reply_storage(
             session_factory, message_id, result, replacement_target_id=replacement_target_id

@@ -137,15 +137,36 @@ _REGISTER_ONLY_REASON = re.compile(
     r"(?:is )?the standard form; the original uses informal agreement[.!]?"
 )
 _FORMAL_REQUEST = re.compile(
-    r"spisovn|formáln|литературн|літературн|формальн|\bformal\b|\bstandard Czech\b", re.I
+    r"spisovn|\bformáln|литературн|літературн|\bформальн|\bformal\b|\bstandard Czech\b", re.I
 )
 
 
-def _style_only_advice(correction: Correction, latest_text: str = "") -> Correction:
+def _style_only_advice(
+    correction: Correction, latest_text: str = "", language: str = "ru",
+) -> Correction:
+    # Common Czech adjective ending before an unchanged plural. A concurrent
+    # noun/case repair or an explicit standard-language task is not this contrast.
+    if (re.search(r"\b\w{2,}ý\s+\w+[yeě]\b", correction.original, re.I)
+            and (re.search(r"ý\s+\w+y\b", correction.original)
+                 or re.search(r"множественн|множин|\bplural\b", correction.explanation_ru, re.I))
+            and re.sub(r"ý(?=\s+\w+[yeě]\b)", "é", correction.original, count=1)
+            == correction.corrected
+            and not _FORMAL_REQUEST.search(latest_text)):
+        reason = {
+            "ru": "В разговорной речи здесь встречается -ý. В литературной форме пишут -é.",
+            "uk": "У розмовній мові тут трапляється -ý. У літературній формі пишуть -é.",
+            "en": "You may hear -ý in everyday speech. The standard form here ends in -é.",
+        }[language]
+        return correction.model_copy(update={"kind": "advice", "explanation_ru": reason})
     # This checks the model's stated reason, not Czech grammar or preferred synonyms.
     reason = " ".join(_QUOTED.sub(" ", correction.explanation_ru).casefold().split())
     if correction.kind == "error" and (
-        _STYLE_ONLY_REASON.fullmatch(reason)
+        # Code switching can be translated helpfully without making it a
+        # Czech grammar error or feeding it into error-based practice.
+        (re.fullmatch(r"[а-яіїєґё\s,.'’!?-]+", correction.original, re.I)
+         and re.search(r"[а-яіїєґё]{2}", correction.original, re.I)
+         and re.search(r"[a-záčďéěíňóřšťúůýž]", correction.corrected, re.I))
+        or _STYLE_ONLY_REASON.fullmatch(reason)
         or (_REGISTER_ONLY_REASON.fullmatch(reason) and not _FORMAL_REQUEST.search(latest_text))
     ):
         return correction.model_copy(update={"kind": "advice"})
@@ -299,6 +320,43 @@ def _separate_spelling(reply: TutorReply) -> TutorReply:
     return reply.model_copy(update={"corrections": edits, "diacritics": marks})
 
 
+def _unrequested_informal_address(edit: Correction, source: str) -> bool:
+    """A standalone polite question does not require switching to singular ty."""
+    if not edit.original.endswith("?") or re.search(
+        r"\b(?:tyk\w*|vyk\w*|neformáln\w*|неформальн\w*|informal\w*)\b", source, re.I,
+    ):
+        return False
+    if source.count(edit.original) != 1:
+        return False
+    question = re.split(r"[.!?]", source.partition(edit.original)[0])[-1] + edit.original
+    if re.search(r"\bty\b", question, re.I):
+        return False
+    if not re.search(r"\b(?:ты|ти|ty|tykání|informal)\b", edit.explanation_ru, re.I):
+        return False
+    informal = re.sub(r"\b(\w+[íá])te\b", r"\1š", edit.original, count=1, flags=re.I)
+    return informal != edit.original and informal == edit.corrected
+
+
+def _changes_deadline(edit: Correction, source: str) -> bool:
+    """An object to be confirmed by a deadline need not start a date range."""
+    if not edit.original or source.count(edit.original) != 1:
+        return False
+    before, _, after = source.partition(edit.original)
+    old = before + edit.original + after
+    new = before + edit.corrected + after
+    match = re.search(r"\b(?:potvrzení|schválení|rezervaci|objednání|domluvení)\s+(\w+)\s+do\s+\w+",
+                      old, re.I)
+    return bool(match and old[:match.start(1)] + "od " + old[match.start(1):] == new)
+
+
+def _withdrawn(original: str, text: str) -> bool:
+    """Only unambiguous edits directly followed by a spoken retraction."""
+    if not original or text.count(original) != 1:
+        return False
+    suffix = text.partition(original)[2]
+    return bool(re.match(r"\s*[,–—]\s*(?:vlastně ne|teda ne|tedy ne)\s*[,–—]\s*\w", suffix, re.I))
+
+
 def enforce_reply_quality(
     reply: TutorReply,
     latest_text: str,
@@ -311,6 +369,15 @@ def enforce_reply_quality(
     if not voice:
         reply = _separate_spelling(reply)
     reply = guard_agreement(reply, latest_text, voice=voice)
+    supported = [
+        c for c in reply.corrections if not _changes_deadline(c, latest_text)
+        and not _unrequested_informal_address(c, latest_text)
+        and not _withdrawn(c.original, latest_text)
+        and not (", " in c.original and not _ASSESSMENT_REQUEST.search(latest_text)
+                 and c.original.replace(", ", ". ", 1).casefold() == c.corrected.casefold())
+    ]
+    if len(supported) != len(reply.corrections):
+        reply = reply.model_copy(update={"corrections": supported, "note_ru": ""})
     hint = {"uk": "Порівняй початковий і виправлений варіанти.",
             "en": "Compare the original and corrected versions.",
             "ru": "Сравни исходный и исправленный варианты."}[reply.feedback_language]
@@ -321,7 +388,8 @@ def enforce_reply_quality(
             (correction.original, correction.corrected)
         )
         else correction
-        for correction in (_style_only_advice(c, latest_text) for c in reply.corrections)
+        for correction in (_style_only_advice(c, latest_text, reply.feedback_language)
+                           for c in reply.corrections)
     ]
     note = (
         ""

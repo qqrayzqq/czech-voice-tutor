@@ -15,7 +15,8 @@ from czech_tutor.persistence.models.practice import (
     PracticePreference,
     PracticeSession,
 )
-from czech_tutor.tutor.grammar_guard import invalid_change
+from czech_tutor.tutor.grammar_guard import invalid_change, saved_correction
+from czech_tutor.tutor.practice_forms import MODAL, reflexive_span
 from czech_tutor.tutor.practice_schemas import (
     GoalPreference,
     PracticePoint,
@@ -30,6 +31,7 @@ from czech_tutor.tutor.practice_voice_evidence import (
     clear_voice_fragment,
     voice_evidence,
 )
+from czech_tutor.tutor.schemas import Correction
 
 _PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž]+(?: [a-záčďéěíňóřšťúůýž]+){0,3}", re.I)
 _INSTRUCTION = re.compile(
@@ -245,6 +247,9 @@ def _compact_correction(original: str, corrected: str) -> tuple[str, str]:
         return original.strip(), corrected.strip()
     before, after, start, stop = _changed_tokens(original, corrected)
     left = max(0, start - 1)
+    # Keep both words in a bound reflexive predicate (se zeptal / zeptal se).
+    if left and {word.casefold() for word in before[left - 1 : start]} & {"se", "si"}:
+        left -= 1
     # Include one shared neighbour, keeping the complete changed span intact.
     right = min(1, stop) if not start else 0
     return (
@@ -253,9 +258,61 @@ def _compact_correction(original: str, corrected: str) -> tuple[str, str]:
     )
 
 
+def _particle_context(text: str, original: str, corrected: str) -> tuple[str, str] | None:
+    """Expand only the practice span, never the saved highlight."""
+    if not original or corrected.casefold() not in {"se", "si"}:
+        return None
+    matches = list(re.finditer(rf"(?<!\w){re.escape(original)}(?!\w)", text))
+    if len(matches) != 1:
+        return None
+    left, right = text[:matches[0].start()], text[matches[0].end():]
+    # Keep an adjacent lexical verb. A pronoun alone is not a usable drill.
+    modal = re.match(rf"\s+{MODAL}\s+\w{{2,}}[aáeěiíouý]t\b", right, re.I)
+    if modal:
+        return original + modal[0], corrected + modal[0]
+    following = re.match(r"\s+(\w{3,})\b", right)
+    previous = re.search(r"\b(\w{3,})\s+$", left)
+    # Bare -ou is also an adjective ending. Require a recognizable verb stem.
+    plural = r"(?:vezm|nes|vez|ved|půjd|jd|řekn|zvedn|sedn|lehn|všimn|rozhodn|pomen)ou"
+    if following and re.search(
+        rf"(?:[aáeěiíouý]t|l[aiyo]?|me|te|[áí]m?|áš|íš|{plural})$", following[1], re.I
+    ):
+        return original + following[0], corrected + following[0]
+    if previous and re.search(r"(?:[aáeěiíouý]t|l[aiyo]?)$", previous[1], re.I):
+        return previous[0] + original, previous[0] + corrected
+    return None
+
+
+def _used_span(text: str, phrase: str) -> str | None:
+    if _contains(text, phrase):
+        return phrase
+    return reflexive_span(text, phrase)
+
+
+def _shown_by_tutor(text: str, phrase: str) -> bool:
+    if _used_span(text, phrase):
+        return True
+    # A pronoun can interrupt the model's example. Be more conservative for
+    # exposure than for positive evidence of an independent learner utterance.
+    reduced = re.sub(r"\b(se|si)\s+(?:ho|ji|je|to|tě|mě|nás|vás)\s+", r"\1 ", text, flags=re.I)
+    return reduced != text and reflexive_span(reduced, phrase) is not None
+
+
+def _short_answer(text: str, phrase: str, question: str) -> bool:
+    # A two-word answer needs an independent question licensing the preposition.
+    if _normalized(text).rstrip(".!") != _normalized(phrase) or len(phrase.split()) < 2:
+        return False
+    prep = phrase.casefold().split()[0]
+    if prep not in {"s", "se", "pro", "bez", "od", "u", "na", "o", "do", "k"}:
+        return False
+    return bool(re.search(
+        rf"\b{prep} (?:kým|čím|koho|čeho|co|kom|čem|komu|čemu)\b[^.!?]*\?", question, re.I,
+    ))
+
+
 @dataclass(frozen=True)
 class _Correction:
-    row: MessageCorrection
+    edit: Correction
     index: int
     source: Message
     original: str
@@ -333,17 +390,29 @@ async def _corrections(
             or _copied_from_tutor(source.text, row.original, pairs[:index])
         ):
             continue
-        original, corrected = _compact_correction(row.original, row.corrected)
+        checked = saved_correction(source.text, row, reply.feedback_language or "ru")
+        original, corrected = _compact_correction(checked.original, checked.corrected)
+        if source.text.count(original) > 1 and source.text.count(checked.original) == 1:
+            original, corrected = checked.original, checked.corrected
+        if corrected.casefold() in {"se", "si"}:
+            expanded = _particle_context(source.text, original, corrected)
+            if not expanded:
+                continue
+            original, corrected = expanded
+            if source.id in voice and not clear_voice_fragment(
+                source.text, original, voice[source.id],
+            ):
+                continue
         if max(len(original), len(corrected)) > 160:
             continue
         result.append(
             _Correction(
-                row,
+                checked,
                 index,
                 source,
                 original,
                 corrected,
-                _correction_key(row.original, row.corrected),
+                _correction_key(original, corrected),
             )
         )
     return result, voice, rows
@@ -368,11 +437,17 @@ def _evidence(
             correction.key in seen
             or len(phrase) > 64
             or not _PHRASE.fullmatch(phrase)
-            or _contains(source.text, phrase)
+            or _contains(source.text.replace(correction.original, " ", 1), phrase)
         ):
             continue
         for later_index in range(index + 2, len(pairs)):
             later, later_reply = pairs[later_index]
+            used = _used_span(later.text, phrase)
+            if not used or _contains(later.text, correction.original):
+                continue
+            corrected_input = source.text.replace(correction.original, phrase, 1)
+            if _normalized(later.text).rstrip(".!?") == _normalized(corrected_input).rstrip(".!?"):
+                continue
             if (
                 later.id not in reuse_ids
                 or later.id in reused
@@ -380,20 +455,23 @@ def _evidence(
                     later.id in voice
                     and not clear_voice_fragment(
                         later.text,
-                        phrase,
+                        used,
                         voice[later.id],
                         exact=False,
                     )
                 )
                 or later.feedback_status != "evaluated"
                 or later_reply.feedback_status != "evaluated"
-                or not _contains(later.text, phrase)
-                or len(later.text.split()) < 4
+                or (len(later.text.split()) < 4
+                    and not _short_answer(later.text, used, pairs[later_index - 1][1].text))
                 or _normalized(later.text) == _normalized(source.text)
                 or not _clean_learner_text(later.text)
-                or _copied_from_tutor(later.text, phrase, pairs[:later_index])
+                or _copied_from_tutor(later.text, used, pairs[:later_index])
+                or any(_shown_by_tutor(reply.text, phrase) for _, reply in pairs[index:later_index])
                 or any(
-                    item.message_id == later.id and _contains(item.original, phrase)
+                    item.message_id == later.id and (
+                        _contains(item.original, used) or _contains(used, item.original)
+                    )
                     for item in error_rows
                 )
             ):
@@ -401,7 +479,7 @@ def _evidence(
             result.append(
                 (
                     RepeatedPhrase(
-                        phrase=phrase,
+                        phrase=used,
                         correction_message_id=source.id,
                         reuse_message_id=later.id,
                     ),
@@ -443,7 +521,7 @@ def _review_focus(
             ReviewFocus(
                 original=best.original,
                 corrected=best.corrected,
-                explanation=best.row.explanation_ru[:400],
+                explanation=best.edit.explanation_ru[:400],
                 occurrences=len(ids),
                 source_ids=ids,
                 used_later=reuse_indices.get(best.key, -1) > max(item.index for item in items),
@@ -460,8 +538,8 @@ def _practice_points(
     for item in reversed(corrections):
         if item.source.id not in current_ids:
             continue
-        original, corrected = item.row.original, item.row.corrected
-        if max(len(original), len(corrected)) > 160:
+        original, corrected = item.edit.original, item.edit.corrected
+        if max(len(original), len(corrected)) > 160 or corrected.casefold() in {"se", "si"}:
             original, corrected = item.original, item.corrected
         if _normalized(corrected) in seen:
             continue
@@ -469,7 +547,7 @@ def _practice_points(
             PracticePoint(
                 original=original,
                 corrected=corrected,
-                explanation=item.row.explanation_ru[:400],
+                explanation=item.edit.explanation_ru[:400],
                 source_message_id=item.source.id,
             )
         )
@@ -499,13 +577,11 @@ async def _summary(
         )
     ).scalar_one_or_none()
     if points:
-        next_step = (
-            "Make a new sentence with the expression"
-            if language == "en"
-            else "Склади нову фразу з виразом"
-            if language in {"uk", "en"}
-            else "Составь новую фразу с выражением"
-        ) + f" «{points[0].corrected}»."
+        next_step = {
+            "en": "Try correcting a sentence in a new situation.",
+            "uk": "Спробуй виправити фразу в новій ситуації.",
+            "ru": "Попробуй исправить фразу в новой ситуации.",
+        }.get(language, "Попробуй исправить фразу в новой ситуации.")
     else:
         question = _question(pairs[-1][1].text)
         if question:
@@ -537,25 +613,17 @@ async def _summary(
     if focus is None and review_focus:
         focus = review_focus[0]
     if focus is not None:
-        next_step = (
-            (
-                "Try using the form"
-                if language == "en"
-                else "Спробуй використати форму"
-                if language == "uk"
-                else "Попробуй использовать форму"
-            )
-            + f" «{focus.corrected}» "
-            + (
-                "in a new situation."
-                if language == "en"
-                else "в новій ситуації."
-                if language == "uk"
-                else "в новой ситуации."
-            )
-        )
         form = focus.corrected.lower().strip(" .!?")
-        if re.search(r"\b(dvě|dva|tři|čtyři|pět|šest|\d+) (jízdenky|jízdenek)$", form):
+        words = form.split()
+        if len(words) in {2, 3} and {"se", "si"}.intersection(words):
+            action = next((w for w in reversed(words) if w not in {"se", "si"}), "")
+            if action.isalpha() and re.search(r"(?:[aáeěiíouý]t|l[aiyo]?)$", action):
+                next_step = {
+                    "ru": f"Составь фразу со словом «{action}». Проверь короткие слова рядом.",
+                    "uk": f"Склади нову фразу зі словом «{action}». Перевір короткі слова поруч.",
+                    "en": f"Make a new sentence with “{action}”. Check the short words next to it.",
+                }.get(language, next_step)
+        elif re.search(r"\b(dvě|dva|tři|čtyři|pět|šest|\d+) (jízdenky|jízdenek)$", form):
             next_step = {
                 "ru": "Попроси в кассе столько же билетов в другой город и уточни цену.",
                 "uk": "Попроси в касі стільки ж квитків до іншого міста й уточни ціну.",

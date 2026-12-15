@@ -27,9 +27,10 @@ from czech_tutor.persistence.messages import (
 from czech_tutor.persistence.models import Conversation, Message, MessageCorrection, User, VoiceJob
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.context import trim_history
-from czech_tutor.tutor.conversation_context import load_conversation_context
+from czech_tutor.tutor.conversation_context import history_for_turns, load_conversation_context
 from czech_tutor.tutor.errors import InputTooLongError, LLMError, StorageError
-from czech_tutor.tutor.exercise import historical_input, prepare_exercise_input
+from czech_tutor.tutor.exercise import prepare_exercise_input
+from czech_tutor.tutor.fact_guard import grounded_reply
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.prompts import EDUCATIONAL_GRAMMAR_CHECK, build_system_prompt
 from czech_tutor.tutor.reply_quality import enforce_reply_quality
@@ -63,6 +64,11 @@ AUTO_VOICE_INSTRUCTIONS = (
     "When present, low_confidence_words_1based lists up to twelve doubtful words counted "
     "from one in the whitespace-separated transcript. A missing flag is not proof of accuracy. "
     "Never correct a flagged word or infer a missing word immediately beside it. "
+    "A damaged speaker or reporting verb also makes dependent pronouns, changes of time "
+    "and attribution unreliable. Keep the last clear event intact. Ask who does what "
+    "to whom without guessing a change of plans. Do not grade that broken link. "
+    "Treat garbled syllables, merged words, homophones and ASR sentence boundaries "
+    "as transcription risks, not proof of learner errors. Preserve independent edits. "
     "Do not turn uncertain speech into a polished quotation, even as optional advice. "
     "A doubtful word left unchanged inside a wider fragment does not invalidate an "
     "independent clear grammar fix elsewhere in that fragment. "
@@ -71,6 +77,9 @@ AUTO_VOICE_INSTRUCTIONS = (
     "the rest. When the main intent is recoverable, answer the clear part and assess all "
     "clearly heard Czech clauses as evaluated, skipping doubtful fragments. If a detail "
     "matters, ask only about that detail while continuing the exchange. "
+    "Never build a story, joke or suggestion around a flagged content word. If it is "
+    "central to the offer, time or object, ask a short specific question about that slot "
+    "without assuming the word or guessing a replacement. "
     "Only if the core intent cannot be recovered, return feedback_status=clarification, "
     "empty corrections and diacritics, empty note_ru, and one natural Czech clarification "
     "question in reply_cs about the specific missing detail. "
@@ -308,13 +317,8 @@ async def confirm_voice_input(
                 latest_reply_id = context.latest_reply_id
             else:
                 turns = await get_recent_turns(session, conversation.id, source_id)
-                history = trim_history([
-                    (
-                        historical_input(user.text, getattr(user, "telegram_message_id", None)),
-                        assistant.text,
-                    )
-                    for user, assistant in turns
-                ])
+                history, _ = await history_for_turns(session, telegram_user_id, turns)
+                history = trim_history(history)
                 latest_reply_id = turns[-1][1].id if turns else 0
             replacement_target_id = (
                 clarification[0] if clarification else latest_reply_id
@@ -371,6 +375,7 @@ async def confirm_voice_input(
         result = enforce_reply_quality(
             result, final_text, answer_length=length, language_level=level, voice=True,
         )
+        result = grounded_reply(result, final_text, history)
         if not automatic and previously_assessed:
             result = result.model_copy(update={"replaces_previous": False})
         try:

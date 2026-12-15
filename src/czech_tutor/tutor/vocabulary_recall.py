@@ -23,7 +23,31 @@ _WORD_REQUESTS = (
     "nevím, jak říct", "nemůžu si vzpomenout na slovo",
     "как сказать", "как будет по-чешски", "как по-чешски", "забыл слово", "забыла слово",
     "як сказати", "як буде чеською", "як чеською", "забув слово", "забула слово",
+    "how do you say", "how do i say", "how to say", "czech word for", "what is czech for",
+    "jak to říci", "nevzpomínám si na slovo",
 )
+
+
+_FORGOTTEN = re.compile(
+    r"\b(?:(?:не пам'ятаю|не можу згадати|не помню|не могу вспомнить|забыл[аи]?|забув|забула)"
+    r" (?:це |это |одно )?(?:слов[оа]|глагол|дієслово|вираз|выражение|фразу)|"
+    r"(?:(?:can't|cannot|can not) (?:recall|remember)|forgot|forgotten)"
+    r" (?:the |a |that )?(?:czech )?(?:word|verb|phrase|expression))\b"
+)
+
+
+def word_request(text: str) -> bool:
+    text = " ".join(text.casefold().replace("’", "'").replace("ʼ", "'").split())
+    return any(marker in text for marker in _WORD_REQUESTS) or bool(_FORGOTTEN.search(text))
+
+
+def _already_practised(answer: str, later: list[tuple[Message, Message]], query: str) -> bool:
+    # Only infer a private target from a short isolated translation or explicit gloss.
+    candidate = re.split(r"[:„«]", answer)[-1].strip(" .!?“»").casefold()
+    if not _SHORT_PHRASE.fullmatch(candidate) or len(candidate) < 3:
+        return False
+    texts = [m.text for pair in later for m in pair] + [query]
+    return any(re.search(r"\b" + re.escape(candidate) + r"\b", text, re.I) for text in texts)
 
 
 def _utc(value: datetime) -> datetime:
@@ -42,7 +66,9 @@ async def _recent_practice(
     if len(source.text) > 500 or len(reply.text) > 600:
         return None
     position = len(selected) - 2
-    if any(marker in source.text.casefold() for marker in _WORD_REQUESTS):
+    if word_request(source.text):
+        if _already_practised(reply.text, selected[-2:], query):
+            return None
         return {"history_turn": position}
     if reply.feedback_status != "evaluated":
         return None
@@ -58,12 +84,13 @@ async def _recent_practice(
         .order_by(MessageCorrection.id)
         .limit(6)
     )
-    subsequent = [user.text for user, _ in selected[-2:]] + [query]
+    # Intervening tutor examples are exposure too. Never pass a bare clitic as a target.
+    subsequent = [m.text for pair in selected[-2:] for m in pair] + [query]
     learner_phrases = [count_words_as_digits(text) for text in subsequent]
     for phrase in (await session.execute(stmt)).scalars():
         if len(phrase) > 64 or not _SHORT_PHRASE.fullmatch(phrase):
             continue
-        if not any(char.isalpha() for char in phrase):
+        if phrase.casefold() in {"se", "si"} or not any(char.isalpha() for char in phrase):
             continue
         pattern = r"\b" + re.escape(count_words_as_digits(phrase)) + r"\b"
         if not any(re.search(pattern, text) for text in learner_phrases):
@@ -77,8 +104,11 @@ async def select_recall(
     *, now: datetime, query: str,
 ) -> dict | None:
     skip = ("připomeň", "pamatuješ", "напомни", "нагадай", "без упражнений", "без вправ",
-            "bez cvičení", "změňme téma", "давай сменим тему", "змінимо тему")
-    if not recent or any(marker in query.casefold() for marker in skip):
+            "bez cvičení", "změňme téma", "давай сменим тему", "змінимо тему",
+            "change the subject", "change the topic", "switch topics", "no exercises",
+            "no practice", "without exercises", "give me the answer", "hint", "clue",
+            "подсказ", "намек", "намёк", "натяк", "підказ", "nápově", "napově")
+    if not recent or word_request(query) or any(marker in query.casefold() for marker in skip):
         return None
     latest = _utc(recent[-1][1].created_at)
     today = now.astimezone(_PRAGUE).date()
@@ -101,7 +131,10 @@ async def select_recall(
             continue
         if len(source.text) > 500 or len(reply.text) > 600:
             continue
-        if not any(marker in source.text.casefold() for marker in _WORD_REQUESTS):
+        if not word_request(source.text):
+            continue
+        later = [pair for pair in recent if pair[0].id > source.id]
+        if _already_practised(reply.text, later, query):
             continue
         for position, (fresh, _) in enumerate(selected, start=1):
             if fresh.id == source.id:

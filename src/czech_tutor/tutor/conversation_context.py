@@ -13,6 +13,7 @@ from czech_tutor.persistence.models import Conversation
 from czech_tutor.tutor.exercise import historical_input
 from czech_tutor.tutor.practice import is_next_step_starter
 from czech_tutor.tutor.vocabulary_recall import select_recall
+from czech_tutor.tutor.voice_context import masked_inputs
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,25 @@ class ContextSnapshot:
     history: list[tuple[str, str]]
     memory: str | None
     latest_reply_id: int = 0
+
+
+async def history_for_turns(
+    session: AsyncSession, user_id: int | None, turns, *, evidence=(), recall=None,
+) -> tuple[list[tuple[str, str]], dict[int, str]]:
+    inputs = {getattr(user, "id", None): user.text for user, _ in turns}
+    inputs.update({quote.source_id: quote.text for quote in evidence})
+    if recall and "learner_request" in recall:
+        inputs[recall["source_id"]] = recall["learner_request"]
+    masked = await masked_inputs(session, user_id, inputs) if user_id is not None else {}
+    history = [
+        (
+            historical_input(masked.get(getattr(user, "id", None), user.text),
+                             getattr(user, "telegram_message_id", None)),
+            reply.text,
+        )
+        for user, reply in turns
+    ]
+    return history, masked
 
 
 async def load_conversation_context(
@@ -79,22 +99,20 @@ async def load_conversation_context(
             selected[0][0].id if selected else before_source_id,
             query_text,
         )
+    history, masked = await history_for_turns(
+        session, getattr(conversation, "telegram_user_id", None), selected,
+        evidence=evidence, recall=recall,
+    )
     if evidence or recall:
         envelope = {
             "summary": memory.model_dump() if memory else None,
-            "source_quotes": [quote.as_dict() for quote in evidence],
+            "source_quotes": [
+                dict(q.as_dict(), text=masked.get(q.source_id, q.text)) for q in evidence
+            ],
         }
         if recall:
+            if recall.get("source_id") in masked:
+                recall = dict(recall, learner_request=masked[recall["source_id"]])
             envelope["recall"] = recall
         memory_json = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
-    return ContextSnapshot(
-        [
-            (
-                historical_input(user.text, getattr(user, "telegram_message_id", None)),
-                reply.text,
-            )
-            for user, reply in selected
-        ],
-        memory_json,
-        selected[-1][1].id if selected else 0,
-    )
+    return ContextSnapshot(history, memory_json, selected[-1][1].id if selected else 0)

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from czech_tutor.integrations.openai_chat import PayloadLimitError
 from czech_tutor.integrations.practice_recap import (
+    RecapSourceValidationError,
     RecapValidationError,
     build_recap_payload,
     generate_practice_recap,
@@ -24,11 +26,14 @@ from czech_tutor.integrations.practice_recap import (
 from czech_tutor.persistence.models import Conversation, MessageCorrection, User, VoiceJob
 from czech_tutor.persistence.models.practice import PracticeSession
 from czech_tutor.persistence.models.practice_recap import PracticeRecap
+from czech_tutor.tutor.grammar_guard import checked_edit, mixed_scripts, suspect_rule
 from czech_tutor.tutor.metered_generation import generate_metered_reply
 from czech_tutor.tutor.practice_progress import _turns, load_finished_summary
 from czech_tutor.tutor.practice_schemas import PracticeRecapContent, PracticeSummary
 from czech_tutor.tutor.practice_voice_evidence import voice_evidence
+from czech_tutor.tutor.schemas import Correction
 from czech_tutor.tutor.usage_service import UsageGuard
+from czech_tutor.tutor.voice_context import context_text
 
 logger = logging.getLogger(__name__)
 Sessions = async_sessionmaker[AsyncSession]
@@ -124,6 +129,14 @@ async def _snapshot(
                 "kind": row.kind,
             }
         )
+    owned_voice = {
+        source.id: job for source, _ in pairs
+        if (job := voice.get(source.id)) is not None
+        and job.telegram_user_id == user_id
+        and job.telegram_chat_id == source.telegram_chat_id == user_id
+        and job.telegram_message_id == source.telegram_message_id
+        and job.status == "confirmed"
+    }
     all_turns = [
         {
             "source_message_id": source.id,
@@ -135,11 +148,7 @@ async def _snapshot(
             "voice_input": source.id in voice,
             "voice_evidence": (
                 voice_evidence(source.text, voice[source.id])
-                if source.id in voice
-                and voice[source.id].telegram_user_id == user_id
-                and voice[source.id].telegram_chat_id == source.telegram_chat_id == user_id
-                and voice[source.id].telegram_message_id == source.telegram_message_id
-                and voice[source.id].status == "confirmed"
+                if source.id in owned_voice
                 else ({"aligned": False, "uncertain_spans": []} if source.id in voice else {})
             ),
             "corrections": corrections.get(source.id, []),
@@ -188,6 +197,27 @@ async def _snapshot(
     ]
     selected = eligible[-16:]
     language = user.interface_language if user.interface_language in {"ru", "uk", "en"} else "ru"
+    # Preserve the fingerprint of raw historical rows, but never feed a known
+    # misleading explanation back into a new generation.
+    for turn in selected:
+        job = owned_voice.get(turn["source_message_id"])
+        if job is not None:
+            safe_text = context_text(turn["user_text"], job)
+            if safe_text != turn["user_text"]:
+                turn["user_text"] = safe_text
+                # Historical broad edits may repeat a masked clause verbatim.
+                turn["corrections"] = [
+                    c for c in turn["corrections"] if c["original"] in safe_text
+                ]
+        for edit in turn["corrections"]:
+            checked = checked_edit(
+                turn["user_text"],
+                Correction(original=edit["original"], corrected=edit["corrected"],
+                           explanation_ru=edit["explanation"], kind=edit["kind"]),
+                language,
+            )
+            edit.update(original=checked.original, corrected=checked.corrected,
+                        explanation=checked.explanation_ru)
     while len(selected) >= 3:
         try:
             build_recap_payload(
@@ -235,6 +265,174 @@ def _matches(row: PracticeRecap, snapshot: RecapSnapshot) -> bool:
     )
 
 
+_LIST_CLAIM = re.compile(r"\b(?:назва\w*|перечисл\w*|переліч\w*|named|listed)\b", re.I)
+_COUNT = re.compile(r"\b(?:\d+|dv[ěa]|tři|čtyři|pět|šest|sedm|osm|devět|deset)\b", re.I)
+_REPORTED_HOUR = re.compile(
+    r"\b(?:řekl[ai]?|říkal[ai]?|začínáme|začíná)\s+(?:jsem\s+)?(?:v|ve)\s+"
+    r"(?:[01]?\d|2[0-3]|jednu|dvě|tři|čtyři|pět|šest|sedm|osm|devět|deset|jedenáct|dvanáct)"
+    r"\s+hodin\w*\b", re.I,
+)
+_UNCONFIRMED_TIME = re.compile(
+    r"[;,.]\s*(?:(?:время|час)\s+(?:\w+\s+){0,2}не\s+(?:подтвержд|підтвердж)\w*|"
+    r"(?:the )?time (?:was |is )?(?:not confirmed|unconfirmed))[.!]?$", re.I,
+)
+
+
+def _ground_recap(
+    content: PracticeRecapContent, turns: list[dict], language: str,
+) -> PracticeRecapContent:
+    """Discard optional overclaims, never invent a time, agreement or list."""
+    by_id = {t["source_message_id"]: t["user_text"] for t in turns}
+    # Výpověď alone does not establish an employment relationship. An
+    # assistant's interpretation cannot supply that evidence for the learner.
+    lease = re.compile(
+        r"\b(?:pronajím|(?:pro)?nájm|(?:pro)?nájem|kauc|аренд|оренд|lease|rent)\w*", re.I,
+    )
+    employment = re.compile(
+        r"\b(?:zaměstna|pracovní (?:poměr|smlouv)|prác|šéf|работ|робот|job|employ)\w*", re.I,
+    )
+    learner = " ".join(by_id.values())
+    lease_only = lease.search(learner) and not employment.search(learner)
+
+    def unsupported(text: str, ids) -> bool:
+        from czech_tutor.tutor.fact_guard import unsupported_claim
+
+        if unsupported_claim(text, [by_id[i] for i in sorted(ids)]):
+            return True
+        sources = " ".join(by_id[i] for i in ids)
+        if (lease_only or (lease.search(sources) and not employment.search(sources))) and re.search(
+            r"\b(?:увольн|звільнен|resign|dismissal|fired|employment)\w*", text, re.I,
+        ):
+            return True
+        return any(suspect_rule(text, by_id[i]) for i in ids)
+
+    topics = []
+    for topic in content.topics:
+        if unsupported(topic.text, topic.source_ids):
+            continue
+        text = topic.text
+        evidence = [by_id[i] for i in topic.source_ids]
+        stated = any(_REPORTED_HOUR.search(line) and "?" not in line for line in evidence)
+        if stated and not re.search(r"nepotvrd|nevím|nejist|možná|snad", " ".join(evidence), re.I):
+            text = _UNCONFIRMED_TIME.sub(".", text)
+        topics.append(topic.model_copy(update={"text": text}))
+    if not topics:
+        # Keep a grounded topic even if the only generated title was corrupted.
+        title = {"en": "Conversation practice", "uk": "Розмовна практика",
+                 "ru": "Разговорная практика"}[language]
+        topics = [content.topics[0].model_copy(update={"text": title})]
+    successes = [
+        item for item in content.successes
+        if not unsupported(item.text, item.source_ids)
+        and not mixed_scripts(item.quote_cs)
+        and not (_LIST_CLAIM.search(item.text) and _COUNT.search(item.quote_cs)
+                 and not re.search(r"количеств|кількіст|число|how many|number|count",
+                                   item.text, re.I)
+                 and not re.search(r"[:,]|\b(?:a|nebo)\b", item.quote_cs, re.I))
+    ]
+    phrases = [item for item in content.phrases
+               if not mixed_scripts(item.phrase_cs)
+               and not unsupported(item.meaning, item.source_ids)]
+    step = content.next_step
+    if unsupported(step, by_id):
+        step = {"ru": "Добавь одну деталь к разговору.", "uk": "Додай одну деталь до розмови.",
+                "en": "Add one detail to the conversation."}[language]
+    return content.model_copy(update={
+        "topics": topics, "successes": successes, "phrases": phrases, "next_step": step,
+    })
+
+
+def _local_language_recap(turns: list[dict], language: str) -> PracticeRecapContent:
+    """A visibly reduced source-based recap, never a translation or learner success."""
+    # Recheck source shape and minimum evidence rather than turn a missing result
+    # into apparent success. The provider's rejected text is deliberately unused.
+    build_recap_payload(turns, language, {turn["source_message_id"] for turn in turns})
+    title, sample_label, step = {
+        "ru": (
+            f"Сокращённый итог. Обменов репликами: {len(turns)}.",
+            "Образец из разбора",
+            "Вернись к последней теме разговора и добавь одну деталь.",
+        ),
+        "uk": (
+            f"Скорочений підсумок. Обмінів репліками: {len(turns)}.",
+            "Зразок із розбору",
+            "Повернися до останньої теми розмови й додай одну деталь.",
+        ),
+        "en": (
+            f"Shortened recap. Exchanges: {len(turns)}.",
+            "Example from feedback",
+            "Return to the last conversation topic and add one detail.",
+        ),
+    }[language]
+    topics = [{"text": title, "source_ids": [turn["source_message_id"] for turn in turns]}]
+    # Saved, checked corrections already appear in the ordinary practice summary.
+    # Repeat at most one brief example, never label it learned or independently used.
+    for turn in reversed(turns):
+        if not turn["evaluated"]:
+            continue
+        for edit in turn.get("corrections", []):
+            original, corrected = edit.get("original", ""), edit.get("corrected", "")
+            if (
+                not original
+                or not corrected
+                or original not in turn["user_text"]
+                or max(len(original), len(corrected)) > 40
+                or mixed_scripts(original)
+                or mixed_scripts(corrected)
+                or re.search(r"[а-яіїєґё]", original + corrected, re.I)
+            ):
+                continue
+            if turn["voice_input"]:
+                from czech_tutor.tutor.practice_voice_evidence import clear_voice_fragment
+
+                if not clear_voice_fragment(
+                    turn["user_text"], original, turn.get("voice_evidence", {})
+                ):
+                    continue
+            topics.append(
+                {
+                    "text": f"{sample_label}: «{original}» → «{corrected}».",
+                    "source_ids": [turn["source_message_id"]],
+                }
+            )
+            break
+        if len(topics) > 1:
+            break
+    result = PracticeRecapContent.model_validate(
+        {
+            "topics": topics,
+            "successes": [],
+            "phrases": [],
+            "next_step": step,
+        }
+    )
+    result = _ground_recap(result, turns, language)
+    try:
+        validate_recap_sources(result, turns, language=language)
+    except RecapSourceValidationError as error:
+        if len(result.topics) != 2 or error.reason != "unsupported_claim":
+            raise
+        # A quoted edit can itself look like an unsupported achievement.
+        # Remove that optional sample and revalidate the entire remaining recap.
+        result = result.model_copy(update={"topics": result.topics[:1]})
+        validate_recap_sources(result, turns, language=language)
+    return result
+
+
+async def _generate_recap_with_language_recovery(*args, **kwargs) -> PracticeRecapContent:
+    try:
+        return await generate_practice_recap(*args, **kwargs)
+    except RecapValidationError as error:
+        if error.stage != "sources" or error.reason != "wrong_interface_language":
+            raise
+        result = _local_language_recap(args[2], kwargs["language"])
+        logger.warning(
+            "Practice recap degraded stage=sources reason=wrong_interface_language "
+            "recovery=local_shortened"
+        )
+        return result
+
+
 def _apply(
     summary: PracticeSummary,
     row: PracticeRecap | None,
@@ -250,6 +448,7 @@ def _apply(
         try:
             content = PracticeRecapContent.model_validate(row.result)
             content = sanitize_recap_successes(content, list(snapshot.turns))
+            content = _ground_recap(content, list(snapshot.turns), row.interface_language)
             validate_recap_sources(content, list(snapshot.turns), language=row.interface_language)
         except (ValueError, KeyError, TypeError):
             return summary.model_copy(update={"recap_status": "unavailable"})
@@ -392,6 +591,7 @@ class RecapService:
             ):
                 return False
             validate_recap_sources(result, list(current.turns), language=current.language)
+            result = _ground_recap(result, list(current.turns), current.language)
             row.state, row.result = "ready", result.model_dump(mode="json")
             return True
 
@@ -434,7 +634,7 @@ class RecapService:
                 # ambiguous outcome remains non-retryable, including process cancellation.
                 stage = "provider"
                 result = await generate_metered_reply(
-                    generate_practice_recap,
+                    _generate_recap_with_language_recovery,
                     self.guard,
                     user_id,
                     f"recap:session:{session_id}",

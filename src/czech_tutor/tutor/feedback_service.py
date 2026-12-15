@@ -10,8 +10,9 @@ from czech_tutor.persistence.feedback_queries import (
 )
 from czech_tutor.persistence.users import get_user
 from czech_tutor.tutor.errors import StorageError
+from czech_tutor.tutor.grammar_guard import safe_note, saved_correction
 from czech_tutor.tutor.practice import next_step_instruction
-from czech_tutor.tutor.schemas import Correction, ReplyFeedback
+from czech_tutor.tutor.schemas import ReplyFeedback
 from czech_tutor.tutor.speech_uncertainty import SpeechUncertainty, describe_speech_uncertainty
 
 
@@ -72,25 +73,19 @@ async def load_reply_feedback(
     stored_status = (reply.feedback_status or "evaluated") if learner_source else "not_evaluated"
     known_status = stored_status in {"evaluated", "not_evaluated", "clarification", "superseded"}
     status = stored_status if known_status else "not_evaluated"
+    language = reply.feedback_language or "ru"
+    edits = [saved_correction(source[0], row, language)
+             for row in corrections if status == "evaluated"]
     return ReplyFeedback(
         reply_id=reply.id,
         source_text=source[0],
         speech_uncertainty=uncertainty,
         source_type=("voice" if source[1] else "text") if learner_source else None,
         reply_cs=reply.text,
-        note_ru=(reply.note_ru or "")
+        note_ru=safe_note(source[0], edits, language, reply.note_ru or "")
         if learner_source and known_status and status not in {"clarification", "superseded"}
         else "",
-        corrections=[
-            Correction(
-                original=correction.original,
-                corrected=correction.corrected,
-                explanation_ru=correction.explanation_ru,
-                kind=correction.kind or "error",
-            )
-            for correction in corrections
-            if status == "evaluated"
-        ],
+        corrections=edits,
         advice_count=sum(c.kind == "advice" for c in corrections) if status == "evaluated" else 0,
         feedback_status=status,
         feedback_language=reply.feedback_language or "ru",

@@ -113,7 +113,11 @@ def build_next_step_starter(step: str, focus: ReviewFocus | PracticePoint | None
             "draft containing review_focus.original. Keep the same meaning and speaker; "
             "keep unchanged prepositions/conjunctions as cues. "
             + cue +
-            "Hide newly corrected inflections or auxiliary forms. "
+            "Hide newly corrected inflections or auxiliary forms in ALL visible text, "
+            "including the role and scene. "
+            "For reflexive repairs retain the governing verb and intention; never switch verbs. "
+            "Hints may point to short words near the verb, but must not name a deletion. "
+            "Never treat a previously shown answer as unprompted recall. "
             "A grammatically correct alternative is not an error: acknowledge it. "
             "Third: a complete correct sentence and why; stop without another request.\n"
         )
