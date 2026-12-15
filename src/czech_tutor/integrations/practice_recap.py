@@ -130,7 +130,9 @@ the tutor or used by the learner. Every topic/success/phrase cites supporting so
 Use the requested interface language for text, meaning and next_step, preserving Czech
 quotes/expressions. Keep the whole recap concise: prefer 1-2 short topics, at most one
 success, two short expressions and one brief next step. Respect the character limits
-described in the schema. If no eligible clear learner evidence exists, successes MUST be [].
+described in the schema. Aim for 80 characters per topic, never exceed 160.
+If a learner corrects themselves, use the final form. Distinguish reuse after a hint
+from unaided recall. If no eligible clear learner evidence exists, successes MUST be [].
 Return the strict JSON only; no markdown or promotional language.
 Write the surrounding prose and all translations in the interface language, even when the learner
 uses other languages. Never return only a Czech quote as a topic, next action, or observation.
@@ -456,6 +458,43 @@ def _schema_issues(error: ValidationError) -> tuple[str, ...]:
     return tuple(issues)
 
 
+def _parse_recap(reply: str, turns: list[dict], language: str) -> PracticeRecapContent:
+    """Recover only oversized topic prose. Keep every other schema check, including IDs."""
+    try:
+        return PracticeRecapContent.model_validate_json(reply)
+    except ValidationError as error:
+        oversized = set()
+        for issue in error.errors(include_input=False, include_context=False, include_url=False):
+            loc = issue["loc"]
+            if not (
+                issue["type"] == "string_too_long" and len(loc) == 3
+                and loc[0] == "topics" and type(loc[1]) is int and loc[2] == "text"
+            ):
+                raise
+            oversized.add(loc[1])
+
+    data = json.loads(reply)
+    # Check even discarded topics for extra fields, list bounds and foreign references.
+    title = {
+        "ru": f"Сокращённый итог. Обменов в этой части: {len(turns)}.",
+        "uk": f"Скорочений підсумок. Обмінів у цій частині: {len(turns)}.",
+        "en": f"Shortened recap. Exchanges in this section: {len(turns)}.",
+    }[language]
+    for index in oversized:
+        data["topics"][index]["text"] = title
+    checked = PracticeRecapContent.model_validate(data)
+    ids = [turn["source_message_id"] for turn in turns]
+    _validate_source_ids(checked, set(ids))
+    data["topics"] = [
+        topic for index, topic in enumerate(data["topics"]) if index not in oversized
+    ] or [{"text": title, "source_ids": ids}]
+    logger.warning(
+        "Practice recap degraded stage=schema reason=oversized_topic discarded_topics=%s",
+        len(oversized),
+    )
+    return PracticeRecapContent.model_validate(data)
+
+
 async def generate_practice_recap(
     client: httpx.AsyncClient,
     api_key: str,
@@ -488,7 +527,7 @@ async def generate_practice_recap(
             reason = f"finish_{finish_reason}"
         reply = extract_reply(response)
         stage, reason = "schema", "invalid_schema"
-        recap = PracticeRecapContent.model_validate_json(reply)
+        recap = _parse_recap(reply, turns, language)
         if set(PracticeRecapContent.model_fields) - recap.model_fields_set:
             raise ValueError("Recap response omits required fields")
         stage, reason = "sources", "invalid_sources"

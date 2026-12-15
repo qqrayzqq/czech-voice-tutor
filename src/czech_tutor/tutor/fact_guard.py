@@ -47,9 +47,44 @@ def _unresolved(sources: list[str]) -> bool:
     return negative and not positive
 
 
+_WORK_HOURS = re.compile(
+    r"\b(?:(?P<company>(?:firma|zaměstnavatel) (?:chce|nabízí|požaduje|vyžaduje)|"
+    r"(?:фирма|компания|работодатель|фірма|компанія|роботодавець) "
+    r"(?:хочет|хоче|предлагает|пропонує|требует|вимагає)|"
+    r"(?:company|employer) (?:wants|offers|requires))"
+    r"|chci|chtěla? bych|bych chtěla?|хочу|хочешь|хочеш|"
+    r"(?:ученик|учень) (?:хочет|хоче)|(?:you|I) want|(?:learner|student) wants)"
+    r"\b(?:,?\s+\w+){0,4}?\s+(?P<hours>\d{1,2})\s+(?:hodin\w*|час\w*|годин\w*|hours?)\b",
+    re.I,
+)
+
+
+def _hour_proposals(text: str):
+    for clause in re.split(r"(?<=[.!?])\s+", text.strip()):
+        if clause.endswith("?"):
+            continue
+        for match in _WORK_HOURS.finditer(clause):
+            if re.search(r"\b(?:не|not|never)\s+$", clause[:match.start()], re.I):
+                continue
+            if not re.search(r"\b(?:не|not|nikoli|ne)\b", match[0], re.I):
+                yield bool(match["company"]), match["hours"]
+
+
+def _swapped_hours(text: str, sources: list[str]) -> bool:
+    # Only reject an explicit attribution of the other party's hours. Questions,
+    # an unassigned range or a proposal by just one party cannot establish a swap.
+    claims = list(_hour_proposals(text))
+    if not claims:
+        return False
+    latest = dict(pair for source in sources for pair in _hour_proposals(source))
+    return len(set(latest.values())) == 2 and any(
+        hours == latest[not company] for company, hours in claims
+    )
+
+
 def unsupported_claim(text: str, sources: list[str]) -> bool:
     """Only observations contradicted by a source, never claims inferred from silence."""
-    if _unresolved(sources) and _agreement_claim(text):
+    if _swapped_hours(text, sources) or (_unresolved(sources) and _agreement_claim(text)):
         return True
     if not _LOSS_CLAIM.search(text):
         return False

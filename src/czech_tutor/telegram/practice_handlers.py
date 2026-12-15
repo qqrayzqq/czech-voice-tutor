@@ -23,6 +23,7 @@ from czech_tutor.telegram.general_feedback import (
     feedback_keyboard,
 )
 from czech_tutor.telegram.menu import mini_app_page
+from czech_tutor.telegram.recap_offer import send_recap_offer
 from czech_tutor.tutor.pilot_activity import best_effort_event
 from czech_tutor.tutor.practice_progress import (
     claim_finish_notice,
@@ -32,7 +33,7 @@ from czech_tutor.tutor.practice_progress import (
 )
 from czech_tutor.tutor.practice_schemas import PracticeSummary
 from czech_tutor.tutor.profile_service import ChatPreferences
-from czech_tutor.tutor.recap_offer import can_finish_from_message
+from czech_tutor.tutor.recap_offer import can_finish_from_message, join_previous_episode
 
 logger = logging.getLogger(__name__)
 _COPY = {
@@ -244,6 +245,35 @@ def create_practice_router(
         )
         if not acknowledged:
             await query.answer(note, show_alert=bool(note))
+
+    @router.callback_query(F.data.regexp(r"^practice:join:[1-9][0-9]{0,18}$"), allowed)
+    async def join_part(query: CallbackQuery) -> None:
+        user_id = query.from_user.id
+        locale = await language(user_id)
+        copy = _COPY.get(locale, _COPY["ru"])
+        try:
+            async with session_factory.begin() as session:
+                source_id = int(query.data.rsplit(":", 1)[1])
+                reply_id = await join_previous_episode(session, user_id, source_id)
+        except SQLAlchemyError:
+            await query.answer(copy["unavailable"], show_alert=True)
+            return
+        if reply_id is None:
+            await query.answer(copy["stale_offer"], show_alert=True)
+            return
+        await query.answer({
+            "ru": "Прошлая часть включена в итог.",
+            "uk": "Попередню частину додано до підсумку.",
+            "en": "Previous part included.",
+        }[locale])
+
+        async def still_allowed(owner: int) -> bool:
+            return owner == user_id and await allowed(query)
+
+        await send_recap_offer(
+            session_factory, query.bot, user_id, reply_id,
+            is_allowed=still_allowed, mini_app_url=mini_app_url,
+        )
 
     @router.message(Command("continue", "resume"), allowed)
     async def resume(message: Message) -> None:

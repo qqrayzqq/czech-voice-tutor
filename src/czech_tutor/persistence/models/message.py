@@ -63,6 +63,9 @@ class Message(Base):
         Index("ix_messages_conversation_created_id", "conversation_id", "created_at", "id"),
     )
 
+    # Optional invitation is bound to the exact pair across the inactivity gap.
+    recap_previous_id: Mapped[int | None] = mapped_column(BigInteger)
+    recap_joined: Mapped[bool | None] = mapped_column()
     input_revision: Mapped[int] = mapped_column(Integer, server_default="0")
     feedback_status: Mapped[str] = mapped_column(Text, server_default="evaluated")
     feedback_language: Mapped[str] = mapped_column(Text, server_default="ru")

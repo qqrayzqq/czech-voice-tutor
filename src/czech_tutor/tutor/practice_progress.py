@@ -31,6 +31,7 @@ from czech_tutor.tutor.practice_voice_evidence import (
     clear_voice_fragment,
     voice_evidence,
 )
+from czech_tutor.tutor.recap_episode import MAX_PAIRS, delivered_pairs, episode_start
 from czech_tutor.tutor.schemas import Correction
 
 _PHRASE = re.compile(r"[a-záčďéěíňóřšťúůýž]+(?: [a-záčďéěíňóřšťúůýž]+){0,3}", re.I)
@@ -144,30 +145,10 @@ async def _turns(
     *,
     source_ids: list[int] | None = None,
 ) -> list[tuple[Message, Message]]:
-    reply = aliased(Message)
-    rows = (
-        await session.execute(
-            select(Message, reply)
-            .join(reply, reply.reply_to_message_id == Message.id)
-            .where(
-                Message.conversation_id == conversation.id,
-                reply.conversation_id == conversation.id,
-                Message.role == "user",
-                Message.telegram_chat_id == conversation.telegram_user_id,
-                reply.role == "assistant",
-                Message.generation_status == "completed",
-                Message.telegram_message_id > 0,
-                Message.id > conversation.history_reset_after_id,
-                Message.feedback_status != "superseded",
-                reply.feedback_status != "superseded",
-                reply.telegram_chat_id == conversation.telegram_user_id,
-                reply.telegram_message_id.is_not(None),
-                Message.id.in_(source_ids) if source_ids is not None else True,
-            )
-            .order_by(Message.id.desc())
-            .limit(200)
-        )
-    ).all()
+    statement = delivered_pairs(conversation, conversation.telegram_user_id)
+    if source_ids is not None:
+        statement = statement.where(Message.id.in_(source_ids))
+    rows = (await session.execute(statement.order_by(Message.id.desc()).limit(MAX_PAIRS))).all()
     return list(reversed(rows))
 
 
@@ -719,11 +700,16 @@ async def _cached(
             return PracticeSummary()
     # Validate persisted proof again: changed ASR/feedback must not retain old achievements.
     history = await _turns(session, conversation)
-    result = await _summary(
-        session,
-        selected,
-        evidence_pairs=[pair for pair in history if pair[0].id <= selected[-1][0].id],
-    )
+    history = [pair for pair in history if pair[0].id <= selected[-1][0].id]
+    # Do not let a later conversation displace a saved episode from the rolling window.
+    if not history or history[0][0].id > selected[0][0].id:
+        history = selected
+    start = episode_start(history)
+    if history[start][0].id > selected[0][0].id:
+        history = selected  # legacy recap from before the pause policy
+    else:
+        history = history[start:]
+    result = await _summary(session, selected, evidence_pairs=history)
     result = _with_resume(result, await _resume_context(session, conversation))
     return result.model_copy(
         update={
@@ -780,7 +766,8 @@ async def load_summary(session: AsyncSession, user_id: int) -> PracticeSummary:
     current = [pair for pair in pairs if saved is None or pair[0].id > saved.last_source_id]
     if not current:
         return await _cached(session, conversation, saved, pairs) if saved else PracticeSummary()
-    result = await _summary(session, current, evidence_pairs=pairs)
+    current = current[episode_start(current):]
+    result = await _summary(session, current, evidence_pairs=pairs[episode_start(pairs):])
     return _with_resume(result, await _resume_context(session, conversation))
 
 
