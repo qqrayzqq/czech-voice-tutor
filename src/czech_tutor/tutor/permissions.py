@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from czech_tutor.persistence.card_audio import erase_personal_audio
 from czech_tutor.persistence.models.permission import PermissionEvent, PermissionState
 from czech_tutor.tutor.telegram_notices import TELEGRAM_VERSION, telegram_notice
 
@@ -229,6 +230,8 @@ class PermissionService:
             row.version = NOTICE_VERSION
             row.last_action = action
             row.revision += 1
+            if purpose == "text_practice" and action != "grant":
+                await erase_personal_audio(session, user_id)
             append_permission_event(session, user_id, purpose, action, language, source)
         return True
 

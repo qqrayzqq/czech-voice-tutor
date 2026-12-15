@@ -19,8 +19,9 @@ from czech_tutor.learning.content import (
     require,
 )
 from czech_tutor.learning.supplementary import LEGACY_TRANSLATIONS, vocabulary
+from czech_tutor.tutor.feedback_service import translation_texts
 from czech_tutor.tutor.schemas import ReplyFeedback
-from czech_tutor.tutor.translation import TranslationSelection
+from czech_tutor.tutor.translation import TranslationSelection, resolve_selection
 
 # Earlier .w and .p cards inherited the example of their topic's .e card.
 # Recognize only the exact old default on untouched cards, never a learner edit.
@@ -99,6 +100,11 @@ class Library:
         selection = TranslationSelection(start=cmd.start, end=cmd.end, source=cmd.source)
         return draft(self.feedback(cmd.reply_id), selection, self.lang, self.audio)
 
+    def source_context(self, cmd: s.Source) -> str:
+        text = translation_texts(self.feedback(cmd.reply_id))[cmd.source]
+        selection = TranslationSelection(start=cmd.start, end=cmd.end, source=cmd.source)
+        return resolve_selection(text, selection)[2] or text
+
     def permission(self, purpose):
         return self.execute(
             "SELECT * FROM permission WHERE user_id=? AND purpose=?", purpose
@@ -120,6 +126,7 @@ class Library:
             (granted, self.uid, purpose),
         )
         if not granted and purpose != "voice_processing":
+            self.execute("DELETE FROM personal_audio WHERE user_id=?")
             self.execute("DELETE FROM attempt WHERE user_id=? AND finished IS NULL")
             self.invalidate_receipts()
             self.clear_dialogue()
@@ -295,8 +302,13 @@ class Library:
         perm = self.permission("vocabulary_practice")
         return dict(
             cards=cards,
+            level=self.execute("SELECT level FROM profile WHERE user_id=?").fetchone()[0],
             folders=self.folders(),
             progress=progress,
+            next_due_at=min(
+                (c["due_at"] for c in cards if c["status"] == "active" and not c["known"]),
+                default=None,
+            ),
             permission=bool(perm["granted"]),
             permission_revision=perm["revision"],
             text_permission=bool(self.permission("text_practice")["granted"]),
@@ -461,6 +473,8 @@ class Library:
         changed = {k: v for k, v in changes.items() if v != current[k]}
         if changed.keys() & {"status", "known", "target_cs", "translation", "prompt", "language"}:
             self.clear_dialogue()
+        if "target_cs" in changed:
+            self.execute("DELETE FROM personal_audio WHERE user_id=? AND card_id=?", id)
         if changed.keys() & {"target_cs", "translation"}:
             self.execute("DELETE FROM recall WHERE user_id=? AND card_id=?", id)
             changed["introduced"] = self.at

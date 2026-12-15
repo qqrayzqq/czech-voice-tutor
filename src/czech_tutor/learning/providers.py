@@ -304,7 +304,8 @@ class LearningCards(CardTools):
             )
 
         async def fetch():
-            return await self.gloss(word, "cs", lang, draft["example_cs"][:400])
+            context = await api.arun(lambda lib: lib.source_context(cmd))
+            return await self.gloss(word, "cs", lang, context[:400])
 
         try:
             try:

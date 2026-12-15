@@ -1,5 +1,6 @@
 """One durable attempt per question. Content changes invalidate pending answers."""
 
+import json
 from datetime import timedelta
 from uuid import uuid4
 
@@ -139,12 +140,11 @@ class Practice(Library):
         card = cards[0]
         attempt = self.execute(
             "SELECT * FROM attempt WHERE user_id=? AND card_id=? "
-            "AND finished IS NULL AND kind IN ('scheduled','free')",
+            "AND finished IS NULL AND kind=?",
             card["id"],
+            cmd.mode,
         ).fetchone()
-        if attempt:
-            require(attempt["kind"] == cmd.mode, 409, "conflict")
-        else:
+        if not attempt:
             attempt = self.start(card, cmd.mode)
         self.mark_exposure(card)
         result = dict(
@@ -194,7 +194,25 @@ class Practice(Library):
         )
         if changes:
             self.update("card", card["id"], **changes)
-            self.bump(card["id"])
+            # Keep the effective displayed example when advancing revision 1:
+            # persist its existing legacy substitution, without marking it custom.
+            self._advance_cards("id=?", card["id"])
+            self.execute(
+                "UPDATE attempt SET revision=revision+1 WHERE user_id=? AND card_id=? "
+                "AND finished IS NULL AND revision=?",
+                card["id"],
+                card["revision"],
+            )
+            conversation = self.execute(
+                "SELECT payload FROM conversation WHERE user_id=?"
+            ).fetchone()
+            if conversation:
+                data = json.loads(conversation["payload"])
+                if data.get("id") == card["id"] and data.get("card_revision") == card["revision"]:
+                    data["card_revision"] += 1
+                    # Preserve its public revision, expiry and any pending reply.
+                    self.db.execute("UPDATE conversation SET payload=? WHERE user_id=?",
+                                    (json.dumps(data, ensure_ascii=False), self.uid))
         return dict(card=self.card(card["id"]), grade=cmd.grade)
 
     def question(self, row, total):

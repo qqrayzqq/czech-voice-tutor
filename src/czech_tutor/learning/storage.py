@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APP_ID = 0x41535452
-VERSION = 2
+VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE profile (
@@ -87,6 +87,19 @@ CREATE TABLE recall (
 );
 CREATE INDEX recall_date ON recall(user_id,at);
 """
+_AUDIO = """
+DROP INDEX open_review;
+CREATE UNIQUE INDEX open_review ON attempt(user_id,card_id,kind)
+ WHERE kind IN ('scheduled','free') AND finished IS NULL;
+CREATE TABLE personal_audio (
+ user_id INTEGER NOT NULL, digest TEXT NOT NULL, card_id TEXT NOT NULL,
+ payload BLOB NOT NULL, created TEXT NOT NULL,
+ PRIMARY KEY(user_id,digest),
+ FOREIGN KEY(user_id,card_id) REFERENCES card(user_id,id) ON DELETE CASCADE
+);
+"""
+
+
 _TABLES = (
     "receipt",
     "attempt",
@@ -128,7 +141,7 @@ def migrate(path: Path, target: int = VERSION):
     with transaction(path) as db:
         app_id = db.execute("PRAGMA application_id").fetchone()[0]
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if target not in (0, 1, VERSION) or version not in (0, 1, VERSION):
+        if target not in (0, 1, 2, VERSION) or version not in (0, 1, 2, VERSION):
             raise ValueError("Unsupported learning database version")
         if app_id != APP_ID and (
             app_id
@@ -143,11 +156,25 @@ def migrate(path: Path, target: int = VERSION):
             for statement in _SCHEMA.split(";"):
                 if statement.strip():
                     db.execute(statement)
-        if target == 2:
+        if version < 2 and target >= 2:
             for statement in _RECALL.split(";"):
                 if statement.strip():
                     db.execute(statement)
-        if version == 2:
+        if version < 3 and target >= 3:
+            for statement in _AUDIO.split(";"):
+                if statement.strip():
+                    db.execute(statement)
+        if version >= 3 and target < 3:
+            if db.execute(
+                "SELECT 1 FROM attempt WHERE finished IS NULL "
+                "AND kind IN ('scheduled','free') GROUP BY user_id,card_id HAVING count(*)>1"
+            ).fetchone():
+                raise ValueError("Finish or skip concurrent reviews before downgrade")
+            db.execute("DROP TABLE personal_audio")
+            db.execute("DROP INDEX open_review")
+            db.execute("CREATE UNIQUE INDEX open_review ON attempt(user_id,card_id) "
+                       "WHERE kind IN ('scheduled','free') AND finished IS NULL")
+        if version >= 2 and target < 2:
             db.execute("ALTER TABLE card DROP COLUMN introduced")
             db.execute("DROP TABLE recall")
             db.execute("DROP TABLE conversation")

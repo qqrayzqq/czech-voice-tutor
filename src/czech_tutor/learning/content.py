@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from czech_tutor.tutor.feedback_service import translation_texts
 from czech_tutor.tutor.schemas import ReplyFeedback
-from czech_tutor.tutor.translation import TranslationSelection, resolve_selection
+from czech_tutor.tutor.translation import TranslationSelection, resolve_selection, sentence_ranges
 
 TOPICS = json.loads(Path(__file__).with_name("catalog.json").read_text())
 ENTRIES = {e["id"]: e for t in TOPICS for e in t["entries"]}
@@ -109,6 +109,22 @@ def catalog(lang, audio):
     }
 
 
+def card_example(text: str, start: int, end: int, context: str | None) -> str:
+    """Use a complete quoted sentence only when it contains the whole selection."""
+    for match in re.finditer(r'„[^“”]*[“”]|“[^”]*”|«[^»]*»|"[^"\n]*"', text):
+        if match.start() < start and end < match.end():
+            quote = match.group()[1:-1]
+            for sentence in sentence_ranges(quote):
+                left = match.start() + 1 + sentence.start
+                right = match.start() + 1 + sentence.end
+                candidate = quote[sentence.start:sentence.end]
+                # A quoted word or fragment is not a standalone usage example.
+                if (left <= start < end <= right and re.search(r"[.!?]$", candidate)
+                        and len(candidate.split()) >= 2):
+                    return candidate
+    return context or text
+
+
 def draft(
     feedback: ReplyFeedback,
     selection: TranslationSelection,
@@ -140,7 +156,7 @@ def draft(
         target_cs=target,
         translation=meaning,
         language=lang,
-        example_cs=context or text,
+        example_cs=card_example(text, start, end, context),
         entry_id=FIRST if canonical else None,
         audio_available=canonical and "objednat se" in audio,
     )

@@ -60,6 +60,9 @@ def dictionary(text, language, reverse):
     return next(iter(matches.values()), None)
 
 
+AUDIO_VERSION = "personal-v1"
+
+
 class CardTools:
     def __init__(self, *, voice_key="", deepl_key="", voice="nadine", examples=None):
         self.examples = examples
@@ -169,9 +172,16 @@ class CardTools:
             return await self._fetch(audio, text, source, target)
 
         card_id = cmd.card_id if audio else None
-        payload = [api.uid, kind, card_id, source, target, text, initial[1]]
+        audio_digest = hashlib.sha256(json.dumps(
+            [text, self._voice, speech.SPEECH_MODEL, AUDIO_VERSION]
+        ).encode()).hexdigest() if audio else None
+        # A synthesis operation belongs to owner + spoken content, not a card UUID.
+        # Distinct request-scoped providers therefore share the durable pending lease.
+        payload = ([api.uid, kind, audio_digest, initial[1]] if audio else
+                   [api.uid, kind, card_id, source, target, text, initial[1]])
         return await self._run(
-            api, cmd, read, initial, kind, payload, fetch, max(40, len(text)), card_id
+            api, cmd, read, initial, kind, payload, fetch, max(40, len(text)), card_id,
+            audio_digest=audio_digest
         )
 
     async def example(self, api, cmd):
@@ -215,7 +225,10 @@ class CardTools:
 
         return await self._run(api, cmd, read, initial, "example", payload, fetch, 1)
 
-    async def _run(self, api, cmd, read, initial, kind, payload, fetch, units, card_id=None):
+    async def _run(
+        self, api, cmd, read, initial, kind, payload, fetch, units, card_id=None,
+        *, audio_digest=None,
+    ):
         digest = hashlib.sha256(json.dumps(payload).encode()).hexdigest()
         cache_key = (api.uid, card_id, digest)
         # Only identical requests wait for one another. A long synthesis must not leave
@@ -226,7 +239,15 @@ class CardTools:
             hit = cached is not None and cached[0] > monotonic()
 
             def claim(lib, command):
+                nonlocal cached, hit
                 require(read(lib) == initial, 409, "stale")
+                if audio_digest:
+                    stored = lib.execute(
+                        "SELECT payload FROM personal_audio WHERE user_id=? AND digest=?",
+                        audio_digest,
+                    ).fetchone()
+                    if stored:
+                        cached, hit = (float("inf"), bytes(stored["payload"])), True
                 previous = lib.execute(
                     "SELECT digest FROM receipt WHERE user_id=? AND request_id=?",
                     command.request_id,
@@ -252,7 +273,10 @@ class CardTools:
                 if hit:
                     return None
                 require(not self._slots.locked(), 429, "limit")
-                return reserve(lib, command.request_id, kind, digest, units)
+                return reserve(
+                    lib, command.request_id, kind, digest, units,
+                    pending_code="audio_pending" if audio_digest else "stale",
+                )
 
             prefix = await run_api(api, claim, cmd, remember=False)
             if hit:
@@ -264,7 +288,27 @@ class CardTools:
             try:
                 async with self._slots:
                     value = await fetch()
-                require(await run_api(api, read) == initial, 409, "stale")
+                def save(lib, _):
+                    nonlocal value
+                    require(read(lib) == initial, 409, "stale")
+                    if audio_digest:
+                        pending = lib.execute(
+                            "SELECT digest FROM receipt WHERE user_id=? AND request_id=?",
+                            cmd.request_id,
+                        ).fetchone()
+                        require(pending and pending["digest"] == prefix + ":pending", 409, "stale")
+                        require(isinstance(value, bytes) and 0 < len(value) <= 5_000_000,
+                                503, "audio_unavailable")
+                        lib.execute(
+                            "INSERT INTO personal_audio VALUES(?,?,?,?,?) "
+                            "ON CONFLICT(user_id,digest) DO NOTHING",
+                            audio_digest, card_id, value, lib.at,
+                        )
+                        value = bytes(lib.execute(
+                            "SELECT payload FROM personal_audio WHERE user_id=? AND digest=?",
+                            audio_digest,
+                        ).fetchone()[0])
+                await run_api(api, save, cmd, remember=False)
                 success = True
             except Problem as exc:
                 if exc.status in (429, 503):
@@ -272,5 +316,7 @@ class CardTools:
                 raise
             finally:
                 await asyncio.to_thread(finish, api, cmd.request_id, prefix, success)
-            self._remember(cache_key, value, 1800)
+            # A second audio cache could survive erasure in another process.
+            if not audio_digest:
+                self._remember(cache_key, value, 1800)
             return value

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from czech_tutor.persistence.card_audio import erase_personal_audio
 from czech_tutor.persistence.models import User
 from czech_tutor.persistence.models.access import AccessMutex, AccessRequest
 
@@ -203,6 +204,7 @@ async def erase_history(session: AsyncSession, user_id: int, now: datetime, toke
     await session.execute(
         delete(MessageCorrection).where(MessageCorrection.message_id.in_(message_ids))
     )
+    await erase_personal_audio(session, user_id)
     await session.execute(delete(ReplyAudio).where(ReplyAudio.reply_id.in_(message_ids)))
     await session.execute(delete(Message).where(Message.id.in_(message_ids)))
     await session.execute(

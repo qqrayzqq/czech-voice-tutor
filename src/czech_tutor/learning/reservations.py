@@ -24,7 +24,7 @@ def example_blocked_until(lib):
     return None
 
 
-def reserve(lib, request_id, kind, digest, units):
+def reserve(lib, request_id, kind, digest, units, *, pending_code="stale"):
     """BEGIN IMMEDIATE is held by the endpoint. Old kind:units:hash rows are attempts only."""
     now = lib.now
     today = now.astimezone(PRAGUE).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -42,7 +42,7 @@ def reserve(lib, request_id, kind, digest, units):
             spent += int(size) if kind == "translate" else 1
         if at >= minute:
             recent += kind != "example" or row["user_id"] == lib.uid
-            require(fingerprint != digest or state != ["pending"], 409, "stale")
+            require(fingerprint != digest or state != ["pending"], 409, pending_code)
         if at >= day and row["user_id"] == lib.uid:
             attempts += 1
             # The absolute provider timeout is shorter than this lease. An interrupted

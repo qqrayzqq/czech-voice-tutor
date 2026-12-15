@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import MetaData, func, or_, select, tuple_
+from sqlalchemy import MetaData, Table, func, inspect, or_, select, tuple_
 from sqlalchemy.engine import Connection
 
 
@@ -37,6 +37,13 @@ def _scopes(connection: Connection, subject: int):
         raise RightsSafetyError("A single positive Telegram subject ID is required")
     metadata = MetaData()
     metadata.reflect(connection)
+    if (
+        connection.dialect.name == "postgresql"
+        and connection.dialect.default_schema_name == "public"
+        and inspect(connection).has_table("personal_audio", schema="cvt_learning")
+    ):
+        Table("personal_audio", metadata, schema="cvt_learning",
+              autoload_with=connection, resolve_fks=False)
     tables = metadata.tables
     scopes = {}
     for name, table in tables.items():
