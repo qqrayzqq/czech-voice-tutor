@@ -8,7 +8,7 @@ export async function failureCode(response) {
   if (response.status === 429 && ['translation_daily_limit', 'translation_budget', 'example_daily_limit', 'trial_limit'].includes(code)) return code;
   if (response.status === 403 && code === 'privacy_permission_required') return code;
   if (response.status === 503 && ['audio_unavailable', 'translation_unavailable', 'example_unavailable'].includes(code)) return code;
-  if (response.status === 409 && code === 'duplicate_folder') return code;
+  if (response.status === 409 && ['duplicate_folder', 'audio_pending'].includes(code)) return code;
   if (response.status === 404 && code === 'no_cards') return code;
   return String(response.status);
 }

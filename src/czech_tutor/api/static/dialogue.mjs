@@ -1,6 +1,7 @@
 import { learningClient } from './learning-client.mjs';
 import { getLanguage, onLanguageChange } from './localization.mjs';
 
+let activeButton = null;
 const l = (ru, uk, en) => ({ ru, uk, en })[getLanguage()] || ru;
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -11,7 +12,7 @@ function el(tag, cls, text) {
 function button(text, fn, primary = false) {
   const b = el('button', primary ? 'primary-button' : 'talk-action', text);
   b.type = 'button';
-  b.addEventListener('click', fn);
+  b.addEventListener('click', (event) => { activeButton = b; try { fn(event); } finally { activeButton = null; } });
   return b;
 }
 const outcome = (key) =>
@@ -55,7 +56,11 @@ export function mountDialogue(telegram) {
   link.rel = 'stylesheet';
   link.href = './dialogue.css';
   document.head.append(link);
-  const api = learningClient(telegram.initData);
+  // Advertise the handshake here so mixed cached modules remain compatible.
+  const api = learningClient(telegram.initData, (url, options) => {
+    if (url === '/api/learning/dialogue') options.headers['X-Practice-Timer'] = 'ready';
+    return fetch(url, options);
+  });
   const panel = document.getElementById('panel-practice');
   const topics = document.getElementById('conversation-disclosure');
   const root = el('section', 'talk');
@@ -74,8 +79,15 @@ export function mountDialogue(telegram) {
     ask = false,
     generation = 0,
     focusAfterRender,
-    focusSelection;
+    focusSelection,
+    serverOffset = 0,
+    latestServerTime = -Infinity,
+    lastClockStart,
+    lastClockLeft = 300,
+    preparingTimer = false,
+    pageActive = true;
   const msg = (s) => {
+    status.classList.remove('is-announcement');
     status.textContent = s;
   };
   const privacy = () => {
@@ -142,17 +154,69 @@ export function mountDialogue(telegram) {
       );
     if (status.textContent) status.scrollIntoView({ block: 'nearest' });
   };
-  async function run(task, label = '') {
+  function syncClock(snapshot) {
+    const at = Date.parse(snapshot?.server_now);
+    // Idempotent replays carry the original timestamp and must not restart the clock.
+    if (Number.isFinite(at) && at > latestServerTime) {
+      latestServerTime = at; serverOffset = at - Date.now();
+    }
+  }
+  async function ready() {
+    syncClock(state);
+    if (state?.mode !== 'quick' || state.phase !== 'speaking' || state.started) return;
+    preparingTimer = true;
+    render(); body.inert = true;
+    try {
+      state = await api('dialogue', { action: 'ready', expected_revision: state.revision });
+      syncClock(state);
+    } finally {
+      preparingTimer = false;
+      if (!state.started) { render(); body.inert = true; }
+    }
+  }
+  function renderAtComposer() {
+    const input = body.querySelector('.talk-input');
+    const top = input?.getBoundingClientRect().top;
+    const y = window.scrollY;
+    render();
+    const updated = body.querySelector('.talk-input');
+    window.scrollTo(0, updated && Number.isFinite(top) ? window.scrollY + updated.getBoundingClientRect().top - top : y);
+  }
+  function showComposer() {
+    const input = body.querySelector('.talk-input');
+    const controls = body.querySelector('.talk-buttons');
+    if (!input || !controls) return;
+    const nav = document.querySelector('.app-nav')?.getBoundingClientRect().top;
+    const bottom = Number.isFinite(nav) ? Math.min(innerHeight, nav) - 12 : innerHeight - 12;
+    const top = input.getBoundingClientRect().top;
+    const end = controls.getBoundingClientRect().bottom;
+    if (end > bottom) window.scrollBy(0, end - bottom);
+    else if (top < 12) window.scrollBy(0, top - 12);
+  }
+  async function run(task, label = '', trigger = activeButton, preserveComposer = false) {
     if (busy || cancelAudio) return;
     generation++;
     busy = true;
+    let restoreTrigger = () => {};
+    if (trigger) {
+      const original = trigger.textContent;
+      trigger.dataset.waiting = ''; trigger.setAttribute('aria-busy', 'true');
+      const caption = el('span', 'talk-button-caption', original);
+      const waiting = el('span', 'talk-button-waiting', label || l('Сохраняю…', 'Зберігаю…', 'Saving…'));
+      const spinner = el('span', 'talk-button-spinner'); spinner.setAttribute('aria-hidden', 'true');
+      trigger.replaceChildren(caption, waiting, spinner);
+      restoreTrigger = () => { trigger.textContent = original; trigger.removeAttribute('aria-busy'); delete trigger.dataset.waiting; };
+    }
     body.inert = true;
     topics.inert = true;
     msg(label);
+    if (trigger) status.classList.add('is-announcement');
     try {
       await task();
+      await ready();
       msg('');
-      render();
+      if (preserveComposer) renderAtComposer();
+      else render();
     } catch (e) {
       if (e.message === '409' || e.message === 'no_cards') {
         try {
@@ -164,9 +228,13 @@ export function mountDialogue(telegram) {
         } catch (err) {
           displayError(err);
         }
-      } else displayError(e);
+      } else {
+        if (preserveComposer) renderAtComposer();
+        displayError(e);
+      }
     } finally {
       busy = false;
+      restoreTrigger();
       body.inert = false;
       topics.inert = false;
       if (focusAfterRender) {
@@ -177,11 +245,16 @@ export function mountDialogue(telegram) {
         target?.scrollIntoView({ block: target?.matches('textarea') ? 'nearest' : 'start' });
         focusAfterRender = null;
       }
+      if (preserveComposer) showComposer();
     }
   }
   async function refresh() {
     if (panel.hidden || busy || cancelAudio) return;
     const token = ++generation;
+    busy = true; body.inert = true;
+    // Hide stale actionable copy while preserving its exact space during revalidation.
+    const wasIdle = !state || state.phase === 'idle';
+    if (wasIdle) { body.classList.add('is-refreshing'); root.setAttribute('aria-busy', 'true'); msg(l('Обновляю практику…', 'Оновлюю практику…', 'Updating practice…')); body.querySelector('.talk-title')?.after(status); }
     try {
       const current = await api('dialogue');
       if (token !== generation) return;
@@ -190,11 +263,13 @@ export function mountDialogue(telegram) {
         ask = false;
       }
       state = current;
+      syncClock(state);
+      await ready();
       msg('');
       render();
     } catch (e) {
       if (token === generation) displayError(e);
-    }
+    } finally { if (token === generation) { body.classList.remove('is-refreshing'); busy = false; body.inert = false; root.removeAttribute('aria-busy'); } }
   }
   function turn(action, opts = {}) {
     const input = body.querySelector('.talk-input');
@@ -207,9 +282,9 @@ export function mountDialogue(telegram) {
         if (action === 'hint') { focusAfterRender = '.talk-input'; focusSelection = selection; }
         if (state.phase === 'done') focusAfterRender = '.talk-complete';
         ask = false;
-        if (action === 'start' || action === 'next') focusAfterRender = '.talk-title h2';
+        if (action === 'start' || action === 'next' || (action === 'finish' && state.phase === 'idle')) focusAfterRender = '.talk-title h2';
       },
-      l('Секунду…', 'Секунду…', 'One moment…'),
+      action === 'answer' ? l('Проверяю…', 'Перевіряю…', 'Checking…') : action === 'hint' ? l('Подсказка…', 'Підказка…', 'Hint…') : l('Секунду…', 'Секунду…', 'One moment…'),
     );
   }
   async function start(topic) {
@@ -268,10 +343,11 @@ export function mountDialogue(telegram) {
         body.inert = false;
         if (!sending) {
           msg('');
-          render();
+          if (pageActive && !panel.hidden && !document.hidden) {
+            renderAtComposer(); showComposer();
+          } else render();
           return;
         }
-        render();
         run(
           async () => {
             try {
@@ -281,6 +357,7 @@ export function mountDialogue(telegram) {
                 headers: {
                   'X-Telegram-Init-Data': telegram.initData,
                   'Content-Type': 'application/octet-stream',
+                  'X-Practice-Timer': 'ready',
                 },
                 body: audio,
                 credentials: 'omit',
@@ -295,12 +372,15 @@ export function mountDialogue(telegram) {
             }
           },
           l('Распознаю речь…', 'Розпізнаю мовлення…', 'Transcribing…'),
+          send,
+          true,
         );
       };
       rec.start();
       cancelAudio = () => stop(false);
       input.disabled = true;
       const send = button(l('Распознать', 'Розпізнати', 'Transcribe'), () => stop(true), true);
+      controls.classList.add('is-recording');
       controls.replaceChildren(send, button(l('Отменить', 'Скасувати', 'Cancel'), cancelAudio));
       msg(l('Идёт запись · до 15 секунд', 'Триває запис · до 15 секунд', 'Recording · up to 15 seconds'));
       timer = setTimeout(() => stop(true), 15000);
@@ -363,11 +443,12 @@ export function mountDialogue(telegram) {
     const label = r.revealed
       ? l('Ответ открыт', 'Відповідь відкрито', 'Answer revealed')
       : r.recent_review
-        ? l('После повторения', 'Після повторення', 'After reviewing')
+        ? l('Верно с первой попытки', 'Правильно з першої спроби', 'Correct on the first attempt')
         : outcome(r.outcome);
     result.append(el('span', 'talk-outcome', label), el('strong', 'talk-target', r.target));
     const target = result.querySelector('.talk-target');
     target.lang = 'cs';
+    if (r.recent_review) result.append(el('p', 'talk-sub', l('Слово недавно было в карточках. Проверим ещё раз после перерыва.', 'Слово нещодавно було в картках. Перевіримо ще раз після перерви.', 'This word was recently in your cards. We will check it again after a break.')));
     if (r.translation) result.append(el('p', 'talk-meaning', r.translation));
     if (r.outcome === 'alternative')
       result.append(el('p', 'talk-sub', l(
@@ -392,7 +473,7 @@ export function mountDialogue(telegram) {
         el(
           'span',
           'talk-due',
-          l('Повторить', 'Повторити', 'Review') +
+          l('Следующая практика в диалоге:', 'Наступна практика в діалозі:', 'Next dialogue practice:') +
             ' ' +
             new Date(r.due).toLocaleDateString(getLanguage(), {
               day: 'numeric',
@@ -427,7 +508,9 @@ export function mountDialogue(telegram) {
             'Пригадай свої слова в нових ситуаціях. До трьох коротких діалогів.',
             'Recall your words in new situations. Up to three short conversations.',
           )
-        : l(
+        : state.has_dialogue_history
+          ? l('Доступные ситуации пройдены. Новые появятся по расписанию диалогов. Можно добавить выражение или начать разговор ниже.', 'Доступні ситуації пройдено. Нові з’являться за розкладом діалогів. Можна додати вираз або почати розмову нижче.', 'Available situations are complete. New ones follow the dialogue schedule. Add a phrase or start a conversation below.')
+          : l(
             'Добавь выражение или начни обычный разговор ниже.',
             'Додай вираз або почни звичайну розмову нижче.',
             'Add a phrase or start a conversation below.',
@@ -446,7 +529,7 @@ export function mountDialogue(telegram) {
     const timerNote = el('p', 'talk-timer-note');
     timerNote.hidden = true;
     const quick = state.mode === 'quick';
-    const expired = () => quick && practiceTimeLeft(state.started) === 0;
+    const expired = () => quick && (state.started ? practiceTimeLeft(state.started, Date.now() + serverOffset) : 300) === 0;
     if (quick) {
       const completed = state.results.length + (state.skipped_count ?? 0);
       const position = Math.min(state.goal, completed + (state.phase === 'speaking' ? 1 : 0));
@@ -463,7 +546,9 @@ export function mountDialogue(telegram) {
       );
       const badge = el('span', 'talk-badge');
       const tick = () => {
-        const left = practiceTimeLeft(state.started);
+        if (state.started !== lastClockStart) { lastClockStart = state.started; lastClockLeft = 300; }
+        const left = Math.min(lastClockLeft, state.started ? practiceTimeLeft(state.started, Date.now() + serverOffset) : 300);
+        lastClockLeft = left;
         badge.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
         badge.setAttribute(
           'aria-label',
@@ -538,13 +623,28 @@ export function mountDialogue(telegram) {
       heading.textContent = l('Практика завершена', 'Практику завершено', 'Practice complete');
       heading.className = 'talk-complete';
       const summary = el('div', 'talk-results');
-      for (const r of state.results) summary.append(resultCard(r));
+      for (const r of [...state.results].reverse()) summary.append(resultCard(r));
       body.append(summary);
     } else if (state.phase === 'between' && !state.last_skipped && state.results.length) {
       body.append(resultCard(state.results[state.results.length - 1]));
     }
     body.append(timerNote);
-    if (state.phase === 'speaking') composer();
+    if (state.phase === 'speaking') {
+      if (quick && !state.started) {
+        const startTimer = button(l('Начать отсчёт', 'Почати відлік', 'Start timer'), () => turn('ready'), true);
+        if (preparingTimer) {
+          startTimer.disabled = true;
+          startTimer.dataset.waiting = '';
+          startTimer.setAttribute('aria-busy', 'true');
+          const caption = el('span', 'talk-button-caption', startTimer.textContent);
+          const waiting = el('span', 'talk-button-waiting', l('Готовлю…', 'Готую…', 'Preparing…'));
+          const spinner = el('span', 'talk-button-spinner'); spinner.setAttribute('aria-hidden', 'true');
+          startTimer.replaceChildren(caption, waiting, spinner);
+        }
+        body.append(startTimer);
+      }
+      else composer();
+    }
     if (state.phase === 'between' && !expired()) {
       nextSituation = button(
         l('Следующая ситуация', 'Наступна ситуація', 'Next situation'),
@@ -564,7 +664,8 @@ export function mountDialogue(telegram) {
     if (panel.hidden) cancelAudio?.();
     else refresh();
   }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
-  window.addEventListener('pagehide', () => cancelAudio?.());
+  window.addEventListener('pagehide', () => { pageActive = false; cancelAudio?.(); });
+  window.addEventListener('pageshow', () => { pageActive = true; });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) cancelAudio?.();
   });

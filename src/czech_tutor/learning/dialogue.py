@@ -31,7 +31,7 @@ locks = WeakValueDictionary()
 
 
 class Turn(Change):
-    action: Literal["start", "answer", "hint", "reveal", "next", "finish"]
+    action: Literal["start", "ready", "answer", "hint", "reveal", "next", "finish"]
     mode: Literal["quick", "chat"] = "quick"
     topic: Literal[
         "intro",
@@ -322,10 +322,14 @@ def contains_evidence(answer, evidence, target, *, example="", scene=""):
     return False
 
 
-def snapshot(lib):
+def snapshot(lib, ready_timer=True):
     row = lib.execute("SELECT * FROM conversation WHERE user_id=?").fetchone()
     rev = row["revision"] if row else 0
     data = json.loads(row["payload"]) if row and row["updated"] > lib.cutoff else {}
+    # Keep a usable timestamp for clients and servers predating the ready
+    # handshake. A legacy write increments revision and consumes the fallback.
+    if data.pop("awaiting_ready_revision", None) == rev and ready_timer:
+        data["started"] = None
     return rev, data
 
 
@@ -376,8 +380,8 @@ def topic_priority(card, topic):
     return not any(word in phrase for word in stems[topic])
 
 
-def view(lib):
-    rev, data = snapshot(lib)
+def view(lib, ready_timer=True):
+    rev, data = snapshot(lib, ready_timer)
     counted = lib.execute(
         "SELECT count(*),count(*) FILTER(WHERE outcome='independent') FROM recall WHERE user_id=?"
     ).fetchone()
@@ -388,6 +392,10 @@ def view(lib):
         mode=data.get("mode"),
         messages=data.get("messages", []),
         results=data.get("results", []),
+        has_dialogue_history=bool(lib.execute(
+            "SELECT 1 FROM recall JOIN card ON recall.user_id=card.user_id "
+            "AND recall.card_id=card.id WHERE recall.user_id=? AND card.status='active' LIMIT 1"
+        ).fetchone()),
         skipped_count=len(data.get("skipped", ())),
         last_skipped=data.get("last_skipped", False),
         hint=data.get("hint", ""),
@@ -395,6 +403,7 @@ def view(lib):
         can_hint=bool(data.get("id")) and not data.get("hint"),
         goal=data.get("goal", 0),
         started=data.get("started"),
+        server_now=lib.at,
         available=len(candidates(lib, True)),
         total=counted[0],
         independent=counted[1],
@@ -474,22 +483,26 @@ def quick_action(data, card, answer):
     return "show" if text in _SHOW_REQUESTS else "unknown"
 
 
-def prepare(lib, cmd):
-    rev, data = snapshot(lib)
+def prepare(lib, cmd, ready_timer=True):
+    rev, data = snapshot(lib, ready_timer)
     digest = "turn:" + hashlib.sha256(cmd.model_dump_json().encode()).hexdigest()
     old = lib.execute(
         "SELECT digest FROM receipt WHERE user_id=? AND request_id=?", cmd.request_id
     ).fetchone()
     if old:
         require(old[0] == digest and rev == cmd.expected_revision + 1, 409, "stale")
-        return {"replay": view(lib)}
+        return {"replay": view(lib, ready_timer)}
     require(rev == cmd.expected_revision, 409, "stale")
     require((cmd.action == "answer") == bool(cmd.answer))
     require(not cmd.answer or cmd.answer.isprintable())
     phase = data.get("phase", "idle")
     task = None
     card = None
-    if cmd.action == "finish":
+    if cmd.action == "ready":
+        require(data.get("mode") == "quick" and phase == "speaking", 409, "stale")
+        if not data.get("started"):
+            data["started"] = lib.at
+    elif cmd.action == "finish":
         if data.get("mode") == "quick" and data.get("results") and phase != "done":
             data = dict(
                 mode="quick",
@@ -505,7 +518,10 @@ def prepare(lib, cmd):
     elif cmd.action in ("start", "next"):
         if cmd.action == "start":
             require(phase in ("idle", "done"), 409, "stale")
-            data = dict(mode=cmd.mode, topic=cmd.topic, started=lib.at, messages=[], results=[])
+            data = dict(
+                mode=cmd.mode, topic=cmd.topic,
+                started=None if cmd.mode == "quick" else lib.at, messages=[], results=[],
+            )
         else:
             require(phase == "between", 409, "stale")
         quick = data["mode"] == "quick"
@@ -542,6 +558,7 @@ def prepare(lib, cmd):
             )
     else:
         require(phase == "speaking", 409, "stale")
+        require(data.get("mode") != "quick" or data.get("started"), 409, "not_ready")
         if data.get("id"):
             card = lib.card(data["id"])
             require(
@@ -1021,12 +1038,33 @@ def hidden_question(card, reply, previous):
     raise Problem(503, "conversation_unavailable")
 
 
-def commit(lib, cmd, plan, reply):
-    rev, _ = snapshot(lib)
+def commit(lib, cmd, plan, reply, ready_timer=True):
+    rev, current = snapshot(lib)
     require(rev == cmd.expected_revision and context(lib) == plan["context"], 409, "stale")
     data, card = plan["data"], plan["card"]
     if card:
-        lib.owned("card", card["id"], card["revision"])
+        fresh = lib.owned("card", card["id"])
+        if fresh["revision"] != card["revision"]:
+            # A scheduled rating can arrive while a dialogue answer is being
+            # verified. Only grade() transfers this exact live question to the
+            # new card revision; edits keep their normal invalidation rules.
+            require(
+                cmd.action in {"answer", "hint", "reveal"}
+                and current.get("id") == card["id"]
+                and data.get("card_revision") == card["revision"]
+                and current.get("card_revision") == fresh["revision"],
+                409,
+                "stale",
+            )
+            data["card_revision"] = fresh["revision"]
+            card = lib.card(card["id"])
+    elif cmd.action == "ready" and data.get("id"):
+        # ready also crosses a transaction boundary. Do not write its older
+        # question revision over a concurrent schedule-only transfer.
+        fresh = lib.owned("card", data["id"])
+        require(current.get("id") == data["id"]
+                and current.get("card_revision") == fresh["revision"], 409, "stale")
+        data["card_revision"] = fresh["revision"]
     if cmd.action == "hint":
         lib.mark_exposure(card)
     if plan.get("local") == "show":
@@ -1085,6 +1123,10 @@ def commit(lib, cmd, plan, reply):
         push(data, "bot", reply.question)
     elif isinstance(reply, Reply):
         apply_reply(lib, cmd, data, card, reply)
+    if cmd.action == "start" and data["mode"] == "quick":
+        data["started"] = lib.at
+        if ready_timer:
+            data["awaiting_ready_revision"] = rev + 1
     lib.execute(
         "INSERT INTO conversation VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
         "revision=excluded.revision,payload=excluded.payload,updated=excluded.updated",
@@ -1096,7 +1138,7 @@ def commit(lib, cmd, plan, reply):
         "UPDATE receipt SET digest=? WHERE user_id=? AND request_id=?",
         (plan["digest"], lib.uid, cmd.request_id),
     )
-    return view(lib)
+    return view(lib, ready_timer)
 
 
 def engine(api):
@@ -1106,16 +1148,18 @@ def engine(api):
 
 
 @router.get("/dialogue")
-def status(api: Api):
+def status(api: Api, request: Request):
     model = engine(api)
-    return api.run(view) | {"microphone": model.voice_enabled}
+    ready_timer = request.headers.get("X-Practice-Timer") == "ready"
+    return api.run(view, None, ready_timer) | {"microphone": model.voice_enabled}
 
 
 @router.post("/dialogue")
-async def turn(cmd: Turn, api: Api):
+async def turn(cmd: Turn, api: Api, request: Request):
+    ready_timer = request.headers.get("X-Practice-Timer") == "ready"
     model = engine(api)
     async with locks.setdefault((api.app.database, api.uid), asyncio.Lock()):
-        plan = await api.arun(prepare, cmd, remember=False)
+        plan = await api.arun(prepare, cmd, ready_timer, remember=False)
         if "replay" in plan:
             return plan["replay"] | {"microphone": model.voice_enabled}
         response = None
@@ -1127,7 +1171,7 @@ async def turn(cmd: Turn, api: Api):
                 response = curated_scene(plan["task"]) or await model.complete(
                     OPEN, plan["task"], Opening
                 )
-        return (await api.arun(commit, cmd, plan, response, remember=False)) | {
+        return (await api.arun(commit, cmd, plan, response, ready_timer, remember=False)) | {
             "microphone": model.voice_enabled
         }
 
@@ -1143,8 +1187,9 @@ async def dictate(request_id: Id, request: Request, api: Api):
             403,
             "privacy_permission_required",
         )
-        rev, data = snapshot(lib)
+        rev, data = snapshot(lib, request.headers.get("X-Practice-Timer") == "ready")
         require(data.get("phase") == "speaking", 409, "stale")
+        require(data.get("mode") != "quick" or data.get("started"), 409, "not_ready")
         return context(lib), rev, voice["revision"]
 
     def claim(lib, _):
