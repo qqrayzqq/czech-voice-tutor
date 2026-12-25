@@ -13,8 +13,8 @@ export function choiceNavigation(key, index, length, open) {
 }
 
 export function minuteOptions(hour, savedMinute) {
-  const values = ['00', '15', '30', '45'].filter(value => hour !== '20' || value <= '30');
-  if (/^[0-5][0-9]$/.test(savedMinute || '') && (hour !== '20' || savedMinute <= '30') && !values.includes(savedMinute)) values.push(savedMinute);
+  const values = ['00', '15', '30', '45'];
+  if (/^[0-5][0-9]$/.test(savedMinute || '') && !values.includes(savedMinute)) values.push(savedMinute);
   return values.sort().map(value => ({ value, label: value }));
 }
 

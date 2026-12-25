@@ -149,9 +149,15 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
   const request = learningClient(telegram?.initData);
   async function api(...args) {
     const active = epoch;
-    const response = await request(...args);
-    if (active !== epoch) throw Error('cancelled');
-    return response;
+    const write = profile && Boolean(args[1]);
+    if (write) invalidate();
+    try {
+      const response = await request(...args);
+      if (active !== epoch) throw Error('cancelled');
+      return response;
+    } finally {
+      if (write) invalidate();
+    }
   }
   const main = byId('main-content');
   const root = document.querySelector?.('[data-learning]');
@@ -286,7 +292,55 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
       throw Error('invalid-response');
     state = snapshot;
   }
-  async function run(task) {
+  // One open Mini App only. Never reuse commands, feedback selections or drafts.
+  let home, catalog;
+  function invalidate() {
+    window.dispatchEvent(new Event('cvt-learning-change'));
+  }
+  if (profile) {
+    const forget = () => { home = undefined; };
+    window.addEventListener('cvt-learning-change', forget);
+    window.addEventListener('pagehide', forget);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); });
+    telegram?.onEvent?.('deactivated', forget);
+  }
+  function homeKey() {
+    return JSON.stringify([getLanguage(), getLevel()]);
+  }
+  function readHome() {
+    const key = homeKey();
+    if (home?.key === key && home.pending) return home;
+    const language = getLanguage();
+    if (catalog?.language !== language) {
+      // The catalog contains editorial material only. Both GETs enforce access server-side.
+      const entry = { language };
+      entry.promise = request('catalog').then(data => {
+        if (!Array.isArray(data.topics)) throw Error('invalid-response');
+        return collectSets(data.topics, language);
+      }).catch(error => {
+        if (catalog === entry) catalog = undefined;
+        throw error;
+      });
+      catalog = entry;
+    }
+    const next = { key };
+    home = next;
+    next.pending = Promise.all([request('state'), catalog.promise]).then(([snapshot, sets]) => {
+      if (!Array.isArray(snapshot.cards) || !snapshot.progress) throw Error('invalid-response');
+      if (!snapshot.permission || snapshot.text_permission === false) throw Error('privacy_permission_required');
+      Object.assign(next, { snapshot, sets, at: Date.now(), pending: null });
+    }).catch(error => {
+      if (home === next) home = undefined;
+      throw error;
+    });
+    return next;
+  }
+  function showHome(entry) {
+    state = entry.snapshot;
+    groups = entry.sets;
+    showSets();
+  }
+  async function run(task, delay = 400) {
     if (pending) return;
     const token = epoch;
     pending = true;
@@ -297,13 +351,18 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
     notice.replaceChildren();
     const waiting = setTimeout(() => {
       if (token === epoch) notice.textContent = l('Загрузка…', 'Завантаження…', 'Loading…');
-    }, 400);
+    }, delay);
     try {
       await task();
       if (token === epoch && notice.textContent === l('Загрузка…', 'Завантаження…', 'Loading…'))
         notice.replaceChildren();
     } catch (error) {
       if (token !== epoch) return;
+      if (profile && ['401', '403', 'privacy_permission_required'].includes(error.message)) {
+        invalidate();
+        page(cardsTitle());
+        if (error.message === 'privacy_permission_required') return requestPermission();
+      }
       notice.textContent = errorText(error.message);
       if (error.message === 'privacy_permission_required') notice.append(permissionLink());
       else if (['409', '404', 'no_cards'].includes(error.message))
@@ -325,9 +384,34 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
   }
   function launch(key, draft) {
     open();
-    page(draft ? addTitle() : cardsTitle());
     origin = { key, draft };
     const token = epoch;
+    if (profile && !draft) {
+      const age = home?.key === homeKey() ? Date.now() - home.at : Infinity;
+      const preview = age >= 0 && age < 120000;
+      if (preview) {
+        showHome(home);
+        const due = Date.parse(state.next_due_at);
+        if (age < 30000 && !(due > home.at && due <= Date.now())) return;
+      } else page(cardsTitle());
+      // A late response can satisfy a second visit, but cannot paint a closed view.
+      return run(async () => {
+        try {
+          while (token === epoch) {
+            const entry = readHome();
+            await entry.pending;
+            if (token !== epoch) return;
+            if (entry === home && entry.key === homeKey()) return showHome(entry);
+            if (document.hidden) throw Error('cancelled');
+          }
+        } catch (error) {
+          // A failed refresh must not re-enable a stale review or import.
+          if (token === epoch && preview) page(cardsTitle());
+          throw error;
+        }
+      }, preview ? 1200 : 400);
+    }
+    page(draft ? addTitle() : cardsTitle());
     run(async () => {
       await load();
       if (token !== epoch) return;
@@ -345,13 +429,16 @@ export function initializeLearning(telegram, profile = false, getLevel = () => n
           });
       }
       groups = collectSets((await api('catalog')).topics, getLanguage());
-      const level = (getLevel() || state.level || 'A1').toUpperCase();
-      if (profileLevel !== level || !selectedLevel) {
-        profileLevel = level;
-        selectedLevel = groups.some((group) => group.level === level) ? level : level === 'C2' ? 'C1' : 'A1';
-      }
-      deck();
+      showSets();
     });
+  }
+  function showSets() {
+    const level = (getLevel() || state.level || 'A1').toUpperCase();
+    if (profileLevel !== level || !selectedLevel) {
+      profileLevel = level;
+      selectedLevel = groups.some((group) => group.level === level) ? level : level === 'C2' ? 'C1' : 'A1';
+    }
+    deck();
   }
   function requestPermission() {
     page(cardsTitle());

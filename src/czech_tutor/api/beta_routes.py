@@ -126,9 +126,12 @@ def components(request):
 
 
 @router.get("/dashboard")
-async def dashboard(request: Request, days: Days = PeriodDays.week):
+async def dashboard(
+    request: Request, days: Days = PeriodDays.week,
+    offset: Annotated[int, Query(ge=0, le=2_147_483_647, multiple_of=200)] = 0,
+):
     sessions, access, guard = components(request)
-    return await load_dashboard(sessions, access, guard, days=days)
+    return await load_dashboard(sessions, access, guard, days=days, offset=offset)
 
 
 @router.get("/participants/{user_id}")

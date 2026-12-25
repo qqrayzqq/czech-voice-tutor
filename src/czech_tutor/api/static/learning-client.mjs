@@ -21,7 +21,9 @@ export function learningClient(initData, fetchImpl = globalThis.fetch) {
     const key = JSON.stringify([method, path, body]);
     const headers = { 'X-Telegram-Init-Data': initData };
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ['pronunciation', 'examples', 'dialogue'].includes(path) ? 50000 : 20000);
+    const screenRead = method === 'GET' && ['state', 'catalog', 'dialogue'].includes(path);
+    const timeout = ['pronunciation', 'examples', 'dialogue'].includes(path) ? 50000 : 20000;
+    const timer = setTimeout(() => controller.abort(), screenRead ? 12000 : timeout);
     try {
       const options = {
         method,

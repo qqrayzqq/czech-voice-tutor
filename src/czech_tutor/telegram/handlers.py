@@ -24,6 +24,7 @@ from czech_tutor.telegram.voice_handlers import (
     present_voice_input,
     register_voice_handlers,
 )
+from czech_tutor.tutor.beta_admin import OWNER_ID
 from czech_tutor.tutor.beta_observability import (
     IncomingEventMiddleware,
     SessionFactory,
@@ -83,7 +84,7 @@ def create_router(
     )
     if observability_factory is not None:
         router.message.middleware(IncomingEventMiddleware(
-            observability_factory, excluded_user_ids=admin_user_ids,
+            observability_factory, excluded_user_ids=frozenset({OWNER_ID}),
             excluded_texts=(frozenset(LANGUAGES) | frozenset(LEVELS))
             if preferences is not None else frozenset(),
         ))

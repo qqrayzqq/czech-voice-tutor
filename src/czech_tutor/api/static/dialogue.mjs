@@ -60,7 +60,9 @@ export function mountDialogue(telegram) {
   // Advertise the handshake here so mixed cached modules remain compatible.
   const api = learningClient(telegram.initData, (url, options) => {
     if (url === '/api/learning/dialogue') options.headers['X-Practice-Timer'] = 'ready';
-    return fetch(url, options);
+    if (options.method === 'GET') return fetch(url, options);
+    invalidate();
+    return fetch(url, options).finally(invalidate);
   });
   const panel = document.getElementById('panel-practice');
   const topics = document.getElementById('conversation-disclosure');
@@ -89,6 +91,21 @@ export function mountDialogue(telegram) {
     lastClockLeft = 300,
     preparingTimer = false,
     pageActive = true;
+  // Only an idle screen can skip a read. Never reuse an active session's clock.
+  let idleAt = 0, version = 0;
+  function forget() {
+    idleAt = 0;
+    version++;
+  }
+  function invalidate() {
+    window.dispatchEvent(new Event('cvt-learning-change'));
+  }
+  window.addEventListener('cvt-learning-change', forget);
+  window.addEventListener('pagehide', forget);
+  telegram.onEvent?.('deactivated', forget);
+  document.addEventListener('change', event => {
+    if (event.target.name === 'language_level') forget();
+  });
   const msg = (s) => {
     status.classList.remove('is-announcement');
     status.textContent = s;
@@ -105,9 +122,18 @@ export function mountDialogue(telegram) {
   const displayError = (err) => {
     const input = body.querySelector('.talk-input');
     if (input) input.after(status);
-    if (err.message === 'privacy_permission_required' || err.message === '403') {
+    if (['privacy_permission_required', '403', '401'].includes(err.message)) {
+      invalidate();
+      state = undefined;
+      draft = '';
+      ask = false;
+      clearInterval(clock);
       root.append(status);
       body.replaceChildren(privacy());
+      if (err.message === '401') {
+        msg(l('Открой приложение заново из чата.', 'Відкрий застосунок знову з чату.', 'Reopen the app from chat.'));
+        return;
+      }
       msg(
         l(
           'Начни занятия в чате, затем возвращайся к практике.',
@@ -248,11 +274,18 @@ export function mountDialogue(telegram) {
   }
   async function refresh() {
     if (panel.hidden || busy || cancelAudio) return;
+    const age = Date.now() - idleAt;
+    if (state?.phase === 'idle' && idleAt && age >= 0 && age < 30000) return;
     const token = ++generation;
-    busy = true; body.inert = true;
-    // Hide stale actionable copy while preserving its exact space during revalidation.
-    const wasIdle = !state || state.phase === 'idle';
-    if (wasIdle) { body.classList.add('is-refreshing'); root.setAttribute('aria-busy', 'true'); msg(l('Обновляю практику…', 'Оновлюю практику…', 'Updating practice…')); body.querySelector('.talk-title')?.after(status); }
+    const reading = version;
+    idleAt = 0;
+    busy = true;
+    body.inert = true;
+    root.setAttribute('aria-busy', 'true');
+    // Keep the existing layout during revalidation; announce only a slow read.
+    const waiting = setTimeout(() => {
+      if (!state || state.phase === 'idle') msg(l('Обновляю практику…', 'Оновлюю практику…', 'Updating practice…'));
+    }, state ? 1200 : 350);
     try {
       const current = await api('dialogue');
       if (token !== generation) return;
@@ -262,12 +295,27 @@ export function mountDialogue(telegram) {
       }
       state = current;
       syncClock(state);
-      await ready();
+      if (state.phase === 'idle' && version === reading) idleAt = Date.now();
+      if (!panel.hidden && !document.hidden) await ready();
       msg('');
       render();
     } catch (e) {
-      if (token === generation) displayError(e);
-    } finally { if (token === generation) { body.classList.remove('is-refreshing'); busy = false; body.inert = false; root.removeAttribute('aria-busy'); } }
+      if (token !== generation) return;
+      idleAt = 0;
+      displayError(e);
+      if ((!state || state.phase === 'idle') && (e.name === 'AbortError' || e instanceof TypeError || /^5..$/.test(e.message))) {
+        state = undefined;
+        root.append(status);
+        body.replaceChildren(button(l('Попробовать ещё раз', 'Спробувати ще раз', 'Try again'), () => refresh(), true));
+      }
+    } finally {
+      clearTimeout(waiting);
+      if (token === generation) {
+        busy = false;
+        body.inert = false;
+        root.removeAttribute('aria-busy');
+      }
+    }
   }
   function turn(action, opts = {}) {
     const input = body.querySelector('.talk-input');
@@ -731,9 +779,11 @@ export function mountDialogue(telegram) {
   window.addEventListener('pagehide', () => { pageActive = false; cancelAudio?.(); });
   window.addEventListener('pageshow', () => { pageActive = true; });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancelAudio?.();
+    if (document.hidden) { forget(); cancelAudio?.(); }
+    else if (state?.mode === 'quick' && state.phase === 'speaking' && !state.started) refresh();
   });
   onLanguageChange(() => {
+    forget();
     render();
     refresh();
   });

@@ -40,8 +40,8 @@ class ReminderFields(BaseModel):
         ):
             raise ValueError("Time must use HH:MM.")
         hour, minute = int(value[:2]), int(value[3:])
-        if not (8 <= hour <= 20 and 0 <= minute <= 59) or (hour == 20 and minute > 30):
-            raise ValueError("Reminders are available between 08:00 and 20:30.")
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError("Time must be a valid 24-hour HH:MM value.")
         return value
 
     @field_validator("timezone", check_fields=False)

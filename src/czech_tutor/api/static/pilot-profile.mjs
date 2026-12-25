@@ -249,10 +249,9 @@ export function initializePilotProfile({ telegram, demo = false, generalFeedback
     const time = byId('pilot-reminders-form').elements.time;
     const updateTime = () => { time.value = `${hourChoice.value}:${minuteChoice.value}`; renderReminderAvailability(); queueReminderSave(); };
     hourChoice = initializeChoice(byId('pilot-hour-choice'), {
-      options: Array.from({ length: 13 }, (_, index) => { const value = String(index + 8).padStart(2, '0'); return { value, label: value }; }),
+      options: Array.from({ length: 24 }, (_, index) => { const value = String(index).padStart(2, '0'); return { value, label: value }; }),
       value: '19', onChange: hour => {
         minuteChoice.setOptions(minuteOptions(hour, minuteChoice.value));
-        if (hour === '20' && minuteChoice.value > '30') minuteChoice.setValue('30');
         updateTime();
       },
     });

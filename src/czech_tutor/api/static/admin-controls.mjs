@@ -15,7 +15,7 @@ export function createDraft(snapshot) {
 }
 export function filterParticipants(rows, filter, search, generatedAt) {
   const needle=search.trim().toLocaleLowerCase(); const now=Date.parse(generatedAt);
-  return rows.filter(row => (filter==='all'||row.access_status===filter||(filter==='idle'&&['approved','trusted'].includes(row.access_status)&&(!row.last_activity_at||now-Date.parse(row.last_activity_at)>=3*86400000))) && `${row.id} ${row.username||''} ${row.language_level||''}`.toLocaleLowerCase().includes(needle));
+  return rows.filter(row => (filter==='all'||(filter==='admin'&&row.is_admin)||(!row.is_admin&&(row.access_status===filter||(filter==='idle'&&['approved','trusted'].includes(row.access_status)&&(!row.last_activity_at||now-Date.parse(row.last_activity_at)>=3*86400000))))) && `${row.id} ${row.username||''} ${row.language_level||''}`.toLocaleLowerCase().includes(needle));
 }
 const pick = (source, fields) => Object.fromEntries(fields.filter(key=>Object.hasOwn(source,key)).map(key=>[key,source[key]]));
 const incidentFields=['id','user_id','category','code','severity','outcome','reply_id','job_id','telegram_message_id','created_at'];

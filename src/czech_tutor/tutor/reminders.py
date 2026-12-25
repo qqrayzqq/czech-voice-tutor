@@ -163,7 +163,7 @@ def due_local_date(settings: ReminderSettings, now: datetime) -> date | None:
         return None
     zone = ZoneInfo(settings.timezone)
     local = now.astimezone(zone)
-    if local.weekday() not in settings.days or not 8 <= local.hour < 21:
+    if local.weekday() not in settings.days:
         return None
     hour, minute = map(int, settings.time.split(":"))
     scheduled = datetime.combine(local.date(), time(hour, minute), zone)

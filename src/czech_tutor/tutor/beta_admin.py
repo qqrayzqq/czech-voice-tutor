@@ -182,7 +182,7 @@ async def change_access(
 
 DEFINITIONS = {
     "incoming": "Входы за период: новые события text_received/voice_received с начала учёта; "
-    "голосовая расшифровка не второй текстовый вход. Lifetime: сохранённые Telegram "
+    "У администраторов добавлены сохранённые входящие без события. Голосовая расшифровка не второй вход. Lifetime: сохранённые Telegram "
     "идентификаторы Message/VoiceJob, без команд и синтетических входов.",
     "opens": "Разбор считается только при открытии вкладки с ошибками в собственном доставленном "
     "ответе. Текст ответа и советы без ошибок не считаются. Новые типы открытий доступны "
@@ -205,19 +205,21 @@ async def load_dashboard(
     usage_guard: UsageGuard,
     *,
     days: int = 7,
+    offset: int = 0,
     now: datetime | None = None,
 ) -> dict:
     from czech_tutor.persistence import beta
 
     now = now or datetime.now(UTC)
     start = beta.period_start(now, days)
-    excluded = set(access_service.admin_user_ids) | {OWNER_ID}
+    excluded = {OWNER_ID}
+    private = excluded | set(access_service.admin_user_ids)
     # Canonical budget guard owns monetary semantics. No transaction spans its separate lock.
     snapshot = await usage_guard.snapshot(OWNER_ID, now=now)
     async with sessions.begin() as session:
         tracking = await beta.tracking_since(session)
         participants, truncated = await beta.participants(
-            session, access_service, excluded, start, now
+            session, access_service, excluded, start, now, offset=offset
         )
         return {
             "owner_id": OWNER_ID,
@@ -227,8 +229,10 @@ async def load_dashboard(
             "tracking_since": tracking,
             "overview": await beta.overview(session, access_service, excluded, start, now),
             "participants": participants,
-            "participants_truncated": truncated,
-            **await beta.feeds(session, excluded, start, now),
+            "participants_offset": offset,
+            "participants_truncated": truncated or offset > 0,
+            "participants_more": truncated,
+            **await beta.feeds(session, private, start, now),
             "costs": await beta.costs(session, usage_guard, snapshot, now),
             "definitions": DEFINITIONS,
         }
@@ -248,7 +252,8 @@ async def load_participant(
 
     now = now or datetime.now(UTC)
     start = beta.period_start(now, days)
-    excluded = set(access_service.admin_user_ids) | {OWNER_ID}
+    excluded = {OWNER_ID}
+    private = excluded | set(access_service.admin_user_ids)
     async with sessions.begin() as session:
         tracking = await beta.tracking_since(session)
         participants, _ = await beta.participants(
@@ -263,7 +268,7 @@ async def load_participant(
         result["timeline"], result["timeline_truncated"] = await beta.timeline(
             session, user_id, start, now
         )
-        result.update(await beta.feeds(session, excluded, start, now, user_id=user_id))
+        result.update(await beta.feeds(session, private, start, now, user_id=user_id))
         result.update(
             tracking_since=tracking,
             definitions=DEFINITIONS,

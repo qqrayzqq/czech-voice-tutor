@@ -4,7 +4,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -195,6 +195,61 @@ def practice_query(*, delivered=True):
     return query.subquery()
 
 
+def voice_source():
+    return (
+        select(VoiceJob.id)
+        .where(
+            or_(
+                VoiceJob.source_message_id == Message.id,
+                and_(
+                    VoiceJob.telegram_chat_id == Message.telegram_chat_id,
+                    VoiceJob.telegram_message_id == Message.telegram_message_id,
+                ),
+            )
+        )
+        .exists()
+    )
+
+
+def missing_inputs(ids: list[int], start: datetime, now: datetime):
+    """Count stored receipts missing from telemetry, never the contents of a lesson."""
+    def untracked(uid, mid):
+        key = literal("tg:") + cast(uid, String) + ":" + cast(mid, String)
+        # Match across day boundaries. A receipt can predate persistence by several seconds.
+        return ~select(ProductEvent.id).where(
+            ProductEvent.user_id == uid,
+            ProductEvent.name.in_(("voice_received", "text_received")),
+            ProductEvent.key == key,
+        ).exists()
+
+    voice = select(
+        VoiceJob.telegram_user_id.label("uid"),
+        VoiceJob.telegram_message_id.label("mid"),
+        literal("incoming_voice").label("kind"),
+    ).where(
+        VoiceJob.telegram_user_id.in_(ids),
+        VoiceJob.telegram_chat_id == VoiceJob.telegram_user_id,
+        VoiceJob.telegram_message_id > 0,
+        VoiceJob.created_at.between(start, now),
+        untracked(VoiceJob.telegram_user_id, VoiceJob.telegram_message_id),
+    )
+    text = select(
+        Conversation.telegram_user_id.label("uid"),
+        Message.telegram_message_id.label("mid"),
+        literal("incoming_text").label("kind"),
+    ).select_from(Message).join(Conversation).where(
+        Conversation.telegram_user_id.in_(ids),
+        Message.created_at.between(start, now),
+        real_input(Message),
+        ~voice_source(),
+        untracked(Conversation.telegram_user_id, Message.telegram_message_id),
+    )
+    missing = voice.union(text).subquery()
+    return select(missing.c.uid, missing.c.kind, func.count()).group_by(
+        missing.c.uid, missing.c.kind
+    )
+
+
 async def stats_for(
     session: AsyncSession,
     user_ids: list[int],
@@ -202,6 +257,7 @@ async def stats_for(
     now: datetime,
     *,
     lifetime: bool = False,
+    admin_ids: frozenset[int] = frozenset(),
 ) -> dict[int, dict[str, int]]:
     stats = {user_id: empty_stats() for user_id in user_ids}
     if not user_ids:
@@ -293,19 +349,6 @@ async def stats_for(
         )
     if lifetime:
         # Revisions/voice transcripts share one real Telegram identity, not extra typed inputs.
-        voice_identity = (
-            select(VoiceJob.id)
-            .where(
-                or_(
-                    VoiceJob.source_message_id == Message.id,
-                    and_(
-                        VoiceJob.telegram_chat_id == Message.telegram_chat_id,
-                        VoiceJob.telegram_message_id == Message.telegram_message_id,
-                    ),
-                )
-            )
-            .exists()
-        )
         typed = (
             select(
                 Conversation.telegram_user_id.label("user_id"),
@@ -317,7 +360,7 @@ async def stats_for(
             .where(
                 Conversation.telegram_user_id.in_(user_ids),
                 real_input(Message),
-                ~voice_identity,
+                ~voice_source(),
                 Message.created_at <= now,
             )
             .distinct()
@@ -343,6 +386,9 @@ async def stats_for(
             )
         ).all():
             stats[user_id]["incoming_voice"] = count
+    elif start is not None and (admins := sorted(admin_ids.intersection(user_ids))):
+        for uid, kind, count in (await session.execute(missing_inputs(admins, start, now))).all():
+            stats[uid][kind] += count
     for item in stats.values():
         item["incoming_messages"] = item["incoming_text"] + item["incoming_voice"]
     return stats
@@ -356,11 +402,13 @@ async def participants(
     now: datetime,
     *,
     user_id: int | None = None,
+    offset: int = 0,
 ) -> tuple[list[dict], bool]:
     conditions = [eligible(User.telegram_user_id, excluded)]
     if user_id is not None:
         conditions.append(User.telegram_user_id == user_id)
-    trusted = set(access_service.allowed_user_ids) - set(excluded)
+    admins = set(access_service.admin_user_ids) - excluded
+    trusted = (set(access_service.allowed_user_ids) | admins) - excluded
     # Metadata columns only: do not fetch processing tokens or any lesson/audio objects.
     statement = (
         select(
@@ -393,16 +441,16 @@ async def participants(
                 ),
                 else_=1,
             ),
-            AccessRequest.requested_at,
+            AccessRequest.requested_at.nulls_last(),
             User.telegram_user_id,
         )
-        .limit(PARTICIPANT_LIMIT + 1)
+        .offset(offset).limit(PARTICIPANT_LIMIT + 1)
     )
     rows = (await session.execute(statement)).all()
     truncated = len(rows) > PARTICIPANT_LIMIT
     rows = rows[:PARTICIPANT_LIMIT]
     ids = [row[0] for row in rows]
-    counters = await stats_for(session, ids, start, now)
+    counters = await stats_for(session, ids, start, now, admin_ids=frozenset(admins))
     practice = practice_query()
     last = (
         dict(
@@ -443,6 +491,7 @@ async def participants(
                 "language_level": level,
                 "interface_language": language,
                 "response_mode": mode,
+                "is_admin": uid in admins,
                 "access_status": "trusted" if uid in trusted else (status or "pending"),
                 "requested_at": iso(requested),
                 "admitted_at": iso(admitted),
@@ -555,9 +604,10 @@ async def overview(
     start: datetime,
     now: datetime,
 ) -> dict:
-    trusted = set(access_service.allowed_user_ids) - set(excluded)
+    seat_excluded = excluded | set(access_service.admin_user_ids)
+    trusted = set(access_service.allowed_user_ids) - seat_excluded
     admitted = select(AccessRequest.user_id).where(
-        eligible(AccessRequest.user_id, excluded),
+        eligible(AccessRequest.user_id, seat_excluded),
         AccessRequest.admitted_at.is_not(None),
     )
     # Count before any presentation limits. Trusted IDs need not have opened the bot yet.
@@ -576,7 +626,7 @@ async def overview(
             select(func.count())
             .select_from(AccessRequest)
             .where(
-                eligible(AccessRequest.user_id, excluded),
+                eligible(AccessRequest.user_id, seat_excluded),
                 AccessRequest.status == "approved",
             )
         )
@@ -586,7 +636,7 @@ async def overview(
             select(func.count())
             .select_from(AccessRequest)
             .where(
-                eligible(AccessRequest.user_id, excluded),
+                eligible(AccessRequest.user_id, seat_excluded),
                 AccessRequest.status == "pending",
                 AccessRequest.user_id.not_in(trusted),
             )
@@ -611,7 +661,7 @@ async def overview(
                 BetaReportReview.report_id == LearnerReport.id,
             )
             .where(
-                eligible(LearnerReport.user_id, excluded),
+                eligible(LearnerReport.user_id, seat_excluded),
                 or_(
                     BetaReportReview.status.is_(None),
                     BetaReportReview.status != "done",
